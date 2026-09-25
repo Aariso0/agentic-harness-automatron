@@ -41,23 +41,55 @@ Both are consumed by the harness as black-box services and re-exposed to the age
 
 ---
 
-## 3. Architecture Overview ( REDO:according to the rest of the files which dont have redo blocks )
+## 3. Architecture Overview
 
-```mermaid
-flowchart TB
-    A[Agent / Controller] -->|function calls| H[Harness Core]
-    H --> P[Permission & Trust Boundary]
-    P --> FS[File & Command Execution Module]
-    H --> UI[UI Introspection Module]
-    H --> IN[Virtual Input Module]
-    H --> BG[Background Session Manager]
-    UI -.opaque dependency.-> UIENGINE[(Accessibility / UI-Tree Engine)]
-    IN -.opaque dependency.-> INENGINE[(Virtual HID Driver)]
-    BG --> OS[(Host OS: with or without active desktop session)]
-    FS --> OS
+The harness sits as a single mediating layer between the controller and the host OS. Every capability in Section 4 is exposed through this layer, and every filesystem-adjacent call passes through the permission gate in Section 5 before it reaches the OS.
+
+```
+┌────────────────────────────┐
+│      Controller (Agent)    │   plans, reasons, decides
+└──────────────┬─────────────┘
+               │ function calls (§4, §7)
+┌──────────────▼──────────────┐
+│           Harness           │
+│                             │
+│  ┌────────────────────────┐ │
+│  │ Permission & Consent   │ │  gates §4.1 only (see §5)
+│  │ Layer                  │ │
+│  └───────────┬────────────┘ │
+│  ┌───────────▼────────────┐ │
+│  │ Capability Groups      │ │
+│  │  §4.1 File & Command   │ │
+│  │  §4.2 UI Introspection │ │
+│  │  §4.3 Virtual Input    │ │
+│  └───────────┬────────────┘ │
+│  ┌───────────▼────────────┐ │
+│  │ Session Lifecycle      │ │
+│  │  start/stop/status (§7)│ │
+│  │  status indicator +kill│ │
+│  │  switch/shortcut (§1)  │ │
+│  └────────────────────────┘ │
+└──────────────┬──────────────┘
+               │ OS-level calls
+┌──────────────▼──────────────┐
+│      Host OS / Subsystems   │
+│  • Filesystem & process exec│
+│  • Accessibility/UI-tree    │
+│    extraction (opaque, §1.1)│
+│  • HID input injection      │
+│    (opaque, §1.1)           │
+└─────────────────────────────┘
 ```
 
-The harness exposes four function groups (Section 4) through a single API surface. Every call other than pure UI-reads passes through the Permission & Trust Boundary before touching the host OS.
+**Layers, top to bottom:**
+
+1. **Controller.** The AI agent itself. Owns all planning and decision-making; treats the harness purely as a set of callable primitives with no hidden side effects.
+2. **Harness — Permission & Consent Layer.** Intercepts every `read_file`, `write_file`, `list_directory`, and `execute_command` call and checks it against the current allow-list (§5.1). Out-of-scope calls are routed to `request_access` (§5.2) rather than failing outright. This layer does not sit in front of §4.2 or §4.3, since those carry no filesystem risk (§5.4).
+3. **Harness — Capability Groups.** The three function groups defined in §4, exposed as stable, narrow contracts regardless of how their underlying dependencies (UI-tree extraction, input injection) are implemented (§1.1).
+4. **Harness — Session Lifecycle.** Manages the background process itself: `start_session`, `stop_session`, and `get_session_status` (§7), plus the always-visible status UI element and the global kill shortcut required by §1(4–5). This is the only layer with a persistent runtime footprint; the capability groups above it are stateless per call.
+5. **Host OS / Subsystems.** The opaque, pre-existing dependencies from §1.1 — the real filesystem/process layer, the accessibility-tree walker, and the HID-level input driver. The harness treats these as black boxes and only guarantees the shape of what it re-exposes upstream.
+
+**Control flow:** a typical perception-action step is `get_ui_tree`/`find_element` (read state) → controller reasons → `click`/`type_text`/`key_combo` (act) → optional `find_element` checkpoint to confirm the action landed, per the batching/interrupt model in §6. File and command calls follow the same call-then-confirm pattern but pass through the consent layer first when out of scope.
 
 ---
 
@@ -118,7 +150,7 @@ Because the harness sits inside the agent's perception-action loop, its performa
 - **Diff-friendly state.** Where possible, the UI introspection module should support returning only what changed since the last snapshot, rather than forcing a full re-serialization every call.
 - **Compact serialization.** The UI tree and command outputs should be returned in a compact, low-overhead format (e.g., minified JSON with short keys) rather than verbose markup, since payload size directly affects the agent's processing cost.
 - **Non-blocking I/O.** File, command, and input operations should be asynchronous/non-blocking at the harness level so the agent is never stalled on a single slow call when others could proceed.
-- **Input batching.** Sequences of mouse/keyboard actions (e.g., a drag, a multi-key combo, a string of typed text) should be exposed as single calls rather than forcing the agent to issue one call per primitive event. ##REDO this beacuse what if an pop up coms on the screen that was not expected or is unrelated it wont be able to deal with it
+- **Input batching.** Sequences of mouse/keyboard actions (e.g., a drag, a multi-key combo, a string of typed text) should be exposed as single calls rather than forcing the agent to issue one call per primitive event. However, to ensure responsiveness to unexpected UI changes (such as pop-ups or system alerts), the harness must support an interrupt mechanism or a "checkpoint" system where the agent can optionally verify the UI state between batch steps or the harness can signal an unexpected state change to halt the batch.
 - **Bounded consent latency.** The out-of-scope access flow (Section 5) should not block unrelated, in-scope operations — only the specific call that triggered it.
 
 ---
