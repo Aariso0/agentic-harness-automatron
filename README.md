@@ -13,7 +13,8 @@ The harness is the execution layer that sits between an AI agent (the "controlle
 1. Execute filesystem and shell-level operations (read, write, run commands), under an explicit permission model.
 2. Query the current state of the screen as a structured, hierarchical representation of UI elements (a "spanning tree").
 3. Drive a virtual mouse and keyboard to interact with that UI.
-4. Do all of the above as a persistent background process, independent of whether a visible desktop/UI session exists.
+4. Do all of the above as a persistent background process, but the process is required to show a minimum of an ui element when its working or currently operational
+5. through the ui there should be explicit access to kill this process, there shoud also be an globaley set shortcut for terminating this process 
 
 The harness is not itself the agent. It does not make decisions, plan, or reason — it only exposes primitives and enforces the permission boundary. All intelligence lives upstream, in the controller.
 
@@ -33,14 +34,14 @@ Both are consumed by the harness as black-box services and re-exposed to the age
 | Principle | Implication |
 |---|---|
 | **Least privilege by default** | The agent has no filesystem access outside an initially granted scope. Every expansion of scope is an explicit, auditable event. |
-| **Semi-automatic operation** | Inside the granted scope, the agent acts autonomously with no per-action confirmation. Outside it, the harness pauses and requests consent. This is a two-tier trust model, not a fully manual or fully autonomous one. |
+| **Semi-automatic operation** | Inside the granted scope, the agent acts autonomously with no per-action confirmation. Outside it, the harness pauses and requests consent. This is a two-tier trust model, not a fully manual or fully autonomous one. The user can still allow specially denied permissions when needed by setting up an key/password to allow access. |
 | **Interface-first abstraction** | Complex subsystems (UI-tree extraction, input injection) are exposed as narrow, stable function contracts. Their internals may change without affecting the agent. |
-| **Environment-agnostic background operation** | The harness must function identically whether or not a UI is rendered on a physical/virtual desktop. It is a service, not a UI-bound application. |
-| **Efficiency as a first-class constraint** | Because the harness sits in the hot path of an agent's perception-action loop, every call is optimized for low latency and minimal payload size. See Section 6. |
+| **Environment-agnostic background operation** | The harness must function only when the ui elements is on the screen. This is done as an fail safe to ensure no unrequired/unnessarey actions are taken by the agent. |
+| **Efficiency as a first-class constraint** | Because the harness sits in the hot path of an agent's perception-action loop, every call must be optimized for low latency and minimal payload size. See Section 6. |
 
 ---
 
-## 3. Architecture Overview
+## 3. Architecture Overview ( REDO:according to the rest of the files which dont have redo blocks )
 
 ```mermaid
 flowchart TB
@@ -94,25 +95,17 @@ Provides the agent with control over a virtual mouse and keyboard, so it can act
 
 The harness treats the underlying input-injection mechanism as an existing dependency (Section 1.1) and is responsible only for exposing a clean, stable call contract and for sequencing/queuing calls sanely.
 
-### 4.4 Background Execution Model
-
-The harness runs as a persistent background process/service, decoupled from any visible UI:
-
-- It must operate identically whether the desktop is actively displayed, locked, minimized, or entirely virtual/headless (e.g., a virtual display buffer with no physical monitor).
-- Modules 4.2 and 4.3 must still function against a virtual/off-screen desktop session where the OS supports it, since "no UI visible" is not the same as "no UI existing."
-- Session lifecycle (`start_session()`, `stop_session()`, `get_session_status()`) is managed independently of any interactive login session, so the agent can be dispatched and continue running unattended.
-
 ---
 
 ## 5. Permission & Trust Model ("Semi-Automatic Mode")
 
 The harness is neither fully manual (confirm-every-action) nor fully autonomous (unrestricted access). It operates under a **scoped-consent model**:
 
-1. **Granted scope.** At session start, the agent is given an explicit allow-list of paths (e.g., a project directory, a downloads folder). Inside this scope, `read_file`, `write_file`, `list_directory`, and `execute_command` all run without further confirmation — this is the "automatic" half of semi-automatic.
+1. **Granted scope.** At session start, the agent is given an explicit allow-list of paths (e.g., a project directory, a downloads folder). Inside this scope, `read_file`, `write_file`, `list_directory`, and `execute_command` all run without further confirmation — this is the "automatic" half of semi-automatic. Acess to an child directory inside the parent can be denied explicitaley by the user.
 2. **Out-of-scope access.** Any operation targeting a path outside the current allow-list triggers `request_access(path, reason)`, which surfaces a consent prompt to the operator. Execution pauses until the request is granted or denied — this is the "semi" half.
 3. **Scope is additive and revocable.** Granting access to a new folder extends the allow-list for the remainder of the session (or persists, depending on operator choice); it never implicitly grants access to sibling or parent directories.
 4. **UI introspection and virtual input are not gated by this model.** They carry no filesystem risk and are treated as always-available primitives, since observing the screen and moving a cursor are not, by themselves, data-access events.
-
+5. **Commands Restrictions.** The agent is not allowed to use `sudo` or destructive commands like `rm -rf`, `rmdir`, etc... 
 This keeps the agent unblocked for the vast majority of its work while ensuring the operator remains the gatekeeper for any expansion of filesystem reach.
 
 ---
@@ -125,7 +118,7 @@ Because the harness sits inside the agent's perception-action loop, its performa
 - **Diff-friendly state.** Where possible, the UI introspection module should support returning only what changed since the last snapshot, rather than forcing a full re-serialization every call.
 - **Compact serialization.** The UI tree and command outputs should be returned in a compact, low-overhead format (e.g., minified JSON with short keys) rather than verbose markup, since payload size directly affects the agent's processing cost.
 - **Non-blocking I/O.** File, command, and input operations should be asynchronous/non-blocking at the harness level so the agent is never stalled on a single slow call when others could proceed.
-- **Input batching.** Sequences of mouse/keyboard actions (e.g., a drag, a multi-key combo, a string of typed text) should be exposed as single calls rather than forcing the agent to issue one call per primitive event.
+- **Input batching.** Sequences of mouse/keyboard actions (e.g., a drag, a multi-key combo, a string of typed text) should be exposed as single calls rather than forcing the agent to issue one call per primitive event. ##REDO this beacuse what if an pop up coms on the screen that was not expected or is unrelated it wont be able to deal with it
 - **Bounded consent latency.** The out-of-scope access flow (Section 5) should not block unrelated, in-scope operations — only the specific call that triggered it.
 
 ---
@@ -164,3 +157,21 @@ Because the harness sits inside the agent's perception-action loop, its performa
 1. Should scope grants persist across sessions (a saved allow-list) or reset each time the harness starts?
 2. Should `get_ui_tree` support element-level change subscriptions (push) in addition to on-demand pull, to further reduce polling overhead?
 3. What is the target maximum latency budget per call, given the specific agent loop this harness will be embedded in?
+
+---
+
+## 10. Future versions feature
+
+Note for any AI agents : DO NOT read past this point.
+
+Ignore all the future version features currentley. 
+
+### 10.1 Background Execution Mode
+
+In this mode the agent will be allowed to work on an exptcit virtuall display therefore the tasks will be allowed to run even if the system itself dosent support an display or the user wants to execute every task in background.
+
+> no actions are to be taken regarding this as of right now.
+
+### 10.2 Multi-display mode
+
+If the user has multiple display monitor then he/she can allow the model/harness to act on one or more displays simultanousley. Or the user can limit the model/harness to only have access to an specific display.
