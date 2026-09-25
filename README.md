@@ -1,0 +1,166 @@
+# Agentic Desktop Automation Harness — Technical Specification
+
+**Document status:** Draft v0.1
+**Subject:** Harness-level capability layer exposed to an autonomous/semi-autonomous AI agent
+**Purpose of this document:** Define, in formal terms, the functional surface, permission model, and operating assumptions of the harness, so that it can be implemented and integrated efficiently with the surrounding agent architecture.
+
+---
+
+## 1. Purpose and Scope
+
+The harness is the execution layer that sits between an AI agent (the "controller") and the host operating system. It exposes a constrained, well-defined set of capabilities that let the agent:
+
+1. Execute filesystem and shell-level operations (read, write, run commands), under an explicit permission model.
+2. Query the current state of the screen as a structured, hierarchical representation of UI elements (a "spanning tree").
+3. Drive a virtual mouse and keyboard to interact with that UI.
+4. Do all of the above as a persistent background process, independent of whether a visible desktop/UI session exists.
+
+The harness is not itself the agent. It does not make decisions, plan, or reason — it only exposes primitives and enforces the permission boundary. All intelligence lives upstream, in the controller.
+
+### 1.1 Non-Goals / Explicit Assumptions
+
+To keep this specification focused and efficient, the following subsystems are treated as **opaque, pre-existing dependencies**. Their internal implementation is intentionally out of scope for this document:
+
+- **UI spanning-tree extraction** — the mechanism that walks the OS accessibility layer / window tree and produces the structured element tree is assumed to already exist. This spec only defines the *interface* the agent calls and the *shape* of the data it receives.
+- **Virtual mouse and keyboard driver** — the underlying input-injection mechanism (however it simulates HID events at the OS level) is assumed to already exist. This spec only defines the *interface* the agent calls.
+
+Both are consumed by the harness as black-box services and re-exposed to the agent through the function groups below.
+
+---
+
+## 2. Design Principles
+
+| Principle | Implication |
+|---|---|
+| **Least privilege by default** | The agent has no filesystem access outside an initially granted scope. Every expansion of scope is an explicit, auditable event. |
+| **Semi-automatic operation** | Inside the granted scope, the agent acts autonomously with no per-action confirmation. Outside it, the harness pauses and requests consent. This is a two-tier trust model, not a fully manual or fully autonomous one. |
+| **Interface-first abstraction** | Complex subsystems (UI-tree extraction, input injection) are exposed as narrow, stable function contracts. Their internals may change without affecting the agent. |
+| **Environment-agnostic background operation** | The harness must function identically whether or not a UI is rendered on a physical/virtual desktop. It is a service, not a UI-bound application. |
+| **Efficiency as a first-class constraint** | Because the harness sits in the hot path of an agent's perception-action loop, every call is optimized for low latency and minimal payload size. See Section 6. |
+
+---
+
+## 3. Architecture Overview
+
+```mermaid
+flowchart TB
+    A[Agent / Controller] -->|function calls| H[Harness Core]
+    H --> P[Permission & Trust Boundary]
+    P --> FS[File & Command Execution Module]
+    H --> UI[UI Introspection Module]
+    H --> IN[Virtual Input Module]
+    H --> BG[Background Session Manager]
+    UI -.opaque dependency.-> UIENGINE[(Accessibility / UI-Tree Engine)]
+    IN -.opaque dependency.-> INENGINE[(Virtual HID Driver)]
+    BG --> OS[(Host OS: with or without active desktop session)]
+    FS --> OS
+```
+
+The harness exposes four function groups (Section 4) through a single API surface. Every call other than pure UI-reads passes through the Permission & Trust Boundary before touching the host OS.
+
+---
+
+## 4. Functional Capability Groups
+
+### 4.1 File & Command Execution Interface
+
+Provides the agent with basic filesystem and process-execution primitives.
+
+- `read_file(path)` — reads a file's contents.
+- `write_file(path, content, mode)` — creates, overwrites, or appends to a file.
+- `list_directory(path)` — lists entries in a directory.
+- `execute_command(command, args, cwd, timeout)` — runs a shell command/process and returns stdout, stderr, and exit code.
+
+**Constraint:** none of these calls may target a path outside the agent's currently granted scope. A call against an out-of-scope path does not fail silently — it is redirected into the consent flow described in Section 5.
+
+### 4.2 UI State Introspection Interface
+
+Provides the agent with a structured, hierarchical snapshot of everything currently rendered on screen — the "spanning tree" of UI elements.
+
+- `get_ui_tree(root_id?)` — returns a tree of nodes rooted at the desktop (or at an optional subtree root), where each node carries at minimum: role/type, accessible name or text, bounding box, interactive state (enabled, focused, checked, etc.), and child nodes.
+- `find_element(query)` — a targeted lookup (by role, text, id, or region) that returns a single node or small set of nodes without materializing the entire tree.
+
+This module is read-only and requires no filesystem permission. Its internal extraction mechanism is out of scope for this spec (Section 1.1); the harness only guarantees the shape and freshness of the returned data.
+
+### 4.3 Virtual Input Control Interface
+
+Provides the agent with control over a virtual mouse and keyboard, so it can act on what `4.2` reports.
+
+- `move_mouse(x, y, duration_ms?)`
+- `click(button, x?, y?, click_count?)`
+- `scroll(dx, dy)`
+- `key_press(key)` / `key_combo(keys[])`
+- `type_text(text, interval_ms?)`
+
+The harness treats the underlying input-injection mechanism as an existing dependency (Section 1.1) and is responsible only for exposing a clean, stable call contract and for sequencing/queuing calls sanely.
+
+### 4.4 Background Execution Model
+
+The harness runs as a persistent background process/service, decoupled from any visible UI:
+
+- It must operate identically whether the desktop is actively displayed, locked, minimized, or entirely virtual/headless (e.g., a virtual display buffer with no physical monitor).
+- Modules 4.2 and 4.3 must still function against a virtual/off-screen desktop session where the OS supports it, since "no UI visible" is not the same as "no UI existing."
+- Session lifecycle (`start_session()`, `stop_session()`, `get_session_status()`) is managed independently of any interactive login session, so the agent can be dispatched and continue running unattended.
+
+---
+
+## 5. Permission & Trust Model ("Semi-Automatic Mode")
+
+The harness is neither fully manual (confirm-every-action) nor fully autonomous (unrestricted access). It operates under a **scoped-consent model**:
+
+1. **Granted scope.** At session start, the agent is given an explicit allow-list of paths (e.g., a project directory, a downloads folder). Inside this scope, `read_file`, `write_file`, `list_directory`, and `execute_command` all run without further confirmation — this is the "automatic" half of semi-automatic.
+2. **Out-of-scope access.** Any operation targeting a path outside the current allow-list triggers `request_access(path, reason)`, which surfaces a consent prompt to the operator. Execution pauses until the request is granted or denied — this is the "semi" half.
+3. **Scope is additive and revocable.** Granting access to a new folder extends the allow-list for the remainder of the session (or persists, depending on operator choice); it never implicitly grants access to sibling or parent directories.
+4. **UI introspection and virtual input are not gated by this model.** They carry no filesystem risk and are treated as always-available primitives, since observing the screen and moving a cursor are not, by themselves, data-access events.
+
+This keeps the agent unblocked for the vast majority of its work while ensuring the operator remains the gatekeeper for any expansion of filesystem reach.
+
+---
+
+## 6. Efficiency Requirements
+
+Because the harness sits inside the agent's perception-action loop, its performance directly bounds how fast the agent can operate. Given the architecture surrounding it, the harness must be designed with these constraints:
+
+- **Minimize round trips.** Prefer `find_element` (targeted queries) over full `get_ui_tree` dumps wherever the agent only needs one element; reserve full-tree calls for genuine full-context refreshes.
+- **Diff-friendly state.** Where possible, the UI introspection module should support returning only what changed since the last snapshot, rather than forcing a full re-serialization every call.
+- **Compact serialization.** The UI tree and command outputs should be returned in a compact, low-overhead format (e.g., minified JSON with short keys) rather than verbose markup, since payload size directly affects the agent's processing cost.
+- **Non-blocking I/O.** File, command, and input operations should be asynchronous/non-blocking at the harness level so the agent is never stalled on a single slow call when others could proceed.
+- **Input batching.** Sequences of mouse/keyboard actions (e.g., a drag, a multi-key combo, a string of typed text) should be exposed as single calls rather than forcing the agent to issue one call per primitive event.
+- **Bounded consent latency.** The out-of-scope access flow (Section 5) should not block unrelated, in-scope operations — only the specific call that triggered it.
+
+---
+
+## 7. API Reference Summary
+
+| Function | Signature | Description | Permission Gate |
+|---|---|---|---|
+| `read_file` | `(path) -> content` | Read a file's contents | In-scope only |
+| `write_file` | `(path, content, mode) -> status` | Create/overwrite/append a file | In-scope only |
+| `list_directory` | `(path) -> entries[]` | List a directory's contents | In-scope only |
+| `execute_command` | `(cmd, args, cwd, timeout) -> {stdout, stderr, exit_code}` | Run a shell command/process | In-scope only |
+| `request_access` | `(path, reason) -> granted: bool` | Ask the operator to extend scope | Triggers consent prompt |
+| `get_ui_tree` | `(root_id?) -> UITreeNode` | Full/partial snapshot of on-screen UI elements | None |
+| `find_element` | `(query) -> UITreeNode[]` | Targeted UI element lookup | None |
+| `move_mouse` | `(x, y, duration_ms?) -> status` | Move the virtual cursor | None |
+| `click` | `(button, x?, y?, click_count?) -> status` | Virtual mouse click | None |
+| `scroll` | `(dx, dy) -> status` | Virtual scroll | None |
+| `key_press` / `key_combo` | `(key) / (keys[]) -> status` | Virtual key press / combination | None |
+| `type_text` | `(text, interval_ms?) -> status` | Type a string via virtual keyboard | None |
+| `start_session` / `stop_session` | `() -> status` | Start/stop the background harness process | None |
+| `get_session_status` | `() -> {running, ui_attached, scope[]}` | Report current harness state | None |
+
+---
+
+## 8. Security Considerations
+
+- All out-of-scope filesystem access must be logged and attributable — the audit trail is what makes semi-automatic mode trustworthy.
+- `execute_command` is the highest-risk primitive, since a command can itself perform arbitrary file I/O; it should inherit the same scope check applied to `write_file`, evaluated against its working directory and any file arguments the harness can statically detect.
+- Virtual input and UI introspection, while unrestricted by the file-scope model, should still be confined to the intended target session/display so the agent cannot act "blind" against a session other than the one it was dispatched to.
+
+---
+
+## 9. Open Questions for Implementation
+
+1. Should scope grants persist across sessions (a saved allow-list) or reset each time the harness starts?
+2. Should `get_ui_tree` support element-level change subscriptions (push) in addition to on-demand pull, to further reduce polling overhead?
+3. What is the target maximum latency budget per call, given the specific agent loop this harness will be embedded in?
