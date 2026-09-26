@@ -1,5 +1,5 @@
 - [x] session-lifecycle: Background process management, status UI, and kill-switch.
-- [x] permission-gate: Scoped-consent management and path allow-listing.
+- [x] permission-gate: Scoped-consent management and path allow-listing [IMPLEMENTED & TESTED] (`src/permissions/`)
 - [x] file-command-exec: Filesystem and shell primitives.
 - [x] ui-introspection: Structured UI spanning-tree extraction interface.
 - [x] virtual-input: Virtual mouse and keyboard control interface.

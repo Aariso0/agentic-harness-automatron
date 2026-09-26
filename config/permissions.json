@@ -1,0 +1,38 @@
+{
+  "read_paths": [
+    "/mnt/shareddata/projects/agentic harness/**",
+    "./**",
+    "src/**",
+    "config/**",
+    "audit/**",
+    "modules/**"
+  ],
+  "write_paths": [
+    "/mnt/shareddata/projects/agentic harness/output/**",
+    "/mnt/shareddata/projects/agentic harness/audit/**",
+    "./audit/**",
+    "./output/**"
+  ],
+  "denied_paths": [
+    "**/.git/**",
+    "**/.env*",
+    "**/*.key",
+    "**/*.pem",
+    "/etc/**",
+    "/root/**",
+    "/boot/**",
+    "/sys/**",
+    "/proc/**"
+  ],
+  "high_risk_paths": [
+    "/mnt/shareddata/projects/agentic harness/config/**",
+    "**/config/**",
+    "/home/**"
+  ],
+  "follow_symlinks": false,
+  "access_hidden": false,
+  "max_write_size": 10485760,
+  "can_delete": true,
+  "can_create_dirs": true,
+  "require_password_for_high_risk": true
+}

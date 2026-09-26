@@ -1,6 +1,6 @@
 ---
 module: permission-gate
-status: drafted
+status: implemented
 consumes: []
 produces: [permission-decision]
 last-updated: 2026-09-26
@@ -47,6 +47,32 @@ The use of `rullama-permission` allows the harness to support complex, real-worl
 # Open Questions
 - Should the user be able to set a "password" for high-risk directories (as mentioned in the README) or just a simple Yes/No prompt? (Assuming Yes/No for now, but adding a hook in `consent.rs` for potential password verification).
 
-# Build Notes for the Implementing Agent
-- Ensure that `denied_paths` always take precedence over `allowed_paths` to prevent accidental exposure of sensitive system files.
-- The `audit.rs` module must write logs synchronously to disk (using `std::fs` instead of async) to ensure that crash-induced logs are not lost in a buffer.
+# Build Notes for Future Agents
+
+### Implemented Architecture
+- `src/permissions/mod.rs` coordinates the `PermissionGate` facade with `rullama_permission::PolicyEngine`.
+- `src/permissions/allowlist.rs` wraps `FilesystemCapabilities` and `PathPattern`.
+- `src/permissions/consent.rs` provides `ChannelConsentBridge` and `AutomatedConsentHandler`.
+- `src/permissions/audit.rs` writes crash-resilient synchronous records to `audit/audit.log`.
+
+### What We Tried That Failed — Critical Warnings (DO NOT REPEAT)
+1. **Native `async fn` in `ConsentHandler` Trait (FAILED)**:
+   - *Attempt*: Defining `pub trait ConsentHandler { async fn request_consent(...) }` using Rust 2021 RPITIT.
+   - *Failure*: Compiler error `E0038: trait is not dyn compatible` when storing as `Arc<dyn ConsentHandler>`.
+   - *Rule*: ALWAYS use `#[async_trait]` from the `async-trait` crate for `ConsentHandler`. Do not revert to native async trait methods.
+
+2. **Naive File Path Glob Expansion (FAILED)**:
+   - *Attempt*: Expanding scope by naively appending `/**` to the target path: `format!("{}/**", path.display())`.
+   - *Failure*: When `path` is a file (`/workspace/images/logo.png`), this produces `/workspace/images/logo.png/**`, which fails to match sibling files (`/workspace/images/other.png`) and generates invalid file globs.
+   - *Rule*: Always add both the exact file path AND its parent directory glob (`<parent>/**`).
+
+3. **Using "credentials" Filenames in General Test Cases (FAILED)**:
+   - *Attempt*: Testing password prompt flows using `config/credentials.json`.
+   - *Failure*: `rullama_permission::PolicyEngine::with_defaults()` intercepts and unconditionally denies any file path containing "credential" at Policy layer 1, before the harness allowlist/consent logic is ever reached.
+   - *Rule*: Do not use `credentials` in filenames for general allowlist/consent tests; use neutral names like `config/settings.json`.
+
+4. **Directory Isolation**:
+   - *Rule*: Do NOT attempt to read, write, or probe files outside `/mnt/shareddata/projects/agentic harness` (e.g., `~/.cargo/registry/` or `/tmp/`). All inspection must remain workspace-local.
+
+5. **Durable Synchronous I/O Requirement**:
+   - *Rule*: `audit.rs` must continue to use `std::fs` with synchronous `file.sync_data()`. Do NOT replace with buffered or async tokio file writers, as crash durability is a non-negotiable project constraint.
