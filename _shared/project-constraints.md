@@ -6,7 +6,7 @@ These global decisions apply to all modules in the Agentic Desktop Automation Ha
 - **Low Latency**: The harness is in the perception-action hot path. Minimize round trips and payload sizes.
 - **Stability**: Interfaces must be stable contracts; underlying OS dependencies (UI-tree, HID) are treated as black boxes.
 - **Auditability**: All out-of-scope filesystem access must be synchronously logged to `audit/audit.log` (`fsync` / `sync_data()`).
-- **Deny Precedence**: `denied_paths` strictly and unconditionally override any allowed paths.
+- **Deny Precedence**: `denied_paths` override any allowed path. A match is credential-gated rather than absolute — the Credential Gate can release it for the session with a valid secret-manager credential, and the release is audited as `granted_credential_override`. Two floors remain absolute and are not credential-releasable: the `rullama_permission::PolicyEngine` layer and a disabled filesystem capability.
 
 ## Forbidden
 - **No Logic in Harness**: The harness does not plan or reason; it only executes and gates.

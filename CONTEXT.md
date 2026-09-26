@@ -7,7 +7,7 @@ The Harness is a capability layer that sits between an autonomous AI agent (the 
 | Module | Purpose |
 |---|---|
 | `session-lifecycle` | Background process management, status UI, and kill-switch. |
-| `permission-gate` | Scoped-consent management and path allow-listing. |
+| `fs-permission-gate` | Two-tier scoped-consent: General Consent Gate for out-of-scope paths, Credential Gate for high-risk and denied paths. |
 | `file-command-exec` | Filesystem and shell primitives. |
 | `ui-introspection` | Structured UI spanning-tree extraction interface. |
 | `virtual-input` | Virtual mouse and keyboard control interface. |

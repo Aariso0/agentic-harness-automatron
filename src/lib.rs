@@ -1,13 +1,14 @@
-//! Agentic Desktop Automation Harness: Permission Gate Module
+//! Agentic Desktop Automation Harness: FS Permission Gate Module
 //!
-//! Provides glob-based filesystem allowlists, deny-override enforcement,
+//! Provides glob-based filesystem allowlists, two-tier policy enforcement
+//! (General Consent Gate and Credential Gate), deny-override precedence logic,
 //! asynchronous operator consent bridges, and synchronous durable audit logging.
 
-pub mod permissions;
+pub mod fs_permissions;
 
-pub use permissions::{
+pub use fs_permissions::{
     AllowCheckResult, AllowList, AllowListConfig, AuditLoggerSync, AuditRecord,
     AutomatedConsentHandler, ChannelConsentBridge, ConsentError, ConsentHandler, ConsentRequest,
-    ConsentResponse, DecisionOutcome, PathOperation, PermissionDecision, PermissionGate,
-    ScopeExpansion,
+    ConsentResponse, CredentialGrant, DecisionOutcome, FsPermissionGate, PasswordVault,
+    PathOperation, PermissionDecision, ScopeExpansion, SecretManager,
 };

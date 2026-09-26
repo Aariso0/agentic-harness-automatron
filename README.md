@@ -34,7 +34,7 @@ Both are consumed by the harness as black-box services and re-exposed to the age
 | Principle | Implication |
 |---|---|
 | **Least privilege by default** | The agent has no filesystem access outside an initially granted scope. Every expansion of scope is an explicit, auditable event. |
-| **Semi-automatic operation** | Inside the granted scope, the agent acts autonomously with no per-action confirmation. Outside it, the harness pauses and requests consent. This is a two-tier trust model, not a fully manual or fully autonomous one. The user can still allow specially denied permissions when needed by setting up an key/password to allow access. |
+| **Semi-automatic operation** | Inside the granted scope, the agent acts autonomously with no per-action confirmation. Outside it, the harness pauses and requests consent. This is a two-tier trust model, not a fully manual or fully autonomous one. The user can still allow specially denied permissions when needed by setting up a key/password to allow access. |
 | **Interface-first abstraction** | Complex subsystems (UI-tree extraction, input injection) are exposed as narrow, stable function contracts. Their internals may change without affecting the agent. |
 | **Environment-agnostic background operation** | The harness must function only when the ui elements is on the screen. This is done as an fail safe to ensure no unrequired/unnessarey actions are taken by the agent. |
 | **Efficiency as a first-class constraint** | Because the harness sits in the hot path of an agent's perception-action loop, every call must be optimized for low latency and minimal payload size. See Section 6. |
@@ -84,7 +84,7 @@ The harness sits as a single mediating layer between the controller and the host
 **Layers, top to bottom:**
 
 1. **Controller.** The AI agent itself. Owns all planning and decision-making; treats the harness purely as a set of callable primitives with no hidden side effects.
-2. **Harness — Permission & Consent Layer.** Intercepts every `read_file`, `write_file`, `list_directory`, and `execute_command` call and checks it against the current allow-list (§5.1). Out-of-scope calls are routed to `request_access` (§5.2) rather than failing outright. This layer does not sit in front of §4.2 or §4.3, since those carry no filesystem risk (§5.4).
+2. **Harness — Permission & Consent Layer.** Intercepts every `read_file`, `write_file`, `list_directory`, and `execute_command` call and checks it against the current allow-list (§5.1). Out-of-scope calls are routed to `request_access` (§5.2) rather than failing outright, and calls against high-risk or denied paths are routed to the Credential Gate (§5.3) instead. This layer does not sit in front of §4.2 or §4.3, since those carry no filesystem risk (§5.4).
 3. **Harness — Capability Groups.** The three function groups defined in §4, exposed as stable, narrow contracts regardless of how their underlying dependencies (UI-tree extraction, input injection) are implemented (§1.1).
 4. **Harness — Session Lifecycle.** Manages the background process itself: `start_session`, `stop_session`, and `get_session_status` (§7), plus the always-visible status UI element and the global kill shortcut required by §1(4–5). This is the only layer with a persistent runtime footprint; the capability groups above it are stateless per call.
 5. **Host OS / Subsystems.** The opaque, pre-existing dependencies from §1.1 — the real filesystem/process layer, the accessibility-tree walker, and the HID-level input driver. The harness treats these as black boxes and only guarantees the shape of what it re-exposes upstream.
@@ -131,14 +131,17 @@ The harness treats the underlying input-injection mechanism as an existing depen
 
 ## 5. Permission & Trust Model ("Semi-Automatic Mode")
 
-The harness is neither fully manual (confirm-every-action) nor fully autonomous (unrestricted access). It operates under a **scoped-consent model**:
+The harness is neither fully manual (confirm-every-action) nor fully autonomous (unrestricted access). It operates under a **scoped-consent model** with two enforcement tiers:
 
-1. **Granted scope.** At session start, the agent is given an explicit allow-list of paths (e.g., a project directory, a downloads folder). Inside this scope, `read_file`, `write_file`, `list_directory`, and `execute_command` all run without further confirmation — this is the "automatic" half of semi-automatic. Acess to an child directory inside the parent can be denied explicitaley by the user.
-2. **Out-of-scope access.** Any operation targeting a path outside the current allow-list triggers `request_access(path, reason)`, which surfaces a consent prompt to the operator. Execution pauses until the request is granted or denied — this is the "semi" half.
-3. **Scope is additive and revocable.** Granting access to a new folder extends the allow-list for the remainder of the session (or persists, depending on operator choice); it never implicitly grants access to sibling or parent directories.
-4. **UI introspection and virtual input are not gated by this model.** They carry no filesystem risk and are treated as always-available primitives, since observing the screen and moving a cursor are not, by themselves, data-access events.
-5. **Commands Restrictions.** The agent is not allowed to use `sudo` or destructive commands like `rm -rf`, `rmdir`, etc... 
-This keeps the agent unblocked for the vast majority of its work while ensuring the operator remains the gatekeeper for any expansion of filesystem reach.
+1. **Granted scope.** At session start, the agent is given an explicit allow-list of paths (e.g., a project directory, a downloads folder). Inside this scope, `read_file`, `write_file`, `list_directory`, and `execute_command` all run without further confirmation — this is the "automatic" half of semi-automatic. Access to a child directory inside the parent can be denied explicitly by the user.
+2. **Out-of-scope access — General Consent Gate (Tier 1).** Any operation targeting a path outside the current allow-list, and which matches neither the high-risk nor the denied list, triggers `request_access(path, reason)`, which surfaces a Yes/No consent prompt to the operator. Execution pauses until the request is granted or denied — this is the "semi" half.
+3. **Restricted access — Credential Gate (Tier 2).** Paths matching a configured **high-risk prefix** (e.g. `/vault/*`, `config/secrets/*`) or a **denied path** are checked *before* the allow-list and bypass the General Consent Gate entirely. Instead of a Yes/No, the operator must present a valid credential (key/password) held by the secret manager. The credential is validated synchronously inside the gate before access is granted, ensuring non-repudiation.
+4. **Scope is additive and revocable.** Granting access to a new folder extends the allow-list for the remainder of the session (or persists, depending on operator choice); it never implicitly grants access to sibling or parent directories. A credential grant is narrower still: it unlocks **only the exact path requested**, for the current session, and is never persisted to the saved allow-list.
+5. **A credential can release an explicit deny.** A path the operator placed on the denied list is not permanently unreachable: presenting a valid credential unlocks it for the session. Every such release is logged as a distinct, attributable audit event. Two floors remain absolute and no credential can lift them — the policy engine's built-in blocks (`.env`, `*.key`, `*.pem` and similar secret-material patterns) and a globally disabled filesystem capability.
+6. **UI introspection and virtual input are not gated by this model.** They carry no filesystem risk and are treated as always-available primitives, since observing the screen and moving a cursor are not, by themselves, data-access events.
+7. **Commands Restrictions.** The agent is not allowed to use `sudo` or destructive commands like `rm -rf`, `rmdir`, etc...
+
+This keeps the agent unblocked for the vast majority of its work while ensuring the operator remains the gatekeeper for any expansion of filesystem reach. The Credential Gate is what lets the operator pre-commit a single password to "specially denied" assets, instead of approving each access individually.
 
 ---
 
@@ -163,7 +166,7 @@ Because the harness sits inside the agent's perception-action loop, its performa
 | `write_file` | `(path, content, mode) -> status` | Create/overwrite/append a file | In-scope only |
 | `list_directory` | `(path) -> entries[]` | List a directory's contents | In-scope only |
 | `execute_command` | `(cmd, args, cwd, timeout) -> {stdout, stderr, exit_code}` | Run a shell command/process | In-scope only |
-| `request_access` | `(path, reason) -> granted: bool` | Ask the operator to extend scope | Triggers consent prompt |
+| `request_access` | `(path, reason) -> granted: bool` | Ask the operator to extend scope | Triggers consent prompt (Tier 1) or credential challenge (Tier 2) |
 | `get_ui_tree` | `(root_id?) -> UITreeNode` | Full/partial snapshot of on-screen UI elements | None |
 | `find_element` | `(query) -> UITreeNode[]` | Targeted UI element lookup | None |
 | `move_mouse` | `(x, y, duration_ms?) -> status` | Move the virtual cursor | None |
@@ -179,6 +182,9 @@ Because the harness sits inside the agent's perception-action loop, its performa
 ## 8. Security Considerations
 
 - All out-of-scope filesystem access must be logged and attributable — the audit trail is what makes semi-automatic mode trustworthy.
+- Credential-gated access needs a stronger audit trail still. A release of an explicitly denied path must be recorded as its own outcome, distinct from an ordinary consent grant, so that "the agent read `/etc/hosts`" is always distinguishable from "an operator deliberately unlocked `/etc/hosts` this session".
+- Credentials are compared in constant time and are never written to the audit log, the saved allow-list, or any persisted session state. Session credential grants live only in memory and are lost when the harness exits.
+- A credential grant is exact-path. Unlocking one file must never implicitly unlock its siblings or its parent directory, or the Credential Gate becomes a single-password bypass of the whole allow-list.
 - `execute_command` is the highest-risk primitive, since a command can itself perform arbitrary file I/O; it should inherit the same scope check applied to `write_file`, evaluated against its working directory and any file arguments the harness can statically detect.
 - Virtual input and UI introspection, while unrestricted by the file-scope model, should still be confined to the intended target session/display so the agent cannot act "blind" against a session other than the one it was dispatched to.
 
@@ -186,7 +192,7 @@ Because the harness sits inside the agent's perception-action loop, its performa
 
 ## 9. Open Questions for Implementation
 
-1. Should scope grants persist across sessions (a saved allow-list) or reset each time the harness starts?
+1. ~~Should scope grants persist across sessions (a saved allow-list) or reset each time the harness starts?~~ **Resolved.** Both are supported: the operator chooses per grant — once (this call only), for the session, or persisted into the saved allow-list. Credential grants are deliberately excluded from persistence and are always session-only, exact-path.
 2. Should `get_ui_tree` support element-level change subscriptions (push) in addition to on-demand pull, to further reduce polling overhead?
 3. What is the target maximum latency budget per call, given the specific agent loop this harness will be embedded in?
 

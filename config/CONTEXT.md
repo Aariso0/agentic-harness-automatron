@@ -7,22 +7,25 @@ One job: Store factory reference configurations, default allowlists, denied over
 
 ## Inputs
 - Baseline policy settings defined by developer/operator.
-- Schema definitions from `modules/permission-gate.md`.
+- Schema definitions from `modules/fs-permission-gate.md`.
 
 Do NOT load: Runtime audit logs or ephemeral session consent tokens.
 
 ## Files
-- `permissions.json` — Persisted baseline scope containing `read_paths`, `write_paths`, `denied_paths`, and `high_risk_paths`.
+- `permissions.json` — Persisted baseline scope containing `read_paths`, `write_paths`, `denied_paths`, `high_risk_paths`, and `require_password_for_high_risk`.
 
 ## Process
-1. On harness startup, `PermissionGate` reads `config/permissions.json`.
+1. On harness startup, `FsPermissionGate` reads `config/permissions.json`.
 2. Validates JSON structure against `AllowListConfig`.
 3. Compiles glob patterns via `rullama_permission::PathPattern`.
-4. Enforces strict precedence: `denied_paths` override all `read_paths` / `write_paths`.
+4. Enforces precedence: `denied_paths` are classified ahead of `high_risk_paths`, and both ahead of `read_paths` / `write_paths`.
+5. Both lists route to the Credential Gate. A match is **not** an absolute block — a valid secret-manager credential releases it for the session, exact-path only.
 
 ## Outputs
-- In-memory `AllowList` compiled structures passed into `PermissionGate`.
+- In-memory `AllowList` compiled structures passed into `FsPermissionGate`.
+- Runtime session credential grants are deliberately **not** written back here; they live only in `AllowList::credential_grants` for the lifetime of the process. Only an operator selecting `ScopeExpansion::Persistent` in the General Consent Gate rewrites this file.
 
 ## Human Check
-- Verify that critical system directories (`/etc/**`, `/root/**`, `**/.git/**`, secrets/keys) remain in `denied_paths`.
+- Verify that critical system directories (`/etc/**`, `/root/**`, `**/.git/**`, secrets/keys) remain in `denied_paths`. Be aware these are now credential-releasable for the session; see the "Known consequence" note in `modules/fs-permission-gate.md`.
+- Note that `.env`, `*.key`, and `*.pem` are additionally blocked at the `rullama_permission::PolicyEngine` layer and cannot be released by any credential.
 - Ensure changes here are intentional and audited before deployment.

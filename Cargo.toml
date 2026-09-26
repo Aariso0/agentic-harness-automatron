@@ -1,5 +1,5 @@
 [package]
-name = "permission-gate"
+name = "fs-permission-gate"
 version = "0.1.0"
 edition = "2021"
 
@@ -16,5 +16,5 @@ thiserror = "1.0"
 uuid = { version = "1.0", features = ["v4"] }
 
 [[bin]]
-name = "permission-gate-demo"
+name = "fs-permission-gate-demo"
 path = "src/main.rs"

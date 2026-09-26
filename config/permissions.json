@@ -25,6 +25,10 @@
     "/proc/**"
   ],
   "high_risk_paths": [
+    "/vault/**",
+    "**/vault/**",
+    "config/secrets/**",
+    "**/config/secrets/**",
     "/mnt/shareddata/projects/agentic harness/config/**",
     "**/config/**",
     "/home/**"

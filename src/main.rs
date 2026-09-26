@@ -1,13 +1,20 @@
-use permission_gate::{
-    AllowList, AllowListConfig, AuditLoggerSync, AutomatedConsentHandler, PathOperation,
-    PermissionGate,
+use fs_permission_gate::{
+    AllowList, AllowListConfig, AuditLoggerSync, AutomatedConsentHandler, PasswordVault, PathOperation,
+    PermissionDecision, FsPermissionGate, SecretManager,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+const OPERATOR_PASSWORD: &str = "secret123";
+
+fn vault() -> Arc<dyn SecretManager> {
+    Arc::new(PasswordVault::new(Some(OPERATOR_PASSWORD.to_string())))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     println!("=== Agentic Desktop Automation Harness: Permission Gate ===");
+    println!("Tier 1 General Consent (out-of-scope)  |  Tier 2 Credential Gate (high-risk / denied)\n");
 
     let config_path = PathBuf::from("config/permissions.json");
     let audit_path = PathBuf::from("audit/audit.log");
@@ -23,73 +30,164 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     println!("[2] Initializing synchronous durable audit logger at '{}'...", audit_path.display());
     let audit = Arc::new(AuditLoggerSync::new(&audit_path)?);
 
-    // Set up automated consent handler simulating operator responses with password "secret123"
-    let consent_handler = Arc::new(AutomatedConsentHandler::new(true, Some("secret123".into())));
-
-    let gate = PermissionGate::new(
+    // Automated operator that presents the correct password at the Credential Gate.
+    let gate = FsPermissionGate::new(
         allowlist,
         Arc::clone(&audit),
-        Arc::clone(&consent_handler) as Arc<dyn permission_gate::ConsentHandler>,
+        Arc::new(AutomatedConsentHandler::new(true, Some(OPERATOR_PASSWORD.into())))
+            as Arc<dyn fs_permission_gate::ConsentHandler>,
+        vault(),
         Some(config_path),
     );
 
-    println!("\n--- Test Case 1: In-scope allowed file access ---");
-    let target = Path::new("src/lib.rs");
-    let decision = gate
-        .check_permission(Some("agent-demo"), target, PathOperation::Read)
-        .await;
-    println!("Target: {} | Operation: Read", target.display());
-    println!("Decision: {:?}", decision);
-    assert!(decision.is_granted());
+    async fn probe(
+        gate: &FsPermissionGate,
+        label: &str,
+        path: &str,
+        op: PathOperation,
+        expect_granted: bool,
+    ) {
+        let path = Path::new(path);
+        let decision = gate.check_permission(Some("agent-demo"), path, op).await;
+        println!("{}", label);
+        println!("  target: {} | op: {}", path.display(), op);
+        match &decision {
+            PermissionDecision::Granted => println!("  decision: GRANTED"),
+            PermissionDecision::Denied { reason } => println!("  decision: DENIED — {}", reason),
+            PermissionDecision::PendingConsent { request_id } => {
+                println!("  decision: PENDING CONSENT ({})", request_id)
+            }
+        }
+        assert_eq!(
+            decision.is_granted(),
+            expect_granted,
+            "unexpected decision for {}",
+            path.display()
+        );
+        println!();
+    }
 
-    println!("\n--- Test Case 2: In-scope file matching strict DENY-OVERRIDE rule ---");
-    let target_denied = Path::new(".git/config");
-    let decision_denied = gate
-        .check_permission(Some("agent-demo"), target_denied, PathOperation::Read)
-        .await;
-    println!("Target: {} | Operation: Read", target_denied.display());
-    println!("Decision: {:?}", decision_denied);
-    assert!(!decision_denied.is_granted());
+    println!("--- Tier 1: in-scope access ---\n");
+    probe(&gate, "Case 1: in-scope read (no prompt)", "src/lib.rs", PathOperation::Read, true).await;
 
-    println!("\n--- Test Case 3: Out-of-scope file triggering async human consent ---");
-    let target_out_of_scope = Path::new("/var/log/system.log");
-    let decision_consent = gate
-        .check_permission(Some("agent-demo"), target_out_of_scope, PathOperation::Read)
-        .await;
-    println!("Target: {} | Operation: Read", target_out_of_scope.display());
-    println!("Decision: {:?}", decision_consent);
-    assert!(decision_consent.is_granted());
+    println!("--- Tier 1: General Consent Gate ---\n");
+    probe(
+        &gate,
+        "Case 2: unrestricted out-of-scope -> Yes/No consent",
+        "/var/log/system.log",
+        PathOperation::Read,
+        true,
+    )
+    .await;
 
-    println!("\n--- Test Case 4: High-risk path requiring password authorization ---");
-    let target_high_risk = Path::new("config/settings.json");
-    let decision_high_risk = gate
-        .check_permission(Some("agent-demo"), target_high_risk, PathOperation::Write)
-        .await;
-    println!("Target: {} | Operation: Write", target_high_risk.display());
-    println!("Decision: {:?}", decision_high_risk);
-    assert!(decision_high_risk.is_granted());
+    println!("--- Tier 2: Credential Gate (bypasses general consent) ---\n");
+    probe(
+        &gate,
+        "Case 3: HIGH RISK path -> credential challenge, not a Yes/No",
+        "config/settings.json",
+        PathOperation::Write,
+        true,
+    )
+    .await;
+    probe(
+        &gate,
+        "Case 4: same path again -> session grant, no re-prompt",
+        "config/settings.json",
+        PathOperation::Write,
+        true,
+    )
+    .await;
 
-    println!("\n--- Test Case 5: Operator denial simulation ---");
-    let rejecting_consent = Arc::new(AutomatedConsentHandler::new(false, None));
-    let rejecting_gate = PermissionGate::new(
+    println!("--- Tier 2: deny-override released by a credential ---\n");
+    println!("  NOTE: /etc/** is in `denied_paths`. Under the configured policy a valid");
+    println!("  credential releases that deny for the session. The gate only DECIDES;");
+    println!("  it never touches the file.\n");
+    probe(
+        &gate,
+        "Case 5: denied_paths match + valid credential -> session override",
+        "/etc/hosts",
+        PathOperation::Read,
+        true,
+    )
+    .await;
+
+    println!("--- Credential Gate rejections ---\n");
+
+    let wrong_password_gate = FsPermissionGate::new(
         gate.allowlist().read().await.clone(),
         Arc::clone(&audit),
-        rejecting_consent as Arc<dyn permission_gate::ConsentHandler>,
+        Arc::new(AutomatedConsentHandler::new(true, Some("wrong-password".into())))
+            as Arc<dyn fs_permission_gate::ConsentHandler>,
+        vault(),
         None,
     );
-    let target_rejected = Path::new("/opt/danger/file.bin");
-    let decision_rejected = rejecting_gate
-        .check_permission(Some("agent-demo"), target_rejected, PathOperation::Write)
-        .await;
-    println!("Target: {} | Operation: Write", target_rejected.display());
-    println!("Decision: {:?}", decision_rejected);
-    assert!(!decision_rejected.is_granted());
+    probe(
+        &wrong_password_gate,
+        "Case 6: Credential Gate with an incorrect password",
+        "/root/.bashrc",
+        PathOperation::Read,
+        false,
+    )
+    .await;
 
-    println!("\n[3] Reading recent synchronous audit log records from '{}'...", audit_path.display());
+    let no_credential_gate = FsPermissionGate::new(
+        gate.allowlist().read().await.clone(),
+        Arc::clone(&audit),
+        Arc::new(AutomatedConsentHandler::new(true, None)) as Arc<dyn fs_permission_gate::ConsentHandler>,
+        vault(),
+        None,
+    );
+    probe(
+        &no_credential_gate,
+        "Case 7: Credential Gate with no credential presented",
+        "config/secrets/api.key",
+        PathOperation::Read,
+        false,
+    )
+    .await;
+
+    // Policy-engine floor: `.env` is denied absolutely and no credential applies.
+    let engine_gate = FsPermissionGate::new(
+        AllowList::from_config(AllowListConfig {
+            read_paths: vec!["/workspace/**".into()],
+            ..Default::default()
+        }),
+        Arc::clone(&audit),
+        Arc::new(AutomatedConsentHandler::new(true, Some(OPERATOR_PASSWORD.into())))
+            as Arc<dyn fs_permission_gate::ConsentHandler>,
+        vault(),
+        None,
+    );
+    probe(
+        &engine_gate,
+        "Case 8: policy-engine absolute deny (.env) — no credential can release it",
+        "/workspace/.env",
+        PathOperation::Read,
+        false,
+    )
+    .await;
+
+    let rejecting_gate = FsPermissionGate::new(
+        gate.allowlist().read().await.clone(),
+        Arc::clone(&audit),
+        Arc::new(AutomatedConsentHandler::new(false, None)) as Arc<dyn fs_permission_gate::ConsentHandler>,
+        vault(),
+        None,
+    );
+    probe(
+        &rejecting_gate,
+        "Case 9: General Consent Gate rejection",
+        "/opt/danger/file.bin",
+        PathOperation::Write,
+        false,
+    )
+    .await;
+
+    println!("[3] Reading recent synchronous audit log records from '{}'...", audit_path.display());
     let recent = audit.read_recent(10)?;
     for (i, rec) in recent.iter().enumerate() {
         println!(
-            "  [{}] {} | op: {:<6} | outcome: {:<20} | path: {}",
+            "  [{}] {} | op: {:<6} | outcome: {:<28} | path: {}",
             i + 1,
             rec.timestamp.format("%H:%M:%S%.3f"),
             rec.operation.to_string(),
@@ -101,7 +199,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     println!("\n[4] Durable Audit Statistics:");
     let stats = audit.statistics()?;
     for (outcome, count) in &stats {
-        println!("  - {:<30} : {}", outcome, count);
+        println!("  - {:<32} : {}", outcome, count);
     }
 
     println!("\n✓ Permission gate demonstration executed successfully.");

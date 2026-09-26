@@ -13,6 +13,11 @@ use std::sync::Mutex;
 pub enum DecisionOutcome {
     GrantedAllowed,
     GrantedUserConsent,
+    /// Tier 2 Credential Gate granted access to a `denied_paths` match.
+    ///
+    /// Tracked separately for non-repudiation: this outcome means an operator
+    /// credential overrode an explicit deny-override rule for the session.
+    GrantedCredentialOverride,
     DeniedByPolicy,
     DeniedByUser,
     DeniedHighRiskAuthFailed,
@@ -24,6 +29,7 @@ impl std::fmt::Display for DecisionOutcome {
         match self {
             DecisionOutcome::GrantedAllowed => write!(f, "granted_allowed"),
             DecisionOutcome::GrantedUserConsent => write!(f, "granted_user_consent"),
+            DecisionOutcome::GrantedCredentialOverride => write!(f, "granted_credential_override"),
             DecisionOutcome::DeniedByPolicy => write!(f, "denied_by_policy"),
             DecisionOutcome::DeniedByUser => write!(f, "denied_by_user"),
             DecisionOutcome::DeniedHighRiskAuthFailed => write!(f, "denied_high_risk_auth_failed"),
