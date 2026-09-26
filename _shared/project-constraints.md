@@ -1,13 +1,13 @@
 # Project Constraints
-Global must-use/must-avoid decisions for all modules.
 
-## Hard No's
-- **No Agent Logic**: The harness must not contain any planning, reasoning, or decision-making logic. It is a pure primitive provider.
-- **No Unrestricted Access**: No filesystem or shell operation may occur outside the granted scope without explicit user consent.
-- **No Destructive Commands**: `sudo`, `rm -rf`, and `rmdir` are strictly forbidden within `execute_command`.
-- **No Blind Operation**: The harness must only operate when the status UI element is visible on screen (fail-safe).
+These global decisions apply to all modules in the Agentic Desktop Automation Harness.
 
-## Global Requirements
-- **Opaque Dependencies**: UI-tree extraction and HID drivers are treated as black-box services.
-- **Low Latency**: Every call is in the "hot path" of the agent's perception-action loop; minimize overhead.
-- **Auditability**: All out-of-scope access requests must be logged.
+## Technical Must-Haves
+- **Low Latency**: The harness is in the perception-action hot path. Minimize round trips and payload sizes.
+- **Stability**: Interfaces must be stable contracts; underlying OS dependencies (UI-tree, HID) are treated as black boxes.
+- **Auditability**: All out-of-scope filesystem access must be logged.
+
+## Forbidden
+- **No Logic in Harness**: The harness does not plan or reason; it only executes and gates.
+- **No Sudo/Destructive Commands**: `execute_command` must block `sudo`, `rm -rf`, etc.
+- **No Blind Execution**: The harness must only function when the UI elements are on screen (fail-safe).

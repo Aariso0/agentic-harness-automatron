@@ -1,6 +1,5 @@
-- [x] `session-manager` - drafted: Process lifecycle, status UI, and kill-switch
-- [x] `permission-gate` - drafted: Scoped-consent model and allow-list management
-- [x] `fs-shell-executor` - drafted: Filesystem and command execution primitives
-- [x] `ui-introspection` - drafted: Structured UI tree extraction and querying
-- [x] `input-controller` - drafted: Virtual mouse and keyboard interaction
-- [x] `api-gateway` - drafted: Stable function contract for the Controller
+- [x] session-lifecycle: Background process management, status UI, and kill-switch.
+- [x] permission-gate: Scoped-consent management and path allow-listing.
+- [x] file-command-exec: Filesystem and shell primitives.
+- [x] ui-introspection: Structured UI spanning-tree extraction interface.
+- [x] virtual-input: Virtual mouse and keyboard control interface.

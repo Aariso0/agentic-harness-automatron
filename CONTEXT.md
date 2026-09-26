@@ -1,17 +1,20 @@
 # Project Context: Agentic Desktop Automation Harness
 
 ## Overview
-The Harness is a capability layer that provides an AI agent (the "Controller") with a constrained set of OS-level primitives for filesystem access, UI introspection, and input control.
+The Harness is a capability layer that sits between an autonomous AI agent (the Controller) and the host operating system. It provides the agent with the ability to see the UI, interact with it via virtual input, and perform filesystem/shell operations under a strict, semi-automatic permission model.
 
 ## Module Table
-| Module | Purpose | Status |
-|---|---|---|
-| `session-manager` | Process lifecycle, status UI, and kill-switch | planned |
-| `permission-gate` | Scoped-consent model and allow-list management | planned |
-| `fs-shell-executor` | Filesystem and command execution primitives | planned |
-| `ui-introspection` | Structured UI tree extraction and querying | planned |
-| `input-controller` | Virtual mouse and keyboard interaction | planned |
-| `api-gateway` | Stable function contract for the Controller | planned |
+| Module | Purpose |
+|---|---|
+| `session-lifecycle` | Background process management, status UI, and kill-switch. |
+| `permission-gate` | Scoped-consent management and path allow-listing. |
+| `file-command-exec` | Filesystem and shell primitives. |
+| `ui-introspection` | Structured UI spanning-tree extraction interface. |
+| `virtual-input` | Virtual mouse and keyboard control interface. |
 
 ## Definition of "Done"
-A module is "Done" when its card in `modules/` is fully researched, the tech stack is decided, the connections (consumes/produces) are explicitly defined, and the implementing agent has enough information to build it without guessing.
+A module is considered **done** (`drafted`) when its module card provides:
+1. An exact, named tech stack (libraries and versions).
+2. A complete file and folder layout.
+3. A concrete setup sequence for the implementing agent.
+4. A verified connection map (consumes/produces) that allows another agent to build it in isolation.

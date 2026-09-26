@@ -7,23 +7,34 @@ last-updated:
 ---
 
 # What it does
-(Two lines exactly describing the module's primary responsibility)
+(Two lines max)
 
 # In Use
 - (Library/Service) - (Why)
 
 # Excluded
-- (Tool/Approach) - (Reason)
+- (Library/Service) - (Reason)
 
-# Tech Stack & Structure
-(Detailed researched decision: language, framework, internal organization, and why)
+# Exact Stack
+| Concern | Choice | Version | Why |
+|---|---|---|---|
+| | | | |
+
+# File & Folder Layout
+- `path/to/file` - (Purpose)
+
+# Setup Sequence
+1. (Step)
+
+# Why this shape
+(Reasoning)
 
 # Connections
-- **Consumes**: (What, from which module, in what shape, via what protocol)
-- **Produces**: (What, in what shape, via what protocol)
+- **Consumes**: (What, from where, shape)
+- **Produces**: (What, to where, shape)
 
 # Open Questions
-- (Undecided items)
+- (Question)
 
-# Build Notes
-(Guidance for the implementing agent)
+# Build Notes for the Implementing Agent
+(Guidance)
