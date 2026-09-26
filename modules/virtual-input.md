@@ -3,7 +3,7 @@ module: virtual-input
 status: drafted
 consumes: []
 produces: [input-action-result]
-last-updated: 2026-09-26
+last-updated: 2026-09-27 (license audit: both items Allowed; useHID pinned to Latest rather than a version, verdict checked at 0.1.2)
 ---
 
 # What it does
@@ -12,6 +12,16 @@ Provides a virtual mouse and keyboard interface to act on the host OS, implement
 # In Use
 - [useHID](https://github.com/jiusanzhou/usehid) - The core input engine. Chosen for its "agent-ready" design, native support for human-like mouse "tweens," and robust cross-platform support (Windows, macOS, and Linux including Wayland).
 - [tokio](https://tokio.rs/) - Manages the asynchronous sequencing of input batches.
+
+### License audit
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarball, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+
+| Item | License | Verdict | What it means here | Action |
+|---|---|---|---|---|
+| useHID (crates.io `usehid` 0.1.2) | `MIT` | Allowed | MIT, the crate's only published version. No notice or attribution duty beyond the bundled license file. | None |
+| tokio 1.36+ | `MIT` | Allowed | MIT only, no Apache duties attached. | None |
+
+> The card's `Exact stack` row pins useHID to "Latest" rather than a version, and the only release ever published is 0.1.2 (2026-02-20) — so "Latest" currently resolves to it, but the row should still carry the version. Note for the module-blueprint skill, not a licensing question: the `# In Use` link points at the GitHub repo and describes a Rust engine, while `jiusanzhou/usehid` is the source of a Node/TypeScript HID package; the crates.io `usehid` crate is the Rust one and is what was audited here.
 
 # Excluded
 - [enigo](https://github.com/enigo-rs/enigo) - Rejected as it lacks the built-in "agentic" features like smooth tweening and higher-level batching APIs, requiring more boilerplate for human-like movement.

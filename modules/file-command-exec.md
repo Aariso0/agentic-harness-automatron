@@ -3,7 +3,7 @@ module: file-command-exec
 status: drafted
 consumes: [permission-decision]
 produces: [execution-result]
-last-updated: 2026-09-26
+last-updated: 2026-09-27 (license audit: all 3 items Allowed; found that the pinned harness-bash 0.0.49 does not exist on crates.io and needs redoing by the module-blueprint skill)
 ---
 
 # What it does
@@ -13,6 +13,17 @@ Executes filesystem and shell operations on the host OS, ensuring all actions ar
 - [harness-bash](https://crates.io/crates/harness-bash) - Handles shell execution with built-in support for inactivity timeouts, CWD management, and output truncation (spill-to-file).
 - [agnt](https://docs.rs/crate/agnt/latest) - Used for its robust path canonicalization logic to prevent directory traversal attacks (`..` escapes).
 - [tokio::process](https://docs.rs/tokio/latest/tokio/process/index.html) - Asynchronous process management to ensure the harness remains responsive during long-running commands.
+
+### License audit
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+
+| Item | License | Verdict | What it means here | Action |
+|---|---|---|---|---|
+| harness-bash (card pins 0.0.49) | `MIT` | Allowed | MIT at every published version; the tarball vendors an `LICENSE` file. No notice or attribution duty beyond keeping that file. | None — but see the pin defect below |
+| agnt 0.3.2 | `MIT OR Apache-2.0` | Allowed | Dual-licensed. Both `LICENSE-MIT` and `LICENSE-APACHE` exist in the upstream repo, so the project may elect MIT. | None |
+| tokio::process (part of tokio 1.36+) | `MIT` | Allowed | Submodule of the MIT-licensed `tokio` crate; inherits tokio's terms. | None |
+
+> **Pin defect — the pinned version does not exist.** `harness-bash` 0.0.49 returns HTTP 404 from crates.io. The crate's entire published history is 0.1.0, 0.1.1, 0.2.0, 0.2.1 (first published 2026-04-22); there has never been a 0.0.x release. The license verdict is unaffected — MIT throughout — but the version this card claims to have measured cannot be the version a build resolves, and `harness-bash` supplies the timeout and output-truncation behaviour the harness's latency constraint depends on. Per `_shared/project-constraints.md` ("measure it, never infer from a version or name"), this pin needs correcting to a real release by the module-blueprint skill before it can be relied on. **Not resolved by this audit.**
 
 # Excluded
 - [polaris_shell](https://docs.rs/polaris_shell/latest/polaris_shell/index.html) - Rejected because we already have a dedicated `fs-permission-gate` module; adding another layer of policy logic would be redundant and increase latency.

@@ -3,7 +3,7 @@ module: ui-introspection
 status: drafted
 consumes: []
 produces: [ui-state-snapshot]
-last-updated: 2026-09-26
+last-updated: 2026-09-27 (license audit: both items Allowed; xa11y pinned to Latest rather than a version, verdict checked at 0.15.0)
 ---
 
 # What it does
@@ -12,6 +12,16 @@ Provides a unified interface for extracting a structured, hierarchical represent
 # In Use
 - [xa11y](https://github.com/xa11y/xa11y) - The core engine for cross-platform UI tree extraction, normalizing Windows (UIA), macOS (NSAccessibility), and Linux (AT-SPI2) into a single unified element model.
 - [serde_json](https://serde.rs/) - Used to serialize the UI tree into the compact, minified JSON format required for efficient Controller processing.
+
+### License audit
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarball, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+
+| Item | License | Verdict | What it means here | Action |
+|---|---|---|---|---|
+| xa11y 0.15.0 (card says "Latest") | `MIT` | Allowed | MIT at every one of the crate's 25 published versions, so no version drift can change this verdict. | None |
+| serde_json 1.0 | `MIT OR Apache-2.0` | Allowed | Dual-licensed; elect MIT to avoid the NOTICE-carry-forward duty. | None |
+
+> The card's `Exact stack` row pins xa11y to "Latest" rather than a version. The verdict was checked against 0.15.0 (published 2026-09-19), the current maximum. Because every published version is MIT the verdict cannot flip, but the row is still unpinned and should carry a real version.
 
 # Excluded
 - [AccessKit](https://github.com/accesskit/accesskit) - Rejected because AccessKit is a *provider* framework (for app developers to make their apps accessible), whereas we need a *consumer* library to read existing apps.

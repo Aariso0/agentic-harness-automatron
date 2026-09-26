@@ -3,7 +3,7 @@ module: fs-permission-gate
 status: implemented
 consumes: []
 produces: [permission-decision]
-last-updated: 2026-09-26 (two-tier enforcement + non-configurable credential-material floor + machine-checked conformance suite)
+last-updated: 2026-09-27 (license audit: all 3 items Allowed, MIT elected on the dual-licensed pair; rullama-permission permissiveness is an election worth pinning)
 ---
 
 # What it does
@@ -13,6 +13,17 @@ Manages the agent's filesystem allow-list and intercept calls to ensure they tar
 - [rullama-permission](https://docs.rs/crate/rullama-permission/latest) - Provides the core logic for glob-based allow-lists, deny-overrides, and capability management.
 - [serde](https://serde.rs/) - Used for persisting the allow-list and session scope to disk as JSON.
 - [tokio](https://tokio.rs/) - Manages the asynchronous pause/resume state when waiting for user consent.
+
+### License audit
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+
+| Item | License | Verdict | What it means here | Action |
+|---|---|---|---|---|
+| rullama-permission 0.12.0 | `MIT OR Apache-2.0` | Allowed | Dual-licensed. Both `LICENSE-MIT` and `LICENSE-APACHE` ship in the tarball, so the project may elect MIT and drop every Apache notice duty. | None |
+| serde 1.0 | `MIT OR Apache-2.0` | Allowed | Dual-licensed; elect MIT to avoid the NOTICE-carry-forward duty. | None |
+| tokio 1.36+ | `MIT` | Allowed | MIT only, no dual election available and no Apache duties attached. | None |
+
+> `rullama-permission` implements this project's absolute security floor, and its license is *electable*. Record the election explicitly so a future version bump that drops the MIT option surfaces as a licensing change instead of passing silently.
 
 # Excluded
 - [motosan-sandbox](https://github.com/motosan-dev/motosan-sandbox) - Rejected because the spec requires a "semi-automatic" consent flow (prompting the user), whereas hard kernel-level sandboxing typically fails silently or crashes the process without a built-in "ask for permission" bridge.
