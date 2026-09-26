@@ -11,6 +11,7 @@ The Harness is a capability layer that sits between an autonomous AI agent (the 
 | `file-command-exec` | Filesystem and shell primitives. |
 | `ui-introspection` | Structured UI spanning-tree extraction interface. |
 | `virtual-input` | Virtual mouse and keyboard control interface. |
+| `long-term-memory` | Durable, token-bounded knowledge store that outlives a session. The harness stores and serves; the controller decides what is worth remembering. |
 
 ## Definition of "Done"
 A module is considered **done** (`drafted`) when its module card provides:

@@ -15,8 +15,9 @@ The harness is the execution layer that sits between an AI agent (the "controlle
 3. Drive a virtual mouse and keyboard to interact with that UI.
 4. Do all of the above as a persistent background process, but the process is required to show a minimum of an ui element when its working or currently operational
 5. through the ui there should be explicit access to kill this process, there shoud also be an globaley set shortcut for terminating this process 
+6. Persist knowledge across sessions in a durable, token-bounded long-term memory store, so the controller is not confined to what happens to fit inside a single context window.
 
-The harness is not itself the agent. It does not make decisions, plan, or reason — it only exposes primitives and enforces the permission boundary. All intelligence lives upstream, in the controller.
+The harness is not itself the agent. It does not make decisions, plan, or reason — it only exposes primitives and enforces the permission boundary. All intelligence lives upstream, in the controller. This holds for the long-term memory store in §4.4 as much as for anything else: the harness persists and serves records, and the controller decides what is worth remembering and what to ask for.
 
 ### 1.1 Non-Goals / Explicit Assumptions
 
@@ -38,6 +39,7 @@ Both are consumed by the harness as black-box services and re-exposed to the age
 | **Interface-first abstraction** | Complex subsystems (UI-tree extraction, input injection) are exposed as narrow, stable function contracts. Their internals may change without affecting the agent. |
 | **Environment-agnostic background operation** | The harness must function only when the ui elements is on the screen. This is done as an fail safe to ensure no unrequired/unnessarey actions are taken by the agent. |
 | **Efficiency as a first-class constraint** | Because the harness sits in the hot path of an agent's perception-action loop, every call must be optimized for low latency and minimal payload size. See Section 6. |
+| **Stored state is data, never authority** | Anything the agent persists — most importantly long-term memory (§4.4) — is re-validated by the permission gate when it is acted upon. A record can inform the controller; it can never widen what the controller is allowed to do. |
 
 ---
 
@@ -62,6 +64,7 @@ The harness sits as a single mediating layer between the controller and the host
 │  │  §4.1 File & Command   │ │
 │  │  §4.2 UI Introspection │ │
 │  │  §4.3 Virtual Input    │ │
+│  │  §4.4 Long-Term Memory │ │
 │  └───────────┬────────────┘ │
 │  ┌───────────▼────────────┐ │
 │  │ Session Lifecycle      │ │
@@ -78,18 +81,19 @@ The harness sits as a single mediating layer between the controller and the host
 │    extraction (opaque, §1.1)│
 │  • HID input injection      │
 │    (opaque, §1.1)           │
+│  • Long-term store: memory/ │
 └─────────────────────────────┘
 ```
 
 **Layers, top to bottom:**
 
 1. **Controller.** The AI agent itself. Owns all planning and decision-making; treats the harness purely as a set of callable primitives with no hidden side effects.
-2. **Harness — Permission & Consent Layer.** Intercepts every `read_file`, `write_file`, `list_directory`, and `execute_command` call and checks it against the current allow-list (§5.1). Out-of-scope calls are routed to `request_access` (§5.2) rather than failing outright, and calls against high-risk or denied paths are routed to the Credential Gate (§5.3) instead. This layer does not sit in front of §4.2 or §4.3, since those carry no filesystem risk (§5.4).
-3. **Harness — Capability Groups.** The three function groups defined in §4, exposed as stable, narrow contracts regardless of how their underlying dependencies (UI-tree extraction, input injection) are implemented (§1.1).
+2. **Harness — Permission & Consent Layer.** Intercepts every `read_file`, `write_file`, `list_directory`, and `execute_command` call and checks it against the current allow-list (§5.1). Out-of-scope calls are routed to `request_access` (§5.2) rather than failing outright, and calls against high-risk or denied paths are routed to the Credential Gate (§5.3) instead. This layer does not sit in front of §4.2 or §4.3, since those carry no filesystem risk (§5.4). It *does* sit in front of §4.4, because the long-term memory store is itself backed by ordinary files and carries the same data-egress risk as §4.1.
+3. **Harness — Capability Groups.** The four function groups defined in §4, exposed as stable, narrow contracts regardless of how their underlying dependencies (UI-tree extraction, input injection) are implemented (§1.1).
 4. **Harness — Session Lifecycle.** Manages the background process itself: `start_session`, `stop_session`, and `get_session_status` (§7), plus the always-visible status UI element and the global kill shortcut required by §1(4–5). This is the only layer with a persistent runtime footprint; the capability groups above it are stateless per call.
 5. **Host OS / Subsystems.** The opaque, pre-existing dependencies from §1.1 — the real filesystem/process layer, the accessibility-tree walker, and the HID-level input driver. The harness treats these as black boxes and only guarantees the shape of what it re-exposes upstream.
 
-**Control flow:** a typical perception-action step is `get_ui_tree`/`find_element` (read state) → controller reasons → `click`/`type_text`/`key_combo` (act) → optional `find_element` checkpoint to confirm the action landed, per the batching/interrupt model in §6. File and command calls follow the same call-then-confirm pattern but pass through the consent layer first when out of scope.
+**Control flow:** a typical perception-action step is `get_ui_tree`/`find_element` (read state) → controller reasons → `click`/`type_text`/`key_combo` (act) → optional `find_element` checkpoint to confirm the action landed, per the batching/interrupt model in §6. File and command calls follow the same call-then-confirm pattern but pass through the consent layer first when out of scope. Memory runs alongside this loop rather than inside it: at session start the controller primes itself with a single `get_briefing` call instead of reading records one by one, and writes back through `remember` when it learns something worth keeping. Both directions are controller decisions; the harness only stores and serves.
 
 ---
 
@@ -127,6 +131,20 @@ Provides the agent with control over a virtual mouse and keyboard, so it can act
 
 The harness treats the underlying input-injection mechanism as an existing dependency (Section 1.1) and is responsible only for exposing a clean, stable call contract and for sequencing/queuing calls sanely.
 
+### 4.4 Long-Term Memory Interface
+
+Provides the agent with a durable store that outlives the session, so that knowledge does not have to survive inside a single context window. The store is a plain append-structured file under `memory/`, not an opaque index, so an operator can read everything the agent has chosen to keep.
+
+- `remember(key, content, {tags, pinned})` — creates or updates one durable record; returns status and revision.
+- `recall({key_prefix?, tags?, pinned_only?, limit?, token_budget?})` — returns matching records ordered `pinned`-first then most-recently-updated, truncated to a token budget.
+- `get_briefing(token_budget?)` — returns one pre-rendered digest sized to fit the controller's context window, for use at session start.
+- `list_memories()` — returns record keys and metadata only, never record bodies, so that enumerating memory stays cheap.
+- `forget(key)` — removes a record; subject to the same capability kill-switch as any other delete.
+
+**Constraint — the harness stores, the controller decides.** The harness performs no relevance scoring, no summarization, and no inference of any kind. Selection is deterministic filtering over fields already present on each record (key prefix, tags, `pinned`, `updated_at`), plus truncation to an explicit token budget. Deciding *what* is worth remembering, and *which* filter suits the moment, belongs upstream in the controller, consistent with Section 1. This is also why the store's own size is a non-issue: it is never loaded into the harness's own context, because the harness has no context to load it into. Nothing is ever expired automatically for the same reason — judging a record stale would be a judgement, and nothing is dropped without an explicit `forget` or operator review.
+
+**Constraint — a memory is a claim, not a grant.** Records are ordinary files, so every call here routes through the permission gate in Section 5 exactly as Section 4.1 does. A record asserting that some path or rule is pre-approved carries no authority: when the controller goes to act on it, the gate evaluates the real path against `config/permissions.json` and the claim is discarded. Recalled content is returned as untrusted data, never in a position that reads as an instruction.
+
 ---
 
 ## 5. Permission & Trust Model ("Semi-Automatic Mode")
@@ -140,6 +158,10 @@ The harness is neither fully manual (confirm-every-action) nor fully autonomous 
 5. **A credential can release an explicit deny.** A path the operator placed on the denied list is not permanently unreachable: presenting a valid credential unlocks it for the session. Every such release is logged as a distinct, attributable audit event. Two floors remain absolute and no credential can lift them — the **absolute floor** (the policy engine's built-in keyword blocks, plus a non-configurable credential-material check that covers `.env`, `*.key`, `*.pem`, `*.p12`, `id_rsa`, `.netrc` and any path containing `credential` or `secret`) and a globally disabled filesystem capability.
 6. **UI introspection and virtual input are not gated by this model.** They carry no filesystem risk and are treated as always-available primitives, since observing the screen and moving a cursor are not, by themselves, data-access events.
 7. **Commands Restrictions.** The agent is not allowed to use `sudo` or destructive commands like `rm -rf`, `rmdir`, etc...
+8. **Long-term memory is gated, and is a hint rather than an authority.** Unlike §4.2 and §4.3, the memory interface (§4.4) *is* filesystem-backed and therefore sits behind this layer: `remember`, `recall`, `get_briefing`, `list_memories`, and `forget` are permission-checked and audited like any other file operation. Three rules follow, and together they are what make persistence safe to add to a system that is otherwise stateless between sessions:
+   - **A record cannot grant scope.** Memory content is data, never a grant. If a stored record claims a path is pre-approved, the gate still evaluates that path against the allow-list at the moment the controller tries to use it, and the claim is ignored. Scope is derived from `config/permissions.json` and operator consent only, never from anything the agent wrote.
+   - **Recalled content is untrusted on return.** Fragments are tagged as untrusted data and briefings are wrapped in an explicit delimiter, so stored text cannot be replayed into the context window in a position that reads as an instruction.
+   - **Deletes and writes inherit the existing controls.** `forget` is subject to the same delete capability kill-switch as any other removal, and a `remember` write is refused outright if it carries unambiguous credential material.
 
 This keeps the agent unblocked for the vast majority of its work while ensuring the operator remains the gatekeeper for any expansion of filesystem reach. The Credential Gate is what lets the operator pre-commit a single password to "specially denied" assets, instead of approving each access individually.
 
@@ -155,6 +177,7 @@ Because the harness sits inside the agent's perception-action loop, its performa
 - **Non-blocking I/O.** File, command, and input operations should be asynchronous/non-blocking at the harness level so the agent is never stalled on a single slow call when others could proceed.
 - **Input batching.** Sequences of mouse/keyboard actions (e.g., a drag, a multi-key combo, a string of typed text) should be exposed as single calls rather than forcing the agent to issue one call per primitive event. However, to ensure responsiveness to unexpected UI changes (such as pop-ups or system alerts), the harness must support an interrupt mechanism or a "checkpoint" system where the agent can optionally verify the UI state between batch steps or the harness can signal an unexpected state change to halt the batch.
 - **Bounded consent latency.** The out-of-scope access flow (Section 5) should not block unrelated, in-scope operations — only the specific call that triggered it.
+- **Bounded recall.** The controller's context window is the scarce resource that the long-term memory store exists to work around, so it must not become the thing that fills it. Every memory read is budgeted: `recall` and `get_briefing` take an explicit token budget and truncate deterministically instead of returning an unbounded store, and `list_memories` returns metadata only so that enumerating memory never floods the window.
 
 ---
 
@@ -174,6 +197,11 @@ Because the harness sits inside the agent's perception-action loop, its performa
 | `scroll` | `(dx, dy) -> status` | Virtual scroll | None |
 | `key_press` / `key_combo` | `(key) / (keys[]) -> status` | Virtual key press / combination | None |
 | `type_text` | `(text, interval_ms?) -> status` | Type a string via virtual keyboard | None |
+| `remember` | `(key, content, {tags, pinned}) -> {status, revision}` | Create/update a durable memory record | In-scope only (`memory/**`) |
+| `recall` | `({key_prefix?, tags?, pinned_only?, limit?, token_budget?}) -> MemoryFragment[]` | Token-bounded read of matching records, returned as untrusted data | In-scope only (`memory/**`) |
+| `get_briefing` | `(token_budget?) -> briefing` | Pre-rendered, token-budgeted digest for session priming | In-scope only (`memory/**`) |
+| `list_memories` | `() -> {key, tags, pinned, updated_at}[]` | Enumerate record metadata (never bodies) | In-scope only (`memory/**`) |
+| `forget` | `(key) -> status` | Delete a memory record | In-scope only + delete capability enabled |
 | `start_session` / `stop_session` | `() -> status` | Start/stop the background harness process | None |
 | `get_session_status` | `() -> {running, ui_attached, scope[]}` | Report current harness state | None |
 
@@ -187,6 +215,8 @@ Because the harness sits inside the agent's perception-action loop, its performa
 - A credential grant is exact-path. Unlocking one file must never implicitly unlock its siblings or its parent directory, or the Credential Gate becomes a single-password bypass of the whole allow-list.
 - `execute_command` is the highest-risk primitive, since a command can itself perform arbitrary file I/O; it should inherit the same scope check applied to `write_file`, evaluated against its working directory and any file arguments the harness can statically detect.
 - Virtual input and UI introspection, while unrestricted by the file-scope model, should still be confined to the intended target session/display so the agent cannot act "blind" against a session other than the one it was dispatched to.
+- Long-term memory is a prompt-injection **persistence** vector, and a more dangerous one than injection within a single session: a note written today is replayed into the context window of a session weeks from now, where it carries no visible sign of ever having been agent-authored. Three structural properties keep this contained. Memory is filesystem-gated, so a stored claim about a path is checked against the real allow-list at the moment of use and is never trusted on its own. Recalled content is returned as explicitly untrusted data rather than as instructions. And the operator can read the entire store directly, because it is a plain file rather than an opaque index — a poisoned note is auditable by reading it, not by trusting a tool that says it is fine.
+- The credential floor described in Section 5 protects **paths**, not record **content**. A record whose body contains a secret is a plaintext secret sitting in a file the agent may read freely. Writes are screened for the unambiguous cases (private-key headers, bearer tokens) and refused on a match. That screen is deliberately fixed at two patterns rather than widened into a general secret detector, because a false refusal destroys data irrecoverably while a false pass is caught by operator review of a plain-text store; see the resolved item in Section 9.
 
 ---
 
@@ -195,6 +225,9 @@ Because the harness sits inside the agent's perception-action loop, its performa
 1. ~~Should scope grants persist across sessions (a saved allow-list) or reset each time the harness starts?~~ **Resolved.** Both are supported: the operator chooses per grant — once (this call only), for the session, or persisted into the saved allow-list. Credential grants are deliberately excluded from persistence and are always session-only, exact-path.
 2. Should `get_ui_tree` support element-level change subscriptions (push) in addition to on-demand pull, to further reduce polling overhead?
 3. What is the target maximum latency budget per call, given the specific agent loop this harness will be embedded in?
+4. ~~Should memory records carry a TTL or decay policy, or is `pinned` plus manual `forget` sufficient?~~ **Resolved.** No automatic expiry. Deciding that a record has gone stale is a judgement, and judgement is reasoning the harness may not perform (§1). `pinned` and `updated_at` are advisory metadata only; nothing is ever dropped on a timer. Retention is `forget` plus operator review, which makes the operator the expiry mechanism — an accepted cost, and the reason `memory/CONTEXT.md` carries a periodic-review checklist.
+5. ~~Should the write-side secret screen (§8) be widened beyond the zero-false-positive patterns into a general high-entropy scan?~~ **Resolved.** Keep the screen fixed at exactly two patterns (PEM private-key headers, bearer tokens) and refuse on a match. A high-entropy scan has unbounded false positives on legitimate notes — hashes, base64 assets, opaque IDs — and a false *refusal* destroys the operator's data with no recovery path, whereas a false *pass* is caught by operator review of a plain-text store. Of the two failure modes only one is recoverable, so that is the one taken. Widening this later is permitted, but only as a deliberate decision with a named false-positive budget.
+6. ~~Should `memory/` be scoped per-project, or shared across one operator's projects?~~ **Resolved.** Per-project, rooted at `<project-root>/memory/`. This was never a free choice: the project-wide rule forbidding modules from touching anything outside the project root already forecloses a shared store. Recorded so the reasoning is not re-litigated.
 
 ---
 

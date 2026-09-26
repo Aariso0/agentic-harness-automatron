@@ -5,12 +5,15 @@
     "src/**",
     "config/**",
     "audit/**",
+    "memory/**",
     "modules/**"
   ],
   "write_paths": [
     "/mnt/shareddata/projects/agentic harness/output/**",
     "/mnt/shareddata/projects/agentic harness/audit/**",
+    "/mnt/shareddata/projects/agentic harness/memory/**",
     "./audit/**",
+    "./memory/**",
     "./output/**"
   ],
   "denied_paths": [

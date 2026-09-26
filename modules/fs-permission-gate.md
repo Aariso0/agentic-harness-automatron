@@ -47,6 +47,9 @@ The use of `rullama-permission` allows the harness to support complex, real-worl
 
 # Connections
 - **Produces**: `permission-decision` (A boolean `granted`/`denied` or a `pending_consent` signal passed to the `file-command-exec` module).
+- **Second consumer**: `long-term-memory` also consumes `permission-decision` for every one of its five primitives, because its store is backed by ordinary files under `memory/**`. That module adds no new requirement to this gate — it is the same `Granted` / `Denied { reason }` / `PendingConsent` shape — but it makes two things load-bearing that were previously local to this card:
+  - **The version pin.** `rullama-permission` must stay at **0.12.0**. The absolute floor's behaviour was measured against that version, and `is_credential_material` exists to close a gap in it. A version bump is now a cross-module security change, not a routine dependency update.
+  - **Deny must not read as empty.** A consumer that treats `Denied` as "no data" cannot be told apart from "no data exists". The gate should keep `Denied { reason }` explicit and never collapse it into an empty success.
 
 # Policy Enforcement Tiers
 

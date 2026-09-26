@@ -3,3 +3,4 @@
 - [x] file-command-exec: Filesystem and shell primitives.
 - [x] ui-introspection: Structured UI spanning-tree extraction interface.
 - [x] virtual-input: Virtual mouse and keyboard control interface.
+- [ ] long-term-memory: Persists agent knowledge across sessions as plain, operator-readable records and serves a token-bounded slice back. Filesystem-gated; stores and serves, never interprets, scores, or ranks.
