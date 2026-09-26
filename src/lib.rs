@@ -10,5 +10,5 @@ pub use fs_permissions::{
     AllowCheckResult, AllowList, AllowListConfig, AuditLoggerSync, AuditRecord,
     AutomatedConsentHandler, ChannelConsentBridge, ConsentError, ConsentHandler, ConsentRequest,
     ConsentResponse, CredentialGrant, DecisionOutcome, FsPermissionGate, PasswordVault,
-    PathOperation, PermissionDecision, ScopeExpansion, SecretManager,
+    PathOperation, PermissionDecision, ScopeExpansion, SecretManager, is_credential_material,
 };

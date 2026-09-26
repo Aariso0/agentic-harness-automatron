@@ -3,7 +3,7 @@ module: fs-permission-gate
 status: implemented
 consumes: []
 produces: [permission-decision]
-last-updated: 2026-09-26 (two-tier enforcement: General Consent Gate + Credential Gate)
+last-updated: 2026-09-26 (two-tier enforcement + non-configurable credential-material floor + machine-checked conformance suite)
 ---
 
 # What it does
@@ -30,6 +30,8 @@ Manages the agent's filesystem allow-list and intercept calls to ensure they tar
 - `src/fs_permissions/allowlist.rs` - Logic for adding/removing/verifying paths against the allow-list.
 - `src/fs_permissions/consent.rs` - The async flow for pausing execution and awaiting user approval via `request_access`, plus the `SecretManager` / `PasswordVault` credential authority used by the Credential Gate.
 - `src/fs_permissions/audit.rs` - Logging system for all granted and denied access events.
+- `tests/fs_permission_gate_tests.rs` - Integration tests against the public API.
+- `tests/module_card_conformance.rs` - Conformance suite. Every test maps to a numbered claim in this card, so code that contradicts the card fails the build.
 - `config/permissions.json` - Persisted state of the current session's granted scopes.
 
 > Note: the module id, the card filename, and the source folder are all `fs-permission-gate` / `fs_permissions`. The runtime config file keeps its historical name `config/permissions.json` for backwards compatibility with existing operator scripts.
@@ -68,7 +70,7 @@ The permission gate must support two distinct levels of access enforcement:
 
 | # | Step | Outcome | Overridable? |
 |---|---|---|---|
-| 1 | `rullama_permission::PolicyEngine` | `DeniedByPolicy` | No — absolute floor |
+| 1 | Absolute floor: `rullama_permission::PolicyEngine` **+** `is_credential_material` | `DeniedByPolicy` | No — absolute floor |
 | 2 | Capability kill-switch (`can_delete`, `can_create_dirs`) | `DeniedCapabilityDisabled` | No — absolute floor |
 | 3 | Session credential grant | `GrantedAllowed` | n/a (already authorized) |
 | 4 | `denied_paths` scan | `HighRisk { overrode_deny: true }` | Yes — Credential Gate |
@@ -77,6 +79,37 @@ The permission gate must support two distinct levels of access enforcement:
 | 7 | Otherwise | `OutOfScope` | Yes — General Consent Gate |
 
 Step 3 precedes steps 4-5 deliberately: a grant is a cached authorization, so scanning restrictions first would make every session grant re-prompt forever.
+
+### The Absolute Floor (step 1, in detail)
+
+Step 1 is **two independent layers**. Both are absolute, and no entry in `config/permissions.json` can widen or narrow either one.
+
+**(a) `rullama_permission::PolicyEngine::with_defaults()`** — keyword rules. Ground truth, measured against `rullama-permission` 0.12.0:
+
+| Path | Engine verdict |
+|---|---|
+| `.env`, `.env.local` | `Deny` |
+| any path containing `credential` | `Deny` |
+| any path containing `secret` | `DenyWithMessage` |
+| `*.key`, `*.pem`, `*.p12`, `.netrc`, `id_rsa` | **`Allow`** |
+
+Two consequences that are easy to get wrong:
+
+- `DenyWithMessage` **is a denial**. Matching only `PolicyAction::Deny` silently bypasses the entire `secret` rule, granting those paths with no prompt and an `allowed` audit outcome. The gate matches both variants.
+- The engine does **not** know about private-key material. `*.key` and `*.pem` reach it as `Allow`, which is why layer (b) exists.
+
+**(b) `allowlist::is_credential_material`** — a non-configurable, file-name-based predicate in `allowlist.rs`. It closes the engine's private-key gap:
+
+| Matches | Rule |
+|---|---|
+| `.env`, `.env.*` | mirrors the engine, so the floor cannot weaken if engine defaults change |
+| `key`, `pem`, `p12`, `pfx`, `jks`, `keystore`, `ppk`, `asc`, `kdbx`, `ovpn` | final extension only, so `key` does not swallow `monkey.png` |
+| `.netrc`, `_netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `id_dsa`, `id_ecdsa`, `id_ed25519` | exact name |
+| `id_rsa` + any suffix except `.pub` | private key with a rotated/orig extension |
+
+Deliberately **not** matched, because they are publishable: `.pub`, `.crt`, `b.env`, and any name merely *containing* `key` (`keyboard.json`).
+
+Handing an agent a private key would defeat the Credential Gate entirely, since that key is the very thing the gate exists to protect. This is also why `**/*.key` and `**/*.pem` were **removed** from `denied_paths` in `config/permissions.json`: the floor owns them absolutely, and leaving them in the deny list would falsely imply a credential could release them.
 
 ### Credential Gate Semantics
 - **Password only.** A Credential Gate challenge is not a Yes/No. The operator presents a credential; the gate validates it **synchronously against its own `Arc<dyn SecretManager>`**, not inside the handler, so enforcement holds for any `ConsentHandler` implementation.
@@ -90,6 +123,52 @@ Step 3 precedes steps 4-5 deliberately: a grant is a cached authorization, so sc
 | `denied_paths` | Credential-gated deny-override; released per-session by a valid credential. |
 | `require_password_for_high_risk` | Master switch for `high_risk_paths` only. When `false`, high-risk paths fall back to the General Consent Gate. `denied_paths` matches **always** demand a credential regardless of this flag. |
 
+### Security Invariants
+
+These must never change without a deliberate decision recorded in this card. Each is asserted by a named test in `tests/module_card_conformance.rs`.
+
+| # | Invariant | Test |
+|---|---|---|
+| 1 | No credential, consent, or config entry releases a floor path. | `row1_engine_floor_is_absolute` |
+| 2 | `DenyWithMessage` is treated as a denial, same as `Deny`. | `regression_deny_with_message_is_a_denial` |
+| 3 | Public material (`.pub`, `.crt`, `keyboard.json`) stays reachable — the floor is not a blanket ban. | `row1_floor_does_not_block_public_material` |
+| 4 | The floor predicate is name-based and total, with no config escape. | `floor_predicate_is_name_based_and_total` |
+| 5 | A Credential Gate challenge cannot be satisfied by a bare Yes. | `semantics_password_only_no_yes_no_path` |
+| 6 | A credential grant is exact-path; siblings stay locked. | `semantics_grant_is_exact_path_only` |
+| 7 | Session grants are never serialized to `config/permissions.json`. | `semantics_grants_are_never_persisted` |
+| 8 | A deny release is auditable as `granted_credential_override`, distinct from ordinary consent. | `semantics_non_repudiation_distinct_outcomes` |
+| 9 | `require_password_for_high_risk: false` downgrades high-risk only, never a deny. | `config_master_switch_downgrades_high_risk_only`, `config_deny_override_ignores_master_switch` |
+| 10 | A `denied_paths` match can never reach the General Consent Gate. | `note7_guard_allows_downgrade_but_blocks_deny_escape` |
+| 11 | Scope expansion never emits the invalid file-as-directory glob. | `note2_scope_expansion_never_emits_file_glob` |
+| 12 | A disabled capability is absolute even with a valid credential. | `row2_capability_kill_is_absolute` |
+| 13 | An unanswered consent channel times out and denies. | `consent_bridge_times_out` |
+
+### Conformance Testing
+
+The claims in this card are **executable**. `tests/module_card_conformance.rs` walks the tier table, the floor, the credential-gate semantics, the configuration keys, and the shipped `config/permissions.json` itself — so a code change that contradicts the card fails `cargo test` rather than silently rotting the documentation.
+
+```bash
+# Full suite: 54 tests (17 unit + 13 integration + 24 card-conformance)
+cargo test --offline
+
+# Just the card-conformance suite
+cargo test --offline --test module_card_conformance
+
+# List the conformance tests, or run one by name
+cargo test --offline --test module_card_conformance -- --list
+cargo test --offline row1
+
+# Watch the two-tier flow and the floor, case by case
+cargo run --offline --bin fs-permission-gate-demo
+```
+
+Test conventions:
+- All paths are **synthetic**. No test creates, reads, or depends on a real file outside the workspace.
+- Audit sinks are written to `target/conformance-tests/<tag>/audit.log` — one directory per test, so the decisions behind any assertion can be read back. This is deliberate, to satisfy Build Note #4 (see the known gap below).
+- A "the handler cannot answer" case is proved with `AutomatedConsentHandler::new(true, None)`: if the grant still succeeds, no prompt happened. This is how tier ordering is tested without a UI.
+
+The demo binary exercises 11 cases end to end, covering both tiers and all three floor layers: `.env` (engine keyword), `server.key` (credential material), and `secret.json` (`DenyWithMessage`).
+
 ### What We Tried That Failed — Critical Warnings (DO NOT REPEAT)
 1. **Native `async fn` in `ConsentHandler` Trait (FAILED)**:
    - *Attempt*: Defining `pub trait ConsentHandler { async fn request_consent(...) }` using Rust 2021 RPITIT.
@@ -101,10 +180,10 @@ Step 3 precedes steps 4-5 deliberately: a grant is a cached authorization, so sc
    - *Failure*: When `path` is a file (`/workspace/images/logo.png`), this produces `/workspace/images/logo.png/**`, which fails to match sibling files (`/workspace/images/other.png`) and generates invalid file globs.
    - *Rule*: Always add both the exact file path AND its parent directory glob (`<parent>/**`).
 
-3. **Using "credentials" Filenames in General Test Cases (FAILED)**:
+3. **Using "credentials" / "secret" Filenames in General Test Cases (FAILED)**:
    - *Attempt*: Testing password prompt flows using `config/credentials.json`.
-   - *Failure*: `rullama_permission::PolicyEngine::with_defaults()` intercepts and unconditionally denies any file path containing "credential" at Policy layer 1, before the harness allowlist/consent logic is ever reached.
-   - *Rule*: Do not use `credentials` in filenames for general allowlist/consent tests; use neutral names like `config/settings.json`.
+   - *Failure*: `rullama_permission::PolicyEngine::with_defaults()` intercepts and unconditionally denies any file path containing "credential" at Policy layer 1, before the harness allowlist/consent logic is ever reached. The same applies to any path containing `secret`.
+   - *Rule*: Do not use `credentials` or `secret` in any path for general allowlist/consent tests; use neutral names like `config/settings.json`. Note this also makes the shipped `config/permissions.json` entries `config/secrets/**` and `**/config/secrets/**` unreachable — they are shadowed by the engine floor and retained only as defence-in-depth.
 
 4. **Directory Isolation**:
    - *Rule*: Do NOT attempt to read, write, or probe files outside `/mnt/shareddata/projects/agentic harness` (e.g., `~/.cargo/registry/` or `/tmp/`). All inspection must remain workspace-local.
@@ -124,8 +203,23 @@ Step 3 precedes steps 4-5 deliberately: a grant is a cached authorization, so sc
 
 8. **Using `.env` as a Deny-Override Test Path (FAILED)**:
    - *Attempt*: Testing credential override of `denied_paths` with `/workspace/.env`.
-   - *Failure*: `.env` is blocked absolutely at the policy-engine layer, so the test asserted a grant that can never happen. The gate was right; the test was wrong.
-   - *Rule*: When testing deny-override releases, pick a `denied_paths` entry the policy engine does not also block. Reserve `.env`, `*.key`, and `*.pem` for testing the engine floor.
+   - *Failure*: `.env` is blocked absolutely at the floor, so the test asserted a grant that can never happen. The gate was right; the test was wrong.
+   - *Rule*: When testing deny-override releases, pick a `denied_paths` entry the floor does not also block. Reserve `.env`, `*.key`, `*.pem`, `id_rsa`, and any path containing `credential`/`secret` for testing the floor.
+
+9. **Matching Only `PolicyAction::Deny` (FAILED — security bypass)**:
+   - *Attempt*: `if let PolicyAction::Deny = engine_decision.action { ... }` as the entire floor.
+   - *Failure*: The engine reports its "files containing 'secret' in the path" rule as `DenyWithMessage`, not `Deny`. Matching only `Deny` let `/workspace/secret.json` through with **no prompt, no credential, and a `granted_allowed` audit outcome** — a silent, unaudited bypass of the floor.
+   - *Rule**: Match both `PolicyAction::Deny` and `PolicyAction::DenyWithMessage(_)`. Regression test: `regression_deny_with_message_is_a_denial`.
+
+10. **Assuming the Engine Blocks Private Keys (FAILED — false floor)**:
+   - *Attempt*: Documenting `.env`, `*.key`, and `*.pem` as engine-blocked absolute paths.
+   - *Failure**: Measured against `rullama-permission` 0.12.0, the engine returns `Allow` for `*.key`, `*.pem`, `*.p12`, `.netrc`, and `id_rsa`. Only `.env`/`credential`/`secret` are actually blocked. The documented floor was therefore much narrower than the real one, and `*.key` was reachable through ordinary general consent.
+   - *Rule**: Never assume the engine's keyword list covers a security property. Add `is_credential_material` as an explicit, tested, non-configurable layer — and measure the engine's real behaviour instead of inferring it.
+
+11. **Leaving Floor-Owned Patterns in `denied_paths` (FAILED — misleading config)**:
+   - *Attempt**: Keeping `**/*.key` and `**/*.pem` in `denied_paths` alongside the new floor.
+   - *Failure**: `denied_paths` means "credential-releasable deny". Listing a pattern the floor blocks absolutely states the opposite of what happens, and invites a future reader to "fix" the floor.
+   - *Rule**: Each security property lives in exactly one place. Files are owned by the floor; sensitive *directories* (`**/.ssh/**`, `**/.aws/**`, `**/.gnupg/**`, `**/.kube/**`, `**/.docker/**`) are owned by `denied_paths` and stay credential-releasable.
 
 ### Resolved: Can a Credential Override `denied_paths`?
 Previously an open question. **Decided: yes, for the session only.**
@@ -133,7 +227,16 @@ Previously an open question. **Decided: yes, for the session only.**
 The operator can release a `denied_paths` entry by presenting a valid secret-manager credential. The grant is exact-path, lasts for the session, and is audited as `granted_credential_override` for non-repudiation. This is what `README.md` means by "the user can still allow specially denied permissions when needed by setting up a key/password".
 
 Two floors were deliberately kept absolute after review:
-- The `rullama_permission::PolicyEngine` layer. `.env`, `*.key`, and `*.pem` stay permanently unreachable.
+- The absolute floor (`rullama_permission::PolicyEngine` + `is_credential_material`). `.env`, `*.key`, `*.pem`, `id_rsa`, and any path containing `credential` or `secret` stay permanently unreachable.
 - Disabled filesystem capabilities (`can_delete`, `can_create_dirs`).
 
 **Known consequence:** under this policy a valid credential makes `/etc/**`, `/root/**`, `/boot/**`, `/sys/**`, and `/proc/**` reachable, since those are configured in `denied_paths`. If a stricter floor is wanted, the options are to move those entries out of `denied_paths` and into a new absolute list, or to give the `SecretManager` a notion of paths it refuses to unlock regardless of the credential.
+
+### Open Items
+
+Known, deliberate, and not yet resolved. Each is a decision waiting on the operator, not an oversight.
+
+1. **`/etc` and `/root` are released by any valid credential.** The floor covers credential *material*, not sensitive *locations*. A correct operator password unlocks `/etc/hosts`. Two candidate hardenings: a separate absolute location list, or a `SecretManager` that refuses to unlock certain prefixes. **Undecided** — the current behaviour is the documented consequence of the `denied_paths` decision above.
+2. **`config/secrets/**` and `**/config/secrets/**` in `config/permissions.json` are dead entries.** Any path containing `secret` is engine-denied before config is consulted, so these `high_risk_paths` entries can never fire. They are retained as defence-in-depth; `**/config/**` is the reachable guard for that directory. **Undecided** — prune or keep.
+3. **`tests/fs_permission_gate_tests.rs` writes audit sinks to `std::env::temp_dir()`.** This violates Build Note #4 ("do not write outside the workspace") and predates it. The newer `tests/module_card_conformance.rs` uses `target/conformance-tests/` instead. **Unresolved** — the older file should be migrated for consistency.
+4. **`README.md` §5 is aligned to the implementation, not to an earlier draft of the spec.** It now describes the real absolute floor. **Undecided** — confirm this is the intended reading of the spec, or revert §5 to spec-as-written.

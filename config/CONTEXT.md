@@ -26,6 +26,7 @@ Do NOT load: Runtime audit logs or ephemeral session consent tokens.
 - Runtime session credential grants are deliberately **not** written back here; they live only in `AllowList::credential_grants` for the lifetime of the process. Only an operator selecting `ScopeExpansion::Persistent` in the General Consent Gate rewrites this file.
 
 ## Human Check
-- Verify that critical system directories (`/etc/**`, `/root/**`, `**/.git/**`, secrets/keys) remain in `denied_paths`. Be aware these are now credential-releasable for the session; see the "Known consequence" note in `modules/fs-permission-gate.md`.
-- Note that `.env`, `*.key`, and `*.pem` are additionally blocked at the `rullama_permission::PolicyEngine` layer and cannot be released by any credential.
+- Verify that critical system directories (`/etc/**`, `/root/**`, `/boot/**`, `/sys/**`, `/proc/**`), VCS internals (`**/.git/**`), and credential stores (`**/.ssh/**`, `**/.aws/**`, `**/.gnupg/**`, `**/.kube/**`, `**/.docker/**`) remain in `denied_paths`. These are credential-releasable for the session; see the "Known consequence" note in `modules/fs-permission-gate.md`.
+- Do **not** add credential-material file patterns here. `.env`, `*.key`, `*.pem`, `*.p12`, `id_rsa`, `.netrc` and friends are owned absolutely by the non-configurable floor in `src/fs_permissions/allowlist.rs` (`is_credential_material`) plus the `rullama_permission::PolicyEngine` keyword rules. Adding them to `denied_paths` would falsely imply a credential can release them, and no config entry can relax the floor.
+- Remember that any path containing `credential` or `secret` is engine-denied before this file is consulted. The entries `config/secrets/**` and `**/config/secrets/**` are therefore currently shadowed and act as defence-in-depth only; `**/config/**` is the reachable guard for that directory.
 - Ensure changes here are intentional and audited before deployment.

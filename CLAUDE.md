@@ -31,5 +31,5 @@ Built on ICM: folders carry sequencing, hierarchy carries context, files carry s
 
 1. Every folder states its purpose in `CONTEXT.md`.
 2. Factory configuration (`config/`, `_shared/`) is isolated from Product artifacts (`audit/`).
-3. `denied_paths` override all allowed paths. A match is credential-gated, not absolute: the Credential Gate (Tier 2) can release a `denied_paths` entry for the session with a valid secret-manager credential, and every such release is audited as `granted_credential_override`. Two things stay absolute and no credential can release them — the `rullama_permission::PolicyEngine` layer, and a disabled filesystem capability.
+3. `denied_paths` override all allowed paths. A match is credential-gated, not absolute: the Credential Gate (Tier 2) can release a `denied_paths` entry for the session with a valid secret-manager credential, and every such release is audited as `granted_credential_override`. Two things stay absolute and no credential can release them — the **absolute floor** (`rullama_permission::PolicyEngine` plus the non-configurable `is_credential_material` predicate, covering `.env`, `*.key`, `*.pem`, `id_rsa`, and any path containing `credential` or `secret`), and a disabled filesystem capability.
 4. All permission decisions must be synchronously persisted to `audit/audit.log`.

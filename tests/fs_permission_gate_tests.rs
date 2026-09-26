@@ -225,8 +225,11 @@ async fn test_high_risk_bypasses_general_consent() {
     });
 
     // In read_paths, yet high-risk wins and demands a credential.
+    // NB: the name is deliberately NOT `*.key`/`*.pem` — those are credential
+    // material and die on the absolute floor before the Credential Gate is
+    // ever reached (see `floor_blocks_credential_material_*`).
     let dec = gate
-        .check_permission(Some("agent-sec"), Path::new("/vault/master.key"), PathOperation::Read)
+        .check_permission(Some("agent-sec"), Path::new("/vault/archive.bin"), PathOperation::Read)
         .await;
     assert_eq!(dec, PermissionDecision::Granted);
     assert!(dec.is_granted());

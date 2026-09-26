@@ -5,6 +5,72 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
+/// File-name extensions that always denote credential material.
+const SECRET_SUFFIXES: &[&str] = &[
+    "key", "pem", "p12", "pfx", "jks", "keystore", "ppk", "asc", "kdbx", "ovpn",
+];
+
+/// Exact file names that always denote credential material.
+const SECRET_NAMES: &[&str] = &[
+    ".netrc",
+    "_netrc",
+    ".npmrc",
+    ".pypirc",
+    ".pgpass",
+    ".htpasswd",
+    ".git-credentials",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+];
+
+/// Private-key basenames matched with any trailing suffix except `.pub`.
+const SECRET_KEY_BASENAMES: &[&str] = &["id_rsa"];
+
+/// Whether `target_path` names credential material itself.
+///
+/// This is the second half of the absolute policy floor (the first half being
+/// `rullama_permission::PolicyEngine`). It is deliberately **not**
+/// configurable: no entry in `config/permissions.json` can widen or narrow it,
+/// and no credential — however valid — releases it. Handing an agent a private
+/// key would defeat the Credential Gate entirely, because that key is the very
+/// thing the gate exists to protect.
+///
+/// Public counterparts are deliberately absent: `.pub` and `.crt` are
+/// publishable, so they stay reachable through the normal tiers.
+pub fn is_credential_material(target_path: &Path) -> bool {
+    let Some(name) = target_path.file_name().and_then(|n| n.to_str()) else {
+        // No usable final component (e.g. `/`, `..`, or non-UTF-8): not a
+        // secret file name, so the normal tiers decide.
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+
+    // `.env` and `.env.*`. The engine already blocks these; repeated here so the
+    // floor cannot weaken if engine defaults ever change.
+    if lower == ".env" || lower.starts_with(".env.") {
+        return true;
+    }
+
+    if SECRET_NAMES.contains(&lower.as_str()) {
+        return true;
+    }
+
+    if SECRET_KEY_BASENAMES
+        .iter()
+        .any(|base| lower == *base || (lower.starts_with(base) && !lower.ends_with(".pub")))
+    {
+        return true;
+    }
+
+    // Suffix match on the final extension only, so `key` does not swallow
+    // `monkey.png` and `pem` does not swallow `readme.pem.md`.
+    match lower.rsplit_once('.') {
+        Some((_stem, ext)) => SECRET_SUFFIXES.contains(&ext),
+        None => false,
+    }
+}
+
 /// The type of filesystem operation being evaluated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -207,6 +273,11 @@ impl AllowList {
     }
 
     /// Check a target path and operation.
+    ///
+    /// Note: this covers tiers 1-5 only. The absolute floor (tier 0 — the
+    /// policy engine plus [`is_credential_material`]) is applied by
+    /// [`crate::FsPermissionGate::check_permission`], because it must precede
+    /// the credential-grant lookup below.
     ///
     /// Evaluation order (see `modules/fs-permission-gate.md` → Policy Enforcement Tiers):
     /// 1. Capability kill-switch — absolute, never promptable.

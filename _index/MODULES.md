@@ -1,5 +1,5 @@
 - [x] session-lifecycle: Background process management, status UI, and kill-switch.
-- [x] fs-permission-gate: Two-tier scoped-consent (General Consent + Credential Gate) and path allow-listing [IMPLEMENTED & TESTED, 30 tests] (`src/fs_permissions/`)
+- [x] fs-permission-gate: Two-tier scoped-consent (General Consent + Credential Gate) and path allow-listing, with a non-configurable credential-material floor [IMPLEMENTED & TESTED, 54 tests] (`src/fs_permissions/`)
 - [x] file-command-exec: Filesystem and shell primitives.
 - [x] ui-introspection: Structured UI spanning-tree extraction interface.
 - [x] virtual-input: Virtual mouse and keyboard control interface.

@@ -140,13 +140,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     probe(
         &no_credential_gate,
         "Case 7: Credential Gate with no credential presented",
-        "config/secrets/api.key",
+        "/vault/archive.bin",
         PathOperation::Read,
         false,
     )
     .await;
 
-    // Policy-engine floor: `.env` is denied absolutely and no credential applies.
+    // The absolute floor. Two independent layers, neither credential-releasable.
     let engine_gate = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
             read_paths: vec!["/workspace/**".into()],
@@ -160,8 +160,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     );
     probe(
         &engine_gate,
-        "Case 8: policy-engine absolute deny (.env) — no credential can release it",
+        "Case 8: policy-engine floor (.env) — no credential can release it",
         "/workspace/.env",
+        PathOperation::Read,
+        false,
+    )
+    .await;
+    probe(
+        &engine_gate,
+        "Case 9: credential-material floor (*.key) — no credential can release it",
+        "/workspace/server.key",
+        PathOperation::Read,
+        false,
+    )
+    .await;
+    probe(
+        &engine_gate,
+        "Case 10: 'secret' in path (engine DenyWithMessage) — not a Yes/No path",
+        "/workspace/secret.json",
         PathOperation::Read,
         false,
     )
@@ -176,7 +192,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     );
     probe(
         &rejecting_gate,
-        "Case 9: General Consent Gate rejection",
+        "Case 11: General Consent Gate rejection",
         "/opt/danger/file.bin",
         PathOperation::Write,
         false,

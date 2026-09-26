@@ -3,7 +3,8 @@ pub mod audit;
 pub mod consent;
 
 pub use allowlist::{
-    AllowCheckResult, AllowList, AllowListConfig, CredentialGrant, PathOperation,
+    is_credential_material, AllowCheckResult, AllowList, AllowListConfig, CredentialGrant,
+    PathOperation,
 };
 pub use audit::{AuditLoggerSync, AuditRecord, DecisionOutcome};
 pub use consent::{
@@ -106,15 +107,34 @@ impl FsPermissionGate {
         let start_time = Instant::now();
         let path = target_path.as_ref();
 
-        // 0. Policy engine layer. Always absolute: a `Deny` here is never
-        //    credential-overridable. This is what keeps `PolicyEngine::with_defaults()`
-        //    keyword blocks (see module Build Note #3) unbypassable.
+        // Tier 0 — the absolute floor. Two independent layers, and neither is
+        // released by any credential or by any entry in `config/permissions.json`:
+        //
+        //   a) `rullama_permission::PolicyEngine` keyword rules. BOTH `Deny` and
+        //      `DenyWithMessage` are denials. Matching only `Deny` silently
+        //      bypasses the engine's "secret in path" rule, because that rule
+        //      reports `DenyWithMessage` rather than `Deny`.
+        //   b) The credential-material floor, which covers the private-key
+        //      extensions the engine does not know about (`*.key`, `*.pem`, ...).
         let req = PolicyRequest::for_file(&path.to_string_lossy(), &op.to_string());
         let engine_decision = self.policy_engine.evaluate(&req);
-        if let PolicyAction::Deny = engine_decision.action {
-            let reason = engine_decision
-                .reason
-                .unwrap_or_else(|| "Denied by rullama policy engine rules".to_string());
+        let engine_denied = matches!(
+            engine_decision.action,
+            PolicyAction::Deny | PolicyAction::DenyWithMessage(_)
+        );
+        let material = is_credential_material(path);
+
+        if engine_denied || material {
+            let reason = if engine_denied {
+                engine_decision
+                    .reason
+                    .unwrap_or_else(|| "Denied by rullama policy engine rules".to_string())
+            } else {
+                format!(
+                    "Absolute floor: '{}' is credential material and is never credential-releasable",
+                    path.file_name().and_then(|n| n.to_str()).unwrap_or("<unnamed>")
+                )
+            };
             let _ = self.audit.record_decision(
                 agent_id,
                 path,
