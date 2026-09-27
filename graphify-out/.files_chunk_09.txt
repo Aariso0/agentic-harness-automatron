@@ -1,0 +1,1 @@
+/mnt/shareddata/projects/agentic harness/src/memory/CONTEXT.md
