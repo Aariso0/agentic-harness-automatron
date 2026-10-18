@@ -246,3 +246,17 @@ In this mode the agent will be allowed to work on an exptcit virtuall display th
 ### 10.2 Multi-display mode
 
 If the user has multiple display monitor then he/she can allow the model/harness to act on one or more displays simultanousley. Or the user can limit the model/harness to only have access to an specific display.
+
+---
+
+## 11. Desktop UI Assistant Implementation
+
+The reference implementation of the always-visible UI element and emergency kill-switch requirement (§1, §2) is provided in the [`ui/`](./ui/) directory.
+
+- **Stack**: C++20, Qt 6, MSVC, CMake.
+- **Components**:
+  - `FloatingOrb`: 7-layer glassmorphic HUD indicator reflecting agent state (`Idle`, `Listening`, `Thinking`, `Executing`, `Terminated`).
+  - `AssistantPopup`: Chat interface displaying streaming responses and inline Tier 1 / Tier 2 consent cards.
+  - `HarnessIPCClient`: Connects to `automatron-harness.exe` via Windows Named Pipe (`\\.\pipe\automatron-harness`).
+  - Emergency Kill Switch (red ■ button): Terminates the harness and halts all operations instantly.
+- **Build & Run**: Refer to [`ui/README.md`](./ui/README.md) for build instructions.
