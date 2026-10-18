@@ -14,6 +14,7 @@
     "/mnt/shareddata/projects/agentic harness/memory/**",
     "./audit/**",
     "./memory/**",
+    "memory/**",
     "./output/**"
   ],
   "denied_paths": [
