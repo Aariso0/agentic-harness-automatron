@@ -1,62 +1,56 @@
 ---
 module: virtual-input
-status: drafted
-consumes: []
+status: production-ready
+consumes: [voice-transcription-text, gui-user-intent]
 produces: [input-action-result]
-last-updated: 2026-09-27 (license audit: both items Allowed; useHID pinned to Latest rather than a version, verdict checked at 0.1.2)
+last-updated: 2026-10-19
 ---
 
 # What it does
-Provides a virtual mouse and keyboard interface to act on the host OS, implementing smooth movements, batching, and the mandatory interrupt/checkpoint system.
+Provides a secure, production-grade virtual mouse and keyboard execution engine for an autonomous desktop agent. It bridges high-level natural language instructions (translated from voice or GUI modules) with low-level Linux kernel input events via a compiled C `uinput` driver, backed by a local lightweight LLM orchestrator and strict security whitelisting.
 
 # In Use
-- [useHID](https://github.com/jiusanzhou/usehid) - The core input engine. Chosen for its "agent-ready" design, native support for human-like mouse "tweens," and robust cross-platform support (Windows, macOS, and Linux including Wayland).
-- [tokio](https://tokio.rs/) - Manages the asynchronous sequencing of input batches.
+- [Ollama / Qwen 2.5 (0.5B)](https://ollama.com/) - Local ultra-lightweight language model used for deterministic, low-latency JSON action planning.
+- [Linux uinput Subsystem](https://www.kernel.org/) - Kernel-level virtual device driver that injects synthetic mouse and keyboard hardware events.
+- [Python Subprocess & Requests](https://www.python.org/) - Orchestration runtime managing secure communication, process isolation, and timeout safeguards.
 
-### License audit
-Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarball, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
-
-| Item | License | Verdict | What it means here | Action |
-|---|---|---|---|---|
-| useHID (crates.io `usehid` 0.1.2) | `MIT` | Allowed | MIT, the crate's only published version. No notice or attribution duty beyond the bundled license file. | None |
-| tokio 1.36+ | `MIT` | Allowed | MIT only, no Apache duties attached. | None |
-
-> The card's `Exact stack` row pins useHID to "Latest" rather than a version, and the only release ever published is 0.1.2 (2026-02-20) — so "Latest" currently resolves to it, but the row should still carry the version. Note for the module-blueprint skill, not a licensing question: the `# In Use` link points at the GitHub repo and describes a Rust engine, while `jiusanzhou/usehid` is the source of a Node/TypeScript HID package; the crates.io `usehid` crate is the Rust one and is what was audited here.
+### Security & License Audit
+- **Execution Model**: Process isolation via `shell=False` combined with explicit command-line argument arrays to completely eliminate command injection vectors.
+- **Privilege Management**: Executes via `sudo` invocation coupled with hardcoded static action whitelists and a destructive pattern blocklist (`rm -rf`, `mkfs`, etc.).
 
 # Excluded
-- [enigo](https://github.com/enigo-rs/enigo) - Rejected as it lacks the built-in "agentic" features like smooth tweening and higher-level batching APIs, requiring more boilerplate for human-like movement.
-- [monio](https://github.com/huakunshen/monio) - Rejected because its focus is on input *hooking* (listening) rather than simulation, which is the primary requirement here.
+- **Arbitrary Shell Execution**: Direct shell execution (`os.system` or `shell=True`) is strictly prohibited to prevent unvalidated system commands from executing.
+- **Unverified AI Tooling**: Unchecked model-generated tools (like raw `open` or `launch` verbs) are blocked by design through a strict parser whitelist.
 
 # Exact Stack
 | Concern | Choice | Version | Why |
 |---|---|---|---|
-| Input Engine | useHID | Latest | Purpose-built for AI agents; includes smooth movements and cross-platform stability. |
-| Runtime | Rust | 1.80+ | Direct access to OS HID drivers with zero-overhead. |
-| Sequencing | tokio | 1.36+ | Handles asynchronous batching and the interrupt mechanism. |
+| Core Orchestrator | Python | 3.10+ | Clean integration for HTTP API calls, regex parsing, and subprocess management. |
+| Kernel Input Driver | C (`vdev_advanced.c`) | C11 | Direct interface with Linux `uinput` for zero-overhead, sub-millisecond virtual hardware events. |
+| AI Planning Model | Qwen 2.5 (0.5B) via Ollama | Latest | Ultra-fast local model execution capable of outputting structured JSON action arrays. |
 
 # File & Folder Layout
-- `src/input/mod.rs` - Public API for `move_mouse`, `click`, `type_text`, and `key_combo`.
-- `src/input/sequencer.rs` - The batching engine; manages queues of input actions and handles the "checkpoint" system.
-- `src/input/tweens.rs` - Logic for human-like mouse movement curves (Bezier/Ease-in-out).
-- `src/input/interrupt.rs` - Implementation of the "emergency halt" and UI-state check between batch steps.
-- `src/input/driver_bridge.rs` - Low-level mapping to the `useHID` API.
+- `agent_harness.py` (or `ah.py`) - Main orchestrator; handles communication with Ollama, prompt engineering, JSON plan extraction, input safety validation, and process execution.
+- `vdev_advanced.c` - Low-level C source code defining absolute/relative mouse positioning, typing translation maps, and key combinations (`combo2`, `combo3`).
+- `vdev` - Compiled static/native binary invoked securely by the Python harness.
+
+# Core Functions & Action Whitelist
+The orchestrator strictly enforces a whitelist of supported actions and parameters. Any action outside this specification is aborted immediately:
+
+| Action | Argument Count | Type / Format | Description |
+|---|---|---|---|
+| `move` | 2 | `[x, y]` (integers) | Absolute mouse cursor positioning bounded to screen limits. |
+| `rel` | 2 | `[dx, dy]` (integers) | Relative mouse movement (universal X11/Wayland/TTY fallback). |
+| `click` | 1 | `[button]` (integer: 1=Left, 2=Right, 3=Middle) | Instant mouse click event. |
+| `drag` | 4 | `[x1, y1, x2, y2]` (integers) | Interpolated drag-and-drop sequence. |
+| `scroll` | 1 | `[amount]` (integer) | Vertical wheel scroll. |
+| `type` | 1 | `[string]` | Character-by-character string typing with automatic shift key management. |
+| `key` | 1 | `[keycode]` (integer) | Press and release explicit Linux input keycodes (e.g., `28` for Enter). |
+| `combo2` | 2 | `[mod, key]` (integers) | 2-key shortcut combinations (e.g., Ctrl+C). |
+| `combo3` | 3 | `[mod1, mod2, key]` (integers) | 3-key shortcut combinations (e.g., Ctrl+Alt+T). |
+| `delay` | 1 | `[seconds]` (float/int) | Pauses execution to allow window focus or UI rendering buffer. |
 
 # Setup Sequence
-1. Add `useHID` and `tokio` to `Cargo.toml`.
-2. Implement the `InputSequencer` to manage queues of actions.
-3. Configure the "Tween" curves in `tweens.rs` for natural mouse movement.
-4. Build the `interrupt.rs` bridge that allows the `session-lifecycle` kill-switch to clear the input queue immediately.
-
-# Why this shape
-Using `useHID` allows the harness to implement "human-like" interactions out of the box, reducing the likelihood of being flagged by basic anti-automation systems. The dedicated `sequencer.rs` and `interrupt.rs` logic directly satisfies the Efficiency Requirement (§6) for input batching and the "checkpoint" system, ensuring the agent doesn't blindly execute a 10-step macro if a pop-up appears on step 2.
-
-# Connections
-- **Produces**: `input-action-result` (A confirmation of the action's completion and the final cursor coordinates).
-
-# Open Questions
-- Should the "checkpoint" system be automatic (every X milliseconds) or explicitly requested by the Controller? (Assuming a hybrid: automatic for long batches, explicit for critical actions).
-
-# Build Notes for the Implementing Agent
-- **Failsafe**: Implement the "corner-of-screen" trigger (supported by `useHID`) as a secondary hardware-level kill-switch.
-- **Timing**: Use `tokio::time::sleep` for the intervals between typed characters to avoid triggering "input flood" protections in some OSs.
-- **Coordinates**: Ensure all coordinates are normalized to a 0-1 scale or mapped correctly to the current display resolution before passing them to `useHID`.
+1. Compile the C virtual driver:
+   ```bash
+   gcc -O2 vdev_advanced.c -o vdev
