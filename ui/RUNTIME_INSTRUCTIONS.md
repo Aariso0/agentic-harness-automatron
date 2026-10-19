@@ -4,10 +4,11 @@
 
 ### Standard Launch
 ```bash
-cd "D:\Omniroute\UI-UX design\build\bin"
-OmnirouteAssistant.exe
+cd ui/build/bin
+./Voice-AI # or .\Voice-AI.exe on Windows
+```
 ### From Visual Studio
-1. Set `OmnirouteAssistant` as startup project
+1. Set `VoiceAI` as startup project
 2. Press F5 or Debug → Start Debugging
 3. The floating orb will appear in the bottom-right corner
 
@@ -139,7 +140,7 @@ The 3-bar AudioVisualizerWidget shows:
 
 ### LLM Client
 - **Current**: Simulates streaming response in 10 chunks
-  - Response: "This is the Omniroute AI Assistant. I'm designed to help you..." (predefined)
+  - Response: "This is the Automatron AI Assistant. I'm designed to help you..." (predefined)
   - Chunks emit at 150ms intervals
 - **Real**: Would connect to OpenAI GPT-4, Anthropic Claude, local LLM server, etc.
 

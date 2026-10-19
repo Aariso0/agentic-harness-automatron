@@ -3,7 +3,7 @@
 ## 1. Final Project Tree
 
 ```
-D:\Omniroute\UI-UX design\
+ui/
 ├── CMakeLists.txt                 # CMake build configuration
 ├── PROJECT_STRUCTURE.md           # Detailed file directory breakdown
 ├── BUILD_INSTRUCTIONS.md          # Compilation and setup steps
@@ -37,19 +37,19 @@ D:\Omniroute\UI-UX design\
 
 ### Build Commands
 ```cmd
-cd "D:\Omniroute\UI-UX design"
+cd ui
 mkdir build
 cd build
 cmake -G "Visual Studio 16 2019" -DCMAKE_PREFIX_PATH="C:/Qt/6.4.0/msvc2019_64" ..
 cmake --build . --config Release
 ```
-*Note: The resulting binary is generated at `build/bin/Release/OmnirouteAssistant.exe`.*
+*Note: The resulting binary is generated at `ui/build/bin/Voice-AI`.*
 
 ---
 
 ## 3. Runtime Instructions
 
-- **Launch**: Run `OmnirouteAssistant.exe`. The floating orb will anchor to the bottom-right screen work area.
+- **Launch**: Run `Voice-AI`. The floating orb will anchor to the bottom-right screen work area.
 - **Global Hotkey**: Press `Ctrl+Shift+K` from any active application to toggle the popup and start listening.
 - **Orb Interaction**: Left-click to open/close popup; drag to reposition across screens.
 - **Chat & Actions**: Type queries into the popup text area (Enter to send, Shift+Enter for newline) or click quick action chips.
@@ -81,13 +81,13 @@ cmake --build . --config Release
 │          ┌─────────────────┼─────────────────┐              │
 │          ▼                 ▼                 ▼              │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
-│  │ AudioManager │  │ ISpeechToText│  │ ILLMClient   │       │
-│  └──────────────┘  └──────────────┘  └──────────────┘       │
-│                            │                                │
-│                            ▼                                │
-│                    ┌──────────────┐                         │
-│                    │ ToolExecutor │                         │
-│                    └──────────────┘                         │
+│  │ AudioManager │  │ ISpeechToText│  │  ILLMClient  │       │
+│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘       │
+│         │ (audio)         │ (text)          │ (tool calls)  │
+│         └────────────────►┘                 ▼               │
+│                                      ┌──────────────┐       │
+│                                      │ ToolExecutor │       │
+│                                      └──────────────┘       │
 └─────────────────────────────────────────────────────────────┘
 ```
 

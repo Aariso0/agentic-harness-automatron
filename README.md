@@ -260,3 +260,31 @@ The reference implementation of the always-visible UI element and emergency kill
   - `HarnessIPCClient`: Connects to `automatron-harness.exe` via Windows Named Pipe (`\\.\pipe\automatron-harness`).
   - Emergency Kill Switch (red ■ button): Terminates the harness and halts all operations instantly.
 - **Build & Run**: Refer to [`ui/README.md`](./ui/README.md) for build instructions.
+
+---
+
+## Building the Project with the Global CMake File
+
+The repository includes a **root-level `CMakeLists.txt`** that aggregates all CMake packages (currently the `ui/` desktop assistant). This allows you to configure and build the entire project from the project root in one step.
+
+### From the Project Root
+
+#### Linux / Unix
+```bash
+mkdir build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release ..
+cmake --build . -j$(nproc)
+```
+
+The `Voice-AI` binary will be produced at `build/ui/bin/Voice-AI`.
+
+#### Windows
+```cmd
+mkdir build && cd build
+cmake -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="C:/Qt/6.4.0/msvc2019_64" ..
+cmake --build . --config Release
+```
+
+The `Voice-AI.exe` binary will be produced at `build/ui/bin/Voice-AI.exe`.
+
+> **Note:** The per-package `ui/CMakeLists.txt` remains the authoritative build configuration for the UI. The root `CMakeLists.txt` is a convenience wrapper that simply `add_subdirectory(ui)`.

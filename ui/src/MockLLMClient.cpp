@@ -13,7 +13,7 @@ MockLLMClient::MockLLMClient(QObject *parent)
     m_responseChunks = {
         "I understand ",
         "you're asking about the ",
-        "Omniroute Assistant. ",
+        "Automatron Assistant. ",
         "This is a mock LLM response ",
         "being streamed to test ",
         "the UI responsiveness ",

@@ -1,9 +1,9 @@
-# Omniroute Assistant - Project Structure
+# Automatron Assistant - Project Structure
 
 ## Directory Layout
 
 ```
-D:\Omniroute\UI-UX design\
+ui/
 ├── CMakeLists.txt                 # CMake build configuration
 ├── src/
 │   ├── main.cpp                   # Application entry point

@@ -35,7 +35,7 @@ Qt 6.4+                         (https://www.qt.io/download-open-source)
 
 ### Option A: Building on Windows
 ```bash
-cd "D:\Omniroute\UI-UX design"
+cd ui
 mkdir build
 cd build
 cmake -G "Visual Studio 16 2019" -DCMAKE_PREFIX_PATH="C:/Qt/6.4.0/msvc2019_64" ..
@@ -98,7 +98,7 @@ The project uses `CMAKE_AUTOMOC ON` which automatically runs the Qt meta-object 
 ## Clean Build
 
 ```bash
-cd "D:\Omniroute\UI-UX design"
+cd ui
 rm -r build              # or: rmdir build /s /q (Windows cmd)
 mkdir build
 cd build
@@ -110,7 +110,7 @@ cmake --build . --config Release
 
 After making code changes:
 ```bash
-cd "D:\Omniroute\UI-UX design\build"
+cd build
 cmake --build . --config Release
 ```
 
@@ -119,8 +119,8 @@ This automatically re-runs MOC, RCC, and UIC as needed.
 ## IDE Integration
 
 ### Visual Studio
-1. Open the generated `OmnirouteAssistant.sln` in Visual Studio
-2. Set startup project to `OmnirouteAssistant`
+1. Open the generated `VoiceAI.sln` in Visual Studio
+2. Set startup project to `VoiceAI`
 3. Build → Build Solution (or F7)
 
 ### Qt Creator
@@ -131,7 +131,7 @@ This automatically re-runs MOC, RCC, and UIC as needed.
 ## Build Output
 
 **Release build**:
-- Executable: `build/bin/OmnirouteAssistant.exe` (~3-5 MB)
+- Executable: `build/bin/Voice-AI` (~3-5 MB)
 - All dependencies must be copied or linked at runtime
 
 **To run from Visual Studio**:
@@ -141,7 +141,7 @@ This automatically re-runs MOC, RCC, and UIC as needed.
 ## Deployment
 
 To distribute the application:
-1. Copy `OmnirouteAssistant.exe` to a folder
+1. Copy `Voice-AI.exe` to a folder
 2. Copy required Qt6 DLLs from Qt installation (Qt6Core.dll, Qt6Gui.dll, Qt6Widgets.dll, Qt6Multimedia.dll, Qt6Network.dll)
 3. Copy Qt plugins directory (platforms, imageformats, etc.)
 4. Optionally create an installer using Qt Installer Framework or NSIS

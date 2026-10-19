@@ -1,6 +1,6 @@
 @echo off
 echo ===========================================
-echo Building Omniroute Assistant (MSVC 2022)
+echo Building Automatron Assistant (MSVC 2022)
 echo ===========================================
 
 REM Setup MSVC Environment Variables

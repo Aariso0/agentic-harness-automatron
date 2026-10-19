@@ -1,7 +1,9 @@
-# CMake / Build artifacts
+# CMake / Build artifacts (global build works from project root)
 build/
+ui/build/
 bin/
 out/
+ui/bin/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
