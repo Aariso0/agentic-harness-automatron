@@ -44,7 +44,7 @@ cmake --build . --config Release
 
 ### Option B: Building on Linux
 ```bash
-cd "UI-UX design"
+cd ui
 mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release ..
 cmake --build . -j$(nproc)

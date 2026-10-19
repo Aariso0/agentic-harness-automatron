@@ -54,8 +54,8 @@ void HarnessIPCClient::startHarnessProcess()
         "../agentic-harness-automatron/target/debug/automatron-harness",
         "../agentic-harness-automatron/target/release/automatron-harness.exe",
         "../agentic-harness-automatron/target/debug/automatron-harness.exe",
-        "D:/Omniroute/agentic-harness-automatron/target/release/automatron-harness.exe",
-        "D:/Omniroute/agentic-harness-automatron/target/debug/automatron-harness.exe"
+        "./target/release/automatron-harness.exe",
+        "./target/debug/automatron-harness.exe"
     };
 
     QString foundBinary;
