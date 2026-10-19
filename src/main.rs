@@ -15,7 +15,11 @@ fn vault() -> Arc<dyn SecretManager> {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().collect();
+
+    #[cfg(windows)]
     let mut pipe_name = String::from(r"\\.\pipe\automatron-harness");
+    #[cfg(not(windows))]
+    let mut pipe_name = String::from("/tmp/automatron-harness.sock");
 
     let mut i = 1;
     while i < args.len() {
@@ -28,7 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
 
     println!("=== Automatron Security & Execution Harness ===");
-    println!("Named Pipe IPC Server starting on '{}'...", pipe_name);
+    println!("IPC Server starting on '{}'...", pipe_name);
 
     let config_path = PathBuf::from("config/permissions.json");
     let audit_path = PathBuf::from("audit/audit.log");

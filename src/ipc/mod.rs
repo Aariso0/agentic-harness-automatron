@@ -10,13 +10,42 @@ use crate::fs_permissions::{ConsentRequest, ConsentResponse, FsPermissionGate};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::io::AsyncBufReadExt;
-use tokio::net::windows::named_pipe::ServerOptions;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
-/// Runs the Windows Named Pipe server for Automatron.
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::ServerOptions;
+
+#[cfg(unix)]
+use tokio::net::UnixListener;
+
+/// Runs the IPC server for Automatron.
+///
+/// On **Windows**: Creates a Named Pipe at `pipe_name` (e.g. `\\.\pipe\automatron-harness`).
+/// On **Linux**: Creates a Unix domain socket at `pipe_name` (e.g. `/tmp/automatron-harness.sock`).
+///
 /// Listens for a single Qt UI client connection, handles consent forwarding,
 /// and dispatches incoming commands.
 pub async fn run_ipc_server(
+    pipe_name: &str,
+    gate: Arc<FsPermissionGate>,
+    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    #[cfg(windows)]
+    {
+        run_ipc_server_windows(pipe_name, gate, consent_rx).await
+    }
+
+    #[cfg(unix)]
+    {
+        run_ipc_server_unix(pipe_name, gate, consent_rx).await
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Windows Named Pipe transport
+// ---------------------------------------------------------------------------
+#[cfg(windows)]
+async fn run_ipc_server_windows(
     pipe_name: &str,
     gate: Arc<FsPermissionGate>,
     consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
@@ -34,6 +63,48 @@ pub async fn run_ipc_server(
 
     let (reader, writer) = tokio::io::split(server);
     let pipe_writer = PipeWriter::new(writer);
+
+    serve_client(pipe_writer, reader, gate, consent_rx).await
+}
+
+// ---------------------------------------------------------------------------
+// Linux / Unix domain socket transport
+// ---------------------------------------------------------------------------
+#[cfg(unix)]
+async fn run_ipc_server_unix(
+    socket_path: &str,
+    gate: Arc<FsPermissionGate>,
+    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Remove stale socket file if it exists
+    let _ = std::fs::remove_file(socket_path);
+
+    println!("[Harness IPC] Creating Unix domain socket at '{}'...", socket_path);
+
+    let listener = UnixListener::bind(socket_path)?;
+
+    println!("[Harness IPC] Waiting for Qt UI client to connect...");
+    let (stream, _addr) = listener.accept().await?;
+    println!("[Harness IPC] Qt UI client connected successfully!");
+
+    let (reader, writer) = tokio::io::split(stream);
+    let pipe_writer = PipeWriter::new(writer);
+
+    serve_client(pipe_writer, reader, gate, consent_rx).await
+}
+
+// ---------------------------------------------------------------------------
+// Shared protocol handler (transport-independent)
+// ---------------------------------------------------------------------------
+async fn serve_client<R>(
+    pipe_writer: PipeWriter,
+    reader: R,
+    gate: Arc<FsPermissionGate>,
+    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
     let pending_consents = Arc::new(Mutex::new(HashMap::new()));
 
     // Start background task forwarding consent requests from FsPermissionGate to the UI
@@ -77,6 +148,6 @@ pub async fn run_ipc_server(
         line.clear();
     }
 
-    println!("[Harness IPC] Client disconnected. Named pipe closed.");
+    println!("[Harness IPC] Client disconnected. IPC channel closed.");
     Ok(())
 }
