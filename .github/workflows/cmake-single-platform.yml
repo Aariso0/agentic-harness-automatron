@@ -1,0 +1,46 @@
+name: CMake CI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+# Cancel older runs of the same branch/PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        build_type: [Debug, Release]
+
+    steps:
+    - uses: actions/checkout@v5
+
+    # Uncomment and edit if your project needs system libraries (Linux only)
+    # - name: Install dependencies
+    #   if: runner.os == 'Linux'
+    #   run: sudo apt-get update && sudo apt-get install -y libboost-all-dev
+
+    - name: Configure CMake
+      run: >
+        cmake -B build
+        -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+
+    - name: Build
+      run: cmake --build build --config ${{ matrix.build_type }} --parallel
+
+    - name: Test
+      working-directory: build
+      # --no-tests=error fails if no tests exist; change to "ignore" if you have none
+      run: ctest -C ${{ matrix.build_type }} --output-on-failure --no-tests=error
