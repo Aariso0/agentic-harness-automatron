@@ -51,6 +51,7 @@ jobs:
       with:
         version: '6.5.3'
         cache: true
+        modules: 'qtmultimedia'
 
     # install-qt-action (Windows) exports Qt6_DIR and appends its prefix to
     # CMAKE_PREFIX_PATH. Homebrew (macOS) does not, so resolve the prefix and
