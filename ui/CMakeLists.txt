@@ -15,8 +15,10 @@ find_package(Qt6 REQUIRED COMPONENTS
     Gui
     Widgets
     Network
-    Multimedia
 )
+
+# Multimedia is optional - only required for audio features
+find_package(Qt6 COMPONENTS Multimedia)
 
 # Source files
 set(SOURCES
@@ -61,8 +63,12 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Network
-    Qt6::Multimedia
 )
+
+if(Qt6Multimedia_FOUND)
+    target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::Multimedia)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_QT_MULTIMEDIA)
+endif()
 
 # Set output directory and binary name
 set_target_properties(${PROJECT_NAME} PROPERTIES
