@@ -1,0 +1,18 @@
+[package]
+name = "harness-ipc"
+description = "Wire types for the harness request/response channel (UI introspection tools)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+ui-introspection = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

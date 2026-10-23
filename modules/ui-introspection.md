@@ -1,62 +1,158 @@
 ---
-module: ui-introspection
-status: drafted
-consumes: []
-produces: [ui-state-snapshot]
-last-updated: 2026-09-27 (license audit: both items Allowed; xa11y pinned to Latest rather than a version, verdict checked at 0.15.0)
+name: ui-introspection
+description: The read-only perception pipeline and its two public operations, get_ui_tree and find_element.
+status: implemented
+last-updated: 2026-10-23
 ---
 
-# What it does
-Provides a unified interface for extracting a structured, hierarchical representation of the on-screen UI (the "spanning tree") by consuming native OS accessibility APIs.
+# Module: ui-introspection
 
-# In Use
-- [xa11y](https://github.com/xa11y/xa11y) - The core engine for cross-platform UI tree extraction, normalizing Windows (UIA), macOS (NSAccessibility), and Linux (AT-SPI2) into a single unified element model.
-- [serde_json](https://serde.rs/) - Used to serialize the UI tree into the compact, minified JSON format required for efficient Controller processing.
+## Responsibility
 
-### License audit
-Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarball, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+Turn the host's accessibility tree into a **structured, id-addressed snapshot**
+the controller can reason about, and answer targeted selector lookups without
+materializing the whole tree. The module is the harness's perception layer and
+is **read-only**: it contains no verb that clicks, types, sends a key, moves a
+pointer, or otherwise mutates screen state (R1.3). Actions belong to
+`virtual-input`, behind the permission gate and the emergency stop.
 
-| Item | License | Verdict | What it means here | Action |
-|---|---|---|---|---|
-| xa11y 0.15.0 (card says "Latest") | `MIT` | Allowed | MIT at every one of the crate's 25 published versions, so no version drift can change this verdict. | None |
-| serde_json 1.0 | `MIT OR Apache-2.0` | Allowed | Dual-licensed; elect MIT to avoid the NOTICE-carry-forward duty. | None |
+The public surface is the `Introspector` facade:
 
-> The card's `Exact stack` row pins xa11y to "Latest" rather than a version. The verdict was checked against 0.15.0 (published 2026-09-19), the current maximum. Because every published version is MIT the verdict cannot flip, but the row is still unpinned and should carry a real version.
+```rust
+pub fn get_ui_tree(&self, options: &ExtractOptions) -> Result<Arc<UITreeNode>, IntrospectionError>;
+pub fn find_element(&self, query: &str, limit: usize, include_collapsed: bool, budget: TreeBudget)
+    -> Result<FindResult, IntrospectionError>;
+pub fn invalidate(&self) -> u64;
+pub fn doctor(&self) -> DoctorReport;
+```
 
-# Excluded
-- [AccessKit](https://github.com/accesskit/accesskit) - Rejected because AccessKit is a *provider* framework (for app developers to make their apps accessible), whereas we need a *consumer* library to read existing apps.
-- [PyAutoGUI](https://pyautogui.readthedocs.io/) - Rejected as it relies on image-based recognition (pixels) rather than the structured accessibility tree required by the spec.
+`get_ui_tree` returns the whole desktop by default, or a re-rooted subtree when
+`root_id` is set. `find_element` always walks (it must see the live tree) and
+returns `{revision, coord, nodes, matched, report}`: the matches plus their
+ancestor chain, with pruned containers' children hoisted. A malformed selector
+is `InvalidQuery`, never an empty success (R5.1, D7).
 
-# Exact Stack
+## Exact Stack
+
 | Concern | Choice | Version | Why |
 |---|---|---|---|
-| Extraction Engine | xa11y (Rust) | Latest | Native cross-platform support for all three major OS accessibility layers. |
-| Data Format | Minified JSON | N/A | Minimizes payload size in the perception-action loop. |
-| Logic Layer | Rust | 1.80+ | Integrated with the `session-lifecycle` runtime for zero-latency data handoff. |
+| Language | Rust | 1.88+ | One implementation across backends; the workspace `rust-version`. |
+| Serialization | `serde` / `serde_json` | 1.0 | Compact wire schema in [`docs/schema.md`](../docs/schema.md). |
+| Errors | `thiserror` | 1.0.x | Shared typed error vocabulary in `ui-introspection-error`. Pinned to the harness baseline. |
+| Backend seam | `backend-trait` | workspace | Object-safe `UiBackend` + `BoxedBackend`; no FFI in this crate. |
+| Fixture | `backend-fixture` | workspace | The only backend used by CI; deterministic headless tree. |
+| Linux backend | `backend-linux` | workspace | AT-SPI2 **prototype**; does not yet implement `UiBackend`. |
+| Walk | `tree-walker` | workspace | Bounded, cycle-safe, counted skips. |
+| Arena | `node-arena` | workspace | Structural ids before pruning. |
+| Normalization | `normalizer` + `ui-introspection-role` | workspace | Closed role vocabulary; unknown roles become `generic`, never dropped (R3.3). |
+| Pruning | `tree-pruner` | workspace | Pure `should_keep` predicate; facade hoists children. |
+| Queries | `query-engine` | workspace | CSS-like selector grammar. |
+| Wire types | `harness-ipc` | workspace | Shared by the daemon and the MCP server. |
+| MCP | `rmcp` | `=3.6.0` | Official Rust SDK; see `modules/mcp.md`. |
 
-# File & Folder Layout
-- `src/ui/mod.rs` - Public API for `get_ui_tree` and `find_element`.
-- `src/ui/tree.rs` - Logic for materializing the full spanning tree and pruning unnecessary nodes.
-- `src/ui/query.rs` - Implementation of targeted lookups (CSS-like selectors) to avoid full-tree dumps.
-- `src/ui/normalization.rs` - Maps OS-specific roles to the unified Harness Role set (e.g., "UIButton" $\rightarrow$ "Button").
-- `src/ui/serialization.rs` - Handles the compact JSON encoding of the `UITreeNode`.
+Video: no new dependency for this module. `backend-linux` pins `atspi = 0.30.0`
+because 0.x versions are breaking-change traps.
 
-# Setup Sequence
-1. Add `xa11y` to `Cargo.toml`.
-2. Configure OS-level permissions (Accessibility/Screen Recording) as required by the `xa11y` documentation.
-3. Implement the `UIProvider` struct to wrap the `xa11y` session.
-4. Build the `normalization.rs` layer to ensure the Controller receives a consistent schema regardless of the OS.
+## Why this shape
 
-# Why this shape
-By using `xa11y`, we treat the OS accessibility layer as a black box and only care about the normalized output. The decision to implement targeted `find_element` queries via `xa11y`'s locator API directly satisfies the Efficiency Requirement (§6) to minimize round trips and payload size.
+- **One facade over small stages.** The pipeline is `walk → arena → normalize →
+  address → prune → encode`. Each stage has its own crate and tests; the facade
+  only orchestrates. No stage owns transport, a socket, or a CLI.
+- **Addressing before pruning (R6.3).** Structural `NodeId`s are assigned on the
+  normalized tree, then pruning hoists children. A pruned parent never changes
+  a surviving node's id.
+- **One bound on every walk (R4.1).** `TreeBudget` carries `max_nodes`,
+  `max_depth`, `deadline`, and `max_off_screen`. A deadline hit is a **partial
+  tree plus `truncated: true` and a non-null `cutoff`**, never a timeout error
+  (R4.4). Skipped and collapsed nodes are counted in `WalkReport` (R5.2, R8.2).
+- **Cache only the default snapshot.** The cache stores the whole-tree result.
+  Scoped or filtered walks bypass it and must not poison it. `find_element`
+  bumps the revision but does not write the cache, so a later cached
+  `get_ui_tree` may return an older revision; revisions are monotonic and
+  `invalidate` is the explicit refresh.
+- **Read and act are different capabilities.** The facade has no action verbs,
+  and `r1_3_the_public_surface_has_no_mutating_verbs` scans every `pub fn` in
+  `src/` to keep it that way.
 
-# Connections
-- **Produces**: `ui-state-snapshot` (A structured JSON tree of UI elements containing roles, names, bounding boxes, and states).
+## File & Folder Layout
 
-# Open Questions
-- How should we handle "hidden" or "collapsed" elements in the tree? (Assuming they are included but marked as `visible: false` to allow the agent to reason about them).
+```
+crates/
+  ui-introspection/          ← the facade, types, addresser, encoder, cache,
+                               query evaluation, doctor
+    src/api.rs               ← Introspector, ExtractOptions, FindResult,
+                               DoctorReport, get_ui_tree/find_element
+    src/tree/                ← NodeId, WireNode, UITreeNode, WalkReport
+    src/encode/              ← compact wire encoding
+    tests/conformance/       ← one file per numbered requirement
+  ui-introspection-role/     ← Role + UnknownRoleError leaf
+  ui-introspection-error/    ← IntrospectionError leaf
+  backend-trait/             ← UiBackend, NodeSnapshot, BoxedBackend
+  backend-fixture/           ← demo_tree(), FixtureBackend
+  backend-linux/             ← AT-SPI2 prototype only
+  tree-walker/               ← BoundedWalker, TreeBudget, WalkStats
+  node-arena/                ← arena and structural paths
+  normalizer/                ← raw node → normalized node
+  tree-pruner/               ← should_keep + hoisting
+  query-engine/              ← selector parser and matcher
+  harness-ipc/               ← UiRequest/UiResponse/WireError (shared)
+```
 
-# Build Notes for the Implementing Agent
-- **Performance**: Use the `find_element` path for 90% of requests. Only trigger a full `get_ui_tree` dump on session start or after a major state change (e.g., window switch).
-- **Normalization**: Be strict with the mapping in `normalization.rs`. If a new OS-specific role appears, it must be mapped to the closest unified role or flagged as `generic`.
-- **Caching**: Implement a short-lived cache for the UI tree to avoid hitting the native accessibility API multiple times within the same millisecond.
+## Setup Sequence
+
+1. The workspace root already declares every crate and the shared dependency
+   versions. Do not add a second `[workspace]`.
+2. `cargo test --workspace` — includes the conformance suite under
+   `crates/ui-introspection/tests/conformance/`.
+3. The daemon selects a backend with `--ui-backend fixture|none` (default
+   `fixture`). The fixture is the headless CI path; `none` disables the service
+   with a typed `BackendUnavailable`.
+4. A real Linux backend is follow-up work. It must implement `UiBackend` and
+   keep blocking AT-SPI calls off the async reactor (the daemon already runs
+   requests on `spawn_blocking`).
+5. Run `doctor` first on any new platform: every check reports a prerequisite
+   and its actual state.
+
+## Connections
+
+- **Consumes:** platform accessibility APIs through `backend-trait`; no
+  permission-gate decision (reads are perception, not filesystem access).
+- **Produces:** `ui-state-snapshot` — the `UITreeNode` / `FindResult` payload
+  consumed by the MCP server and the Qt UI.
+
+## Excluded
+
+- No action verbs: no click, type, key, pointer, drag, scroll, activate, or
+  focus. Those are `virtual-input`.
+- No transport, socket, CLI, or process management. The daemon owns IPC
+  (`src/ipc/`); the MCP server owns stdio (`crates/mcp/`).
+- No OS-specific FFI in the core. Backends are the only place a platform API
+  is touched.
+- No cache authority in the MCP server. It is stateless and reconnects.
+
+## Implementation Notes
+
+- **Role cycle broken by a leaf.** `Role` lives in `ui-introspection-role` so
+  the normalizer can depend on the vocabulary without depending on the core.
+  `ui_introspection::Role` re-exports it.
+- **Foreign errors.** `IntrospectionError` and `UnknownRoleError` live in leaf
+  crates, so conversions from `AddressError`/`EncodeError` are `impl From` only
+  where the target type is local; unknown-role mapping is the normalizer's
+  `generic` fallback.
+- **Root scoping.** `root_id` is resolved by a full bounded walk, then the
+  scoped response re-roots at that node with local paths (`0…`). Scoped
+  responses are not cached.
+- **Fixture semantics.** `demo_tree()` contains a collapsed `Files` tree, an
+  off-screen node, a disabled `Cancel`, and an unnamed pane — enough to exercise
+  R7/R8/R12 without a display.
+- **Status of the conformance map.** R1, R5, R6, R11, and R14 are wired. The
+  remaining files are tracked in
+  [`crates/ui-introspection/tests/conformance/CONTEXT.md`](../crates/ui-introspection/tests/conformance/CONTEXT.md);
+  targets are declared when written, never pre-declared empty.
+
+## License
+
+`LicenseRef-Proprietary` (closed-source commercial), inherited from the
+workspace. See [`LICENSE`](../LICENSE) and
+[`_shared/project-constraints.md`](../_shared/project-constraints.md) §
+Licensing.

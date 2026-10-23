@@ -1,4 +1,5 @@
 use crate::fs_permissions::ScopeExpansion;
+use crate::ipc::ui::{UiRequest, UiResponse, WireError};
 use serde::{Deserialize, Serialize};
 
 /// Incoming messages sent from the Qt UI to the Rust Harness.
@@ -44,6 +45,12 @@ pub enum UiMessage {
         #[serde(default)]
         id: Option<String>,
     },
+    /// A request/response tool call from a non-UI client (the MCP server).
+    ///
+    /// The id is echoed on [`HarnessMessage::Response`] or
+    /// [`HarnessMessage::ResponseError`] so a client can await one result while
+    /// broadcasts and other clients' traffic continue on the same connection.
+    Request { id: String, request: UiRequest },
 }
 
 /// Outgoing messages sent from the Rust Harness to the Qt UI.
@@ -51,20 +58,13 @@ pub enum UiMessage {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HarnessMessage {
     /// Synchronizes the 5-state machine (Idle, Listening, Thinking, Executing, Terminated).
-    StateChange {
-        state: String,
-    },
+    StateChange { state: String },
     /// Streaming token/chunk of AI response.
-    ResponseChunk {
-        chunk: String,
-    },
+    ResponseChunk { chunk: String },
     /// End of current AI response.
     ResponseComplete,
     /// Chat transcript message bubble update.
-    Transcript {
-        sender: String,
-        text: String,
-    },
+    Transcript { sender: String, text: String },
     /// Tool execution lifecycle notification.
     ToolEvent {
         event_kind: String, // "started", "completed", "failed"
@@ -87,16 +87,34 @@ pub enum HarnessMessage {
         tier: u8, // 1 = General Consent, 2 = Credential Gate
     },
     /// Error message to display in UI.
-    Error {
-        message: String,
-    },
+    Error { message: String },
     /// Response to keep-alive ping.
     Pong {
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
+    /// Successful response to a [`UiMessage::Request`].
+    Response { id: String, result: UiResponse },
+    /// Failed response to a [`UiMessage::Request`].
+    ResponseError { id: String, error: WireError },
     /// Confirms the session has terminated cleanly.
-    SessionTerminated {
-        reason: String,
-    },
+    SessionTerminated { reason: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn response_error_serializes_with_the_response_error_tag() {
+        let msg = HarnessMessage::ResponseError {
+            id: "abc".to_string(),
+            error: WireError::invalid_argument("bad query"),
+        };
+        let json = serde_json::to_string(&msg).expect("serialize");
+        eprintln!("{json}");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("parse");
+        assert_eq!(value["type"], "response_error");
+        assert_eq!(value["error"]["code"], "InvalidArgument");
+    }
 }

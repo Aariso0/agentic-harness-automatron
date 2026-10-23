@@ -1,0 +1,29 @@
+Proprietary License Notice
+==========================
+
+SPDX-License-Identifier: LicenseRef-Proprietary
+
+Copyright (c) 2026 Automatron. All rights reserved.
+
+This repository and the crates under `crates/` are proprietary, closed-source
+software. No license, express or implied, is granted to copy, modify, merge,
+publish, distribute, sublicense, or sell this software or its source code
+except under a separate written commercial agreement with the copyright
+holder.
+
+The `LicenseRef-Proprietary` identifier is used because no OSI-approved
+license text applies. It is not an open-source license.
+
+Third-party dependencies remain under their own licenses. Their notices and
+the project's dependency-licensing policy are recorded in
+`_shared/project-constraints.md` (§ Licensing) and, where required,
+`_shared/NOTICE.md`. Nothing in this notice changes the terms of those
+dependencies.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

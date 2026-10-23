@@ -1,0 +1,15 @@
+[package]
+name = "backend-trait"
+description = "Platform-neutral UI accessibility backend trait and node vocabulary."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+ui-introspection-error = { workspace = true }

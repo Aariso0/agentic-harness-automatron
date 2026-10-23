@@ -2,18 +2,89 @@
 name = "fs-permission-gate"
 version = "0.1.0"
 edition = "2021"
+license = "LicenseRef-Proprietary"
+description = "Agentic Desktop Automation Harness: permission gate, IPC daemon, and UI introspection."
+
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Shared metadata. Every moved crate inherits from here — do not duplicate
+# versions. The root package stays the daemon/security package; product modules
+# live under crates/.
+# ─────────────────────────────────────────────────────────────────────────────
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+authors = ["Automatron"]
+license = "LicenseRef-Proprietary"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Shared dependencies.
+#
+# ^ is acceptable for 1.x: a minor bump is deliberate and visible. It is NOT
+# acceptable for 0.x, where ^ is a breaking-change trap; pin those with `=`.
+#
+# `thiserror` stays on 1.0 to match the harness's measured security baseline.
+# rmcp itself pulls thiserror 2 internally; that is a dependency tree fact, not
+# a reason to migrate the direct dependency. `rmcp` is pinned exactly because it
+# is the model-facing transport contract, not an implementation detail.
+# ─────────────────────────────────────────────────────────────────────────────
+[workspace.dependencies]
+ui-introspection        = { path = "crates/ui-introspection" }
+ui-introspection-role   = { path = "crates/ui-introspection-role" }
+ui-introspection-error  = { path = "crates/ui-introspection-error" }
+backend-trait           = { path = "crates/backend-trait" }
+backend-fixture         = { path = "crates/backend-fixture" }
+backend-linux           = { path = "crates/backend-linux" }
+node-arena              = { path = "crates/node-arena" }
+normalizer              = { path = "crates/normalizer" }
+tree-walker             = { path = "crates/tree-walker" }
+tree-pruner             = { path = "crates/tree-pruner" }
+query-engine            = { path = "crates/query-engine" }
+harness-ipc             = { path = "crates/harness-ipc" }
+automatron-mcp          = { path = "crates/mcp" }
+
+serde      = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror  = "1.0"
+tokio      = { version = "1.36", features = ["full"] }
+rmcp       = { version = "=3.6.0", features = ["server", "macros", "transport-io"] }
+
+[workspace.lints.rust]
+# A crate whose whole job is reporting must not quietly swallow a failure.
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+# These have all fired on real "clever" code that made the crate worse.
+needless_pass_by_value   = "deny"
+todo                     = "warn"
+unwrap_used              = "warn"
+expect_used              = "warn"
+panic                    = "warn"
 
 [dependencies]
 rullama-permission = "0.12.0"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-tokio = { version = "1.36", features = ["full"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
 async-trait = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
-thiserror = "1.0"
+thiserror = { workspace = true }
 uuid = { version = "1.0", features = ["v4"] }
+ui-introspection = { workspace = true }
+backend-trait = { workspace = true }
+backend-fixture = { workspace = true }
+harness-ipc = { workspace = true }
 
 [dev-dependencies]
+# In-process end-to-end proof: a real rmcp client calls the real tool server,
+# which forwards to a real daemon over a real Unix socket.
+automatron-mcp = { workspace = true }
+rmcp = { workspace = true, features = ["client"] }
 
 [[bin]]
 name = "automatron-harness"

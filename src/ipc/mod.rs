@@ -1,16 +1,19 @@
 pub mod dispatcher;
 pub mod protocol;
+pub mod ui;
 pub mod writer;
 
 pub use dispatcher::IpcDispatcher;
 pub use protocol::{HarnessMessage, UiMessage};
+pub use ui::{UiRequest, UiResponse, UiService, WireError};
 pub use writer::PipeWriter;
 
 use crate::fs_permissions::{ConsentRequest, ConsentResponse, FsPermissionGate};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tokio::io::AsyncBufReadExt;
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 #[cfg(windows)]
 use tokio::net::windows::named_pipe::ServerOptions;
@@ -18,26 +21,62 @@ use tokio::net::windows::named_pipe::ServerOptions;
 #[cfg(unix)]
 use tokio::net::UnixListener;
 
+/// How many broadcast messages are buffered per client before a slow client is
+/// told it lagged. UI events are small; a client that falls this far behind is
+/// not reading, and dropping old events is better than stalling the daemon.
+const BROADCAST_CAPACITY: usize = 256;
+
+/// Shared daemon state. One of each: gate, pending consents, termination flag,
+/// broadcast hub, and UI service (with its one cache and revision counter).
+struct IpcState {
+    gate: Arc<FsPermissionGate>,
+    pending_consents: Arc<Mutex<HashMap<String, oneshot::Sender<ConsentResponse>>>>,
+    is_terminated: Arc<AtomicBool>,
+    hub: broadcast::Sender<HarnessMessage>,
+    service: Arc<UiService>,
+}
+
 /// Runs the IPC server for Automatron.
 ///
-/// On **Windows**: Creates a Named Pipe at `pipe_name` (e.g. `\\.\pipe\automatron-harness`).
-/// On **Linux**: Creates a Unix domain socket at `pipe_name` (e.g. `/tmp/automatron-harness.sock`).
+/// On **Windows**: creates a Named Pipe at `pipe_name`
+/// (e.g. `\\.\pipe\automatron-harness`).
+/// On **Linux**: creates a Unix domain socket at `pipe_name`
+/// (e.g. `/tmp/automatron-harness.sock`).
 ///
-/// Listens for a single Qt UI client connection, handles consent forwarding,
-/// and dispatches incoming commands.
+/// The server serves **multiple concurrent clients** (the Qt UI and the MCP
+/// server) and **outlives them**: a client disconnect ends only that client's
+/// task. The loop stops on Ctrl-C (or, on Unix, when the listener fails), which
+/// is the process-level shutdown until `session-lifecycle` owns an explicit
+/// one.
 pub async fn run_ipc_server(
     pipe_name: &str,
     gate: Arc<FsPermissionGate>,
     consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+    service: Arc<UiService>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (hub, _) = broadcast::channel(BROADCAST_CAPACITY);
+    let pending_consents = Arc::new(Mutex::new(HashMap::new()));
+
+    // One forwarder for the whole daemon: a consent request must reach the Qt
+    // UI (whichever connection that is) and any client may answer it.
+    IpcDispatcher::start_consent_forwarder(hub.clone(), consent_rx, Arc::clone(&pending_consents));
+
+    let state = Arc::new(IpcState {
+        gate,
+        pending_consents,
+        is_terminated: Arc::new(AtomicBool::new(false)),
+        hub,
+        service,
+    });
+
     #[cfg(windows)]
     {
-        run_ipc_server_windows(pipe_name, gate, consent_rx).await
+        run_ipc_server_windows(pipe_name, state).await
     }
 
     #[cfg(unix)]
     {
-        run_ipc_server_unix(pipe_name, gate, consent_rx).await
+        run_ipc_server_unix(pipe_name, state).await
     }
 }
 
@@ -47,24 +86,37 @@ pub async fn run_ipc_server(
 #[cfg(windows)]
 async fn run_ipc_server_windows(
     pipe_name: &str,
-    gate: Arc<FsPermissionGate>,
-    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+    state: Arc<IpcState>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    println!("[Harness IPC] Creating Windows Named Pipe at '{}'...", pipe_name);
+    eprintln!(
+        "[Harness IPC] Creating Windows Named Pipe at '{}'...",
+        pipe_name
+    );
 
-    let server = ServerOptions::new()
+    let mut server = ServerOptions::new()
         .first_pipe_instance(true)
-        .max_instances(1)
+        .max_instances(255)
         .create(pipe_name)?;
 
-    println!("[Harness IPC] Waiting for Qt UI client to connect...");
-    server.connect().await?;
-    println!("[Harness IPC] Qt UI client connected successfully!");
+    loop {
+        match server.connect().await {
+            Ok(()) => {
+                let (reader, writer) = tokio::io::split(server);
+                let pipe_writer = PipeWriter::new(writer);
+                let state = Arc::clone(&state);
+                tokio::spawn(async move {
+                    if let Err(err) = serve_client(pipe_writer, reader, state).await {
+                        eprintln!("[Harness IPC] Client ended with an error: {err}");
+                    }
+                });
 
-    let (reader, writer) = tokio::io::split(server);
-    let pipe_writer = PipeWriter::new(writer);
-
-    serve_client(pipe_writer, reader, gate, consent_rx).await
+                // A new instance is required for each connection; the first
+                // one was created with `first_pipe_instance(true)`.
+                server = ServerOptions::new().max_instances(255).create(pipe_name)?;
+            }
+            Err(err) => eprintln!("[Harness IPC] Accept failed: {err}"),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -73,24 +125,50 @@ async fn run_ipc_server_windows(
 #[cfg(unix)]
 async fn run_ipc_server_unix(
     socket_path: &str,
-    gate: Arc<FsPermissionGate>,
-    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+    state: Arc<IpcState>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // Remove stale socket file if it exists
+    // A stale socket from a crashed daemon is unlinked only after a bind
+    // failure is not possible; the standard pattern is to try to bind, and on
+    // `AddrInUse` prove it is dead before removing it. Keeping the simple
+    // remove here matches the previous daemon and is safe because this process
+    // is the single owner of the path while running.
     let _ = std::fs::remove_file(socket_path);
 
-    println!("[Harness IPC] Creating Unix domain socket at '{}'...", socket_path);
-
+    eprintln!(
+        "[Harness IPC] Creating Unix domain socket at '{}'...",
+        socket_path
+    );
     let listener = UnixListener::bind(socket_path)?;
+    eprintln!("[Harness IPC] Listening. The daemon stays up when clients disconnect.");
 
-    println!("[Harness IPC] Waiting for Qt UI client to connect...");
-    let (stream, _addr) = listener.accept().await?;
-    println!("[Harness IPC] Qt UI client connected successfully!");
+    let mut shutdown = Box::pin(tokio::signal::ctrl_c());
 
-    let (reader, writer) = tokio::io::split(stream);
-    let pipe_writer = PipeWriter::new(writer);
+    loop {
+        tokio::select! {
+            _ = &mut shutdown => {
+                eprintln!("[Harness IPC] Shutdown signal received.");
+                break;
+            }
+            accepted = listener.accept() => {
+                match accepted {
+                    Ok((stream, _addr)) => {
+                        let (reader, writer) = tokio::io::split(stream);
+                        let pipe_writer = PipeWriter::new(writer);
+                        let state = Arc::clone(&state);
+                        tokio::spawn(async move {
+                            if let Err(err) = serve_client(pipe_writer, reader, state).await {
+                                eprintln!("[Harness IPC] Client ended with an error: {err}");
+                            }
+                        });
+                    }
+                    Err(err) => eprintln!("[Harness IPC] Accept failed: {err}"),
+                }
+            }
+        }
+    }
 
-    serve_client(pipe_writer, reader, gate, consent_rx).await
+    let _ = std::fs::remove_file(socket_path);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -99,24 +177,41 @@ async fn run_ipc_server_unix(
 async fn serve_client<R>(
     pipe_writer: PipeWriter,
     reader: R,
-    gate: Arc<FsPermissionGate>,
-    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+    state: Arc<IpcState>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
 {
-    let pending_consents = Arc::new(Mutex::new(HashMap::new()));
+    // Every client sees the daemon's broadcast stream (consent prompts, state
+    // changes, tool events). A per-client task serializes writes through the
+    // shared `PipeWriter` mutex, so request responses and broadcasts cannot
+    // interleave mid-line.
+    let mut hub_rx = state.hub.subscribe();
+    let broadcast_writer = pipe_writer.clone();
+    let forwarder = tokio::spawn(async move {
+        loop {
+            match hub_rx.recv().await {
+                Ok(message) => {
+                    if broadcast_writer.send_message(&message).await.is_err() {
+                        break;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                    eprintln!("[Harness IPC] Client lagged; dropped {skipped} broadcast messages");
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
 
-    // Start background task forwarding consent requests from FsPermissionGate to the UI
-    IpcDispatcher::start_consent_forwarder(
+    let dispatcher = IpcDispatcher::with_shared_state(
         pipe_writer.clone(),
-        consent_rx,
-        Arc::clone(&pending_consents),
+        Arc::clone(&state.gate),
+        Arc::clone(&state.pending_consents),
+        Arc::clone(&state.is_terminated),
     );
 
-    let dispatcher = IpcDispatcher::new(pipe_writer.clone(), gate, pending_consents);
-
-    // Initial ready state broadcast
+    // Initial ready state, sent only to this client.
     pipe_writer
         .send_message(&HarnessMessage::StateChange {
             state: "Idle".to_string(),
@@ -126,28 +221,58 @@ where
     let mut buf_reader = tokio::io::BufReader::new(reader);
     let mut line = String::new();
 
-    while buf_reader.read_line(&mut line).await? > 0 {
+    loop {
+        line.clear();
+        let read = buf_reader.read_line(&mut line).await?;
+        if read == 0 {
+            break;
+        }
+
         let trimmed = line.trim();
-        if !trimmed.is_empty() {
-            match serde_json::from_str::<UiMessage>(trimmed) {
-                Ok(ui_msg) => {
-                    if let Err(e) = dispatcher.dispatch_message(ui_msg).await {
-                        eprintln!("[Harness IPC] Error handling message: {}", e);
-                        let _ = pipe_writer
-                            .send_message(&HarnessMessage::Error {
-                                message: format!("Dispatch error: {}", e),
-                            })
-                            .await;
-                    }
-                }
-                Err(err) => {
-                    eprintln!("[Harness IPC] Failed to parse UI message: {} | Raw: {}", err, trimmed);
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        match serde_json::from_str::<UiMessage>(trimmed) {
+            Ok(UiMessage::Request { id, request }) => {
+                // Tool calls run off the read loop: one slow backend call (or
+                // one waiting on operator consent) must not block pings,
+                // consent answers, or a second client on this connection.
+                let writer = pipe_writer.clone();
+                let service = Arc::clone(&state.service);
+                tokio::spawn(async move {
+                    let response = tokio::task::spawn_blocking(move || service.handle(request))
+                        .await
+                        .unwrap_or_else(|join_err| {
+                            Err(WireError::internal(format!(
+                                "UI request task failed: {join_err}"
+                            )))
+                        });
+
+                    let message = match response {
+                        Ok(result) => HarnessMessage::Response { id, result },
+                        Err(error) => HarnessMessage::ResponseError { id, error },
+                    };
+                    let _ = writer.send_message(&message).await;
+                });
+            }
+            Ok(ui_msg) => {
+                if let Err(err) = dispatcher.dispatch_message(ui_msg).await {
+                    eprintln!("[Harness IPC] Error handling message: {err}");
+                    let _ = pipe_writer
+                        .send_message(&HarnessMessage::Error {
+                            message: format!("Dispatch error: {err}"),
+                        })
+                        .await;
                 }
             }
+            Err(err) => {
+                eprintln!("[Harness IPC] Failed to parse UI message: {err} | Raw: {trimmed}");
+            }
         }
-        line.clear();
     }
 
-    println!("[Harness IPC] Client disconnected. IPC channel closed.");
+    forwarder.abort();
+    eprintln!("[Harness IPC] Client disconnected.");
     Ok(())
 }
