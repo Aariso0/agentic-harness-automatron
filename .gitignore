@@ -9,3 +9,12 @@ memory/records.jsonl
 *.png
 *.jpg
 *.jpeg
+ko/
+vendor/
+__pycache__/
+*.pyc
+*.wav
+_chunk_*.wav
+text_to_speech/pipeline.py
+text_to_speech/ollama_chat.py
+licenses/
