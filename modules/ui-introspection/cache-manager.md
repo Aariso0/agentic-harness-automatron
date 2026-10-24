@@ -11,11 +11,11 @@ last-updated: 2026-10-19
 Guards against repeated expensive tree walks using a short-lived cache.
 Tracks tree revisions to detect and report staleness.
 
-**Code:** [`crates/ui-introspection/src/cache.rs`](../crates/ui-introspection/src/cache.rs)
+**Code:** [`crates/ui-introspection/src/cache.rs`](../../crates/ui-introspection/src/cache.rs)
 (`TreeCache`). Tests: unit tests in-file + conformance
-[`r11_caching.rs`](../crates/ui-introspection/tests/conformance/r11_caching.rs)
-(R11.1–R11.5). Specs: [`docs/requirements.md`](../docs/requirements.md) R11,
-[`docs/decisions.md`](../docs/decisions.md) D8 (status: *proposed* — TTL is a guess).
+[`r11_caching.rs`](../../crates/ui-introspection/tests/conformance/r11_caching.rs)
+(R11.1–R11.5). Specs: [`docs/requirements.md`](../../docs/requirements.md) R11,
+[`docs/decisions.md`](../../docs/decisions.md) D8 (status: *proposed* — TTL is a guess).
 
 ## Exact Stack
 - `std::sync::RwLock` (Standard Library)
@@ -35,7 +35,7 @@ licence policy (the project is closed-source commercial).
 
 ## Connections
 - Consumes: a walk closure — `get_or_try_fetch(|| tree_walker.run(...))`. No compile-time dependency on `tree-walker` or `encoder`; this is why the module landed ahead of pipeline order. Caches the final `UITreeNode` (stamps its own `revision` into the payload's `revision` field on store, so counter and payload can never disagree).
-- Produces: cached `Arc<UITreeNode>`, or the miss that triggers a new `tree-walker` run. `invalidate()` is driven by the input layer via the server's `invalidate` method ([`docs/protocol.md`](../docs/protocol.md) §`invalidate`).
+- Produces: cached `Arc<UITreeNode>`, or the miss that triggers a new `tree-walker` run. `invalidate()` is driven by the input layer via the server's `invalidate` method ([`docs/protocol.md`](../../docs/protocol.md) §`invalidate`).
 - Wiring: **not yet connected** — no walker/encoder/server exist. Seams are documented in the `cache.rs` module header; do not add speculative hooks.
 
 # Excluded

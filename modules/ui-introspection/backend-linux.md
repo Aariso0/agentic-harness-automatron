@@ -15,8 +15,8 @@ Supports X11 and Wayland (including Hyprland). Handles D-Bus communication with 
 
 | | |
 |---|---|
-| Code | [`crates/backend-linux/`](../crates/backend-linux/) |
-| Contract | [`CONTEXT.md`](../crates/backend-linux/CONTEXT.md) |
+| Code | [`crates/backend-linux/`](../../crates/backend-linux/) |
+| Contract | [`CONTEXT.md`](../../crates/backend-linux/CONTEXT.md) |
 | Binary | `atspi-tree` |
 | Builds | ✅ verified 2026-10-02 (`cargo check -p backend-linux`) |
 | Automated tests | ❌ none — verification is a manual walk on a live session |
@@ -40,7 +40,7 @@ definitions and we inherit them.
 > Version ranges here are **not** policy-compliant yet: `atspi` is 0.x and
 > carries a caret where D12 requires `=`. Recorded as an open item in the crate's
 > `CONTEXT.md` rather than fixed silently during a file move. Audit: §3 of
-> [`docs/dependencies.md`](../docs/dependencies.md).
+> [`docs/dependencies.md`](../../docs/dependencies.md).
 
 ## Why this shape
 - **Async Snapshotting:** To avoid the latency of sequential D-Bus calls, this module uses `zbus` and `tokio` to fetch node properties concurrently.

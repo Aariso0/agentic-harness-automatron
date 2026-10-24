@@ -3,8 +3,8 @@
 How to prove the UI-introspection path works, cheapest layer first. Every
 command here is meant to be copy-pasteable from the repo root.
 
-For where each function lives, see `modules/mcp.md` and
-`modules/ui-introspection.md`. This file is the operational procedure.
+For where each function lives, see `modules/ui-introspection/mcp.md` and
+`modules/ui-introspection/ui-introspection.md`. This file is the operational procedure.
 
 ---
 
@@ -264,4 +264,4 @@ token; tool arguments arrive as a JSON string; tool messages carry
 ## 7. What is out of scope
 
 No action tools, no daemon spawning from the MCP server, no model-chosen walk
-budget. See `modules/mcp.md` and `docs/decisions.md` D1.
+budget. See `modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.

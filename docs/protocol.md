@@ -118,12 +118,14 @@ default entry.
 ```jsonc
 {"type":"request","id":"4","request":{"method":"find_element","query":"button[name='Save']"}}
 {"type":"request","id":"5","request":{"method":"find_element","query":"text_field[name^='Search']","limit":5}}
+{"type":"request","id":"6","request":{"method":"find_element","query":"button[name*='Play']","root_id":"0.1@abc123"}}
 ```
 
 | Param | Type | Default | Meaning |
 |---|---|---|---|
 | `query` | string | *required* | Selector (§5). |
 | `limit` | number | 50 | Maximum matches. `0` is unlimited. |
+| `root_id` | string \| null | `null` | Scope the search to a subtree (e.g. a Chrome window/tab). Without it the whole desktop is searched. |
 
 **Returns:** `FindResult`:
 

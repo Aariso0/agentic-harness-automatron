@@ -82,9 +82,18 @@ impl UiService {
                 })
             }
 
-            UiRequest::FindElement { query, limit } => {
+            UiRequest::FindElement { query, limit, root_id } => {
+                let root_id = match root_id {
+                    Some(raw) => Some(raw.parse::<NodeId>().map_err(|err| {
+                        WireError::invalid_argument(format!(
+                            "root_id {raw:?} is not a valid node id: {err}"
+                        ))
+                    })?),
+                    None => None,
+                };
+
                 let result = introspector
-                    .find_element(&query, limit, false, TreeBudget::default())
+                    .find_element_scoped(&query, limit, false, TreeBudget::default(), root_id)
                     .map_err(WireError::from)?;
                 Ok(UiResponse::FindElement { result })
             }
@@ -149,6 +158,7 @@ mod tests {
             .handle(UiRequest::FindElement {
                 query: "button[name=".to_string(),
                 limit: 50,
+                root_id: None,
             })
             .expect_err("bad query");
 
@@ -162,6 +172,7 @@ mod tests {
             .handle(UiRequest::FindElement {
                 query: "button[name='Nope']".to_string(),
                 limit: 50,
+                root_id: None,
             })
             .expect("valid query");
         let UiResponse::FindElement { result } = response else {

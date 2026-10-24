@@ -1,12 +1,12 @@
 # `crates/backend-linux` — The AT-SPI2 Backend
 
-The **code** for the [`backend-linux`](../../modules/backend-linux.md) module: a
+The **code** for the [`backend-linux`](../../modules/ui-introspection/backend-linux.md) module: a
 Linux AT-SPI2 client that walks the accessibility bus and dumps what it finds as
 JSON.
 
 | | |
 |---|---|
-| Blueprint (the spec) | [`modules/backend-linux.md`](../../modules/backend-linux.md) |
+| Blueprint (the spec) | [`modules/ui-introspection/backend-linux.md`](../../modules/ui-introspection/backend-linux.md) |
 | Module status | [`_index/MODULES.md`](../../_index/MODULES.md) |
 | Binary | `atspi-tree` |
 | Depends on | `atspi`, `tokio`, `serde`, `serde_json` |
@@ -186,7 +186,7 @@ Each is a one-line change with a buildable verification.
 
 | | |
 |---|---|
-| Module card | [`modules/backend-linux.md`](../../modules/backend-linux.md) |
+| Module card | [`modules/ui-introspection/backend-linux.md`](../../modules/ui-introspection/backend-linux.md) |
 | Prototype usage notes | [`README.md`](README.md) |
 | Dependency audit | [`docs/dependencies.md`](../../docs/dependencies.md) |
 | Decisions | [`docs/decisions.md`](../../docs/decisions.md) |

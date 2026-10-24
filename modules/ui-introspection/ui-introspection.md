@@ -28,16 +28,16 @@ pub fn doctor(&self) -> DoctorReport;
 
 `get_ui_tree` returns the whole desktop by default, or a re-rooted subtree when
 `root_id` is set. `find_element` always walks (it must see the live tree) and
-returns `{revision, coord, nodes, matched, report}`: the matches plus their
-ancestor chain, with pruned containers' children hoisted. A malformed selector
-is `InvalidQuery`, never an empty success (R5.1, D7).
+can be scoped to a subtree with `root_id`; it returns `{revision, coord, nodes, matched, report}`:
+the matches plus their ancestor chain, with pruned containers' children hoisted.
+A malformed selector is `InvalidQuery`, never an empty success (R5.1, D7).
 
 ## Exact Stack
 
 | Concern | Choice | Version | Why |
 |---|---|---|---|
 | Language | Rust | 1.88+ | One implementation across backends; the workspace `rust-version`. |
-| Serialization | `serde` / `serde_json` | 1.0 | Compact wire schema in [`docs/schema.md`](../docs/schema.md). |
+| Serialization | `serde` / `serde_json` | 1.0 | Compact wire schema in [`docs/schema.md`](../../docs/schema.md). |
 | Errors | `thiserror` | 1.0.x | Shared typed error vocabulary in `ui-introspection-error`. Pinned to the harness baseline. |
 | Backend seam | `backend-trait` | workspace | Object-safe `UiBackend` + `BoxedBackend`; no FFI in this crate. |
 | Fixture | `backend-fixture` | workspace | The only backend used by CI; deterministic headless tree. |
@@ -48,7 +48,7 @@ is `InvalidQuery`, never an empty success (R5.1, D7).
 | Pruning | `tree-pruner` | workspace | Pure `should_keep` predicate; facade hoists children. |
 | Queries | `query-engine` | workspace | CSS-like selector grammar. |
 | Wire types | `harness-ipc` | workspace | Shared by the daemon and the MCP server. |
-| MCP | `rmcp` | `=3.6.0` | Official Rust SDK; see `modules/mcp.md`. |
+| MCP | `rmcp` | `=3.6.0` | Official Rust SDK; see `modules/ui-introspection/mcp.md`. |
 
 Video: no new dependency for this module. `backend-linux` pins `atspi = 0.30.0`
 because 0.x versions are breaking-change traps.
@@ -147,12 +147,12 @@ crates/
   R7/R8/R12 without a display.
 - **Status of the conformance map.** R1, R5, R6, R11, and R14 are wired. The
   remaining files are tracked in
-  [`crates/ui-introspection/tests/conformance/CONTEXT.md`](../crates/ui-introspection/tests/conformance/CONTEXT.md);
+  [`crates/ui-introspection/tests/conformance/CONTEXT.md`](../../crates/ui-introspection/tests/conformance/CONTEXT.md);
   targets are declared when written, never pre-declared empty.
 
 ## License
 
 `LicenseRef-Proprietary` (closed-source commercial), inherited from the
-workspace. See [`LICENSE`](../LICENSE) and
-[`_shared/project-constraints.md`](../_shared/project-constraints.md) §
+workspace. See [`LICENSE`](../../LICENSE) and
+[`_shared/project-constraints.md`](../../_shared/project-constraints.md) §
 Licensing.

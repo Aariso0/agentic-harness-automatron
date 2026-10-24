@@ -37,9 +37,9 @@ Enables "checkpoints" (verifying if a specific element is still there) and delta
 - Does not perform the diffing calculation (delegated to the diffing stage / host application using these IDs).
 
 # Implementation Notes
-- **Location:** [`crates/ui-introspection/src/tree/address.rs`](../crates/ui-introspection/src/tree/address.rs)
-- **Stage Contract:** [`crates/ui-introspection/src/tree/CONTEXT.md`](../crates/ui-introspection/src/tree/CONTEXT.md)
-- **Conformance Test:** [`crates/ui-introspection/tests/conformance/r06_addressing.rs`](../crates/ui-introspection/tests/conformance/r06_addressing.rs)
+- **Location:** [`crates/ui-introspection/src/tree/address.rs`](../../crates/ui-introspection/src/tree/address.rs)
+- **Stage Contract:** [`crates/ui-introspection/src/tree/CONTEXT.md`](../../crates/ui-introspection/src/tree/CONTEXT.md)
+- **Conformance Test:** [`crates/ui-introspection/tests/conformance/r06_addressing.rs`](../../crates/ui-introspection/tests/conformance/r06_addressing.rs)
 - **Symmetry:** The same hashing algorithm is used for both the baseline and the observation snapshots.
 - **Stability Warning:** `NodeId`s are not stable across major tree mutations (e.g., inserting a node at the top of the tree shifts all paths below it). Recorded as documented constraint R6.5.
 - **Fallback Logic:** If the chosen `backend` provides a genuinely stable OS-level handle (like UIA `RuntimeId`), the `addresser` can use that as the primary ID and the path/hash as a fallback.

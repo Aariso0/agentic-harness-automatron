@@ -25,7 +25,7 @@ read-only perception pipeline.
 | Shared wire types | `crates/harness-ipc` — `UiRequest`, `UiResponse`, `WireError` | Serde tests |
 | Multi-client IPC | `src/ipc/{mod,dispatcher,protocol}.rs` | Real-socket e2e |
 | MCP server | `crates/mcp` — `automatron-mcp`, `rmcp =3.6.0` | `tests/mcp_e2e.rs` |
-| Module cards | `modules/ui-introspection.md`, `modules/mcp.md` | — |
+| Module cards | `modules/ui-introspection/ui-introspection.md`, `modules/ui-introspection/mcp.md` | — |
 | License note | `LICENSE` — `LicenseRef-Proprietary` | Workspace manifests |
 
 ## Non-negotiable decisions

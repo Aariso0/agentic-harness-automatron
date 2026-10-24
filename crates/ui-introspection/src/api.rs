@@ -177,6 +177,18 @@ impl<B: UiBackend> Introspector<B> {
         include_collapsed: bool,
         budget: TreeBudget,
     ) -> Result<FindResult, IntrospectionError> {
+        self.find_element_scoped(query, limit, include_collapsed, budget, None)
+    }
+
+    /// `find_element` scoped to a subtree rooted at `scope`.
+    pub fn find_element_scoped(
+        &self,
+        query: &str,
+        limit: usize,
+        include_collapsed: bool,
+        budget: TreeBudget,
+        scope: Option<NodeId>,
+    ) -> Result<FindResult, IntrospectionError> {
         budget
             .validate()
             .map_err(IntrospectionError::InvalidArgument)?;
@@ -187,13 +199,19 @@ impl<B: UiBackend> Introspector<B> {
                 near: Some(err.near),
             })?;
 
-        let root = self.backend.get_root().map_err(IntrospectionError::from)?;
-        let root_id = root.id();
+        let start_id = match scope {
+            Some(target) => self.resolve_path(&target, include_collapsed, budget)?,
+            None => self
+                .backend
+                .get_root()
+                .map_err(IntrospectionError::from)?
+                .id(),
+        };
 
-        let walked = self.walk(&root_id, include_collapsed, budget)?;
+        let walked = self.walk(&start_id, include_collapsed, budget)?;
         if walked.arena.is_empty() {
             return Err(IntrospectionError::ElementStale(format!(
-                "root node {root_id} was not readable"
+                "root node {start_id} was not readable"
             )));
         }
 

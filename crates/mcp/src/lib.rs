@@ -194,6 +194,9 @@ pub struct FindElementParams {
     /// Maximum number of matches. Defaults to 50; 0 means unlimited.
     #[serde(default)]
     pub limit: Option<usize>,
+    /// Structural id from a previous snapshot to scope the search.
+    #[serde(default)]
+    pub root_id: Option<String>,
 }
 
 /// The MCP tool server.
@@ -256,6 +259,7 @@ impl AutomatronMcp {
         let request = UiRequest::FindElement {
             query: params.query,
             limit: params.limit.unwrap_or_else(harness_ipc::default_limit),
+            root_id: params.root_id,
         };
 
         match self.client.call(request).await {

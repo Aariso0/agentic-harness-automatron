@@ -28,7 +28,7 @@ survives a daemon restart.
 | Tool | Parameters | Returns | Notes |
 |---|---|---|---|
 | `get_ui_tree` | `root_id?: string`, `include_collapsed?: bool` | `UITreeNode` | Whole desktop by default; scoped and re-rooted when `root_id` is set. Expensive. |
-| `find_element` | `query: string`, `limit?: usize` | `FindResult` (`{revision, coord, nodes, matched, report}`) | Selector lookup; matches plus ancestors. Preferred over a full dump. |
+| `find_element` | `query: string`, `limit?: usize`, `root_id?: string` | `FindResult` (`{revision, coord, nodes, matched, report}`) | Selector lookup; matches plus ancestors. Can be scoped to a subtree (`root_id`) to avoid scanning the whole desktop. Preferred over a full dump. |
 | `invalidate` | — | `{revision}` | Drops the cached snapshot; call after any action that may have changed the screen. |
 | `doctor` | — | `DoctorReport` (`{ok, checks[]}`) | Reports each platform/backend prerequisite. |
 
@@ -109,7 +109,7 @@ tests/mcp_e2e.rs     ← real rmcp client → MCP server → real daemon → fix
 5. Tests: `cargo test -p automatron-mcp` (schema/error unit tests) and
    `cargo test --test mcp_e2e` (the full path, including a malformed selector
    and a client reconnect). The layer-by-layer procedure, including a raw
-   socket client and model wiring, is [`docs/testing.md`](../docs/testing.md).
+   socket client and model wiring, is [`docs/testing.md`](../../docs/testing.md).
 
 ## Connections
 
@@ -147,4 +147,4 @@ tests/mcp_e2e.rs     ← real rmcp client → MCP server → real daemon → fix
 ## License
 
 `LicenseRef-Proprietary` (closed-source commercial), inherited from the
-workspace. See [`LICENSE`](../LICENSE).
+workspace. See [`LICENSE`](../../LICENSE).

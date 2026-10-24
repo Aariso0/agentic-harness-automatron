@@ -38,6 +38,9 @@ pub enum UiRequest {
         /// Maximum number of matches; omitted means 50.
         #[serde(default = "default_limit")]
         limit: usize,
+        /// Structural path from a previous snapshot; absent means the desktop.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        root_id: Option<String>,
     },
     /// Drop the cached snapshot and advance the revision.
     Invalidate,
@@ -148,6 +151,7 @@ mod tests {
         let json = serde_json::to_string(&UiRequest::FindElement {
             query: "button".to_string(),
             limit: 5,
+            root_id: None,
         })
         .expect("serialize");
         assert!(json.contains("\"method\":\"find_element\""));
@@ -162,6 +166,7 @@ mod tests {
             UiRequest::FindElement {
                 query: "button".to_string(),
                 limit: 50,
+                root_id: None,
             }
         );
     }

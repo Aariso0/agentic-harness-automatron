@@ -9,7 +9,7 @@ last-updated: 2026-10-23
 
 > **Status: executed (2026-10-23).** The finalizer and the move landed in
 > `/mnt/shareddata/projects/agentic harness`; the source repo was dissolved.
-> See `modules/ui-introspection.md`, `modules/mcp.md`, and the harness
+> See `modules/ui-introspection/ui-introspection.md`, `modules/ui-introspection/mcp.md`, and the harness
 > `PLAN.md`. The text below is kept as the handoff record and the reasoning,
 > not as outstanding work.
 
@@ -154,7 +154,7 @@ A stale node is silently skipped and the traversal just ends. That is the
 - `TreePruner` **flattens**; it does not subtree-prune. A dropped "panel" keeps
   its children, because the DFS iterator yields them independently. Do not
   read "semantic reduction" as subtree removal.
-- The module card is `modules/pruner.md`; the crate is `crates/tree-pruner`.
+- The module card is `modules/ui-introspection/pruner.md`; the crate is `crates/tree-pruner`.
 - `tree-walker`, `query-engine` and `tree-pruner` are workspace **members**
   but are **absent** from `[workspace.dependencies]`, and they do not inherit
   `[workspace.package]` or `[lints] workspace = true` — they pin
@@ -227,10 +227,10 @@ crates/
 | `crates/tree-walker/`, `crates/tree-pruner/`, `crates/query-engine/`, `crates/node-arena/`, `crates/normalizer/` | same names | Rename only if the harness has a naming rule that forces it |
 | `crates/ui-introspection-server/` | **do not carry it over** | The harness already has `src/ipc/`. Reconcile, do not duplicate |
 | `crates/ui-introspection-cli/` | `crates/ui-introspection-cli/` **or** a `doctor` subcommand on the harness binary | The harness has no CLI crate today |
-| `docs/requirements.md` | `modules/ui-introspection.md` + `docs/` in the harness | Merge; do not duplicate |
+| `docs/requirements.md` | `modules/ui-introspection/ui-introspection.md` + `docs/` in the harness | Merge; do not duplicate |
 | `docs/protocol.md`, `docs/schema.md` | harness `docs/` | **These are the wire contract the harness README already promises.** They are the most valuable thing in this repo — do not lose them |
-| `docs/decisions.md` (D1–D14), `docs/engine-gate.md` | harness `modules/ui-introspection.md` §Decisions, or the harness `docs/` | D1 (read-only), D7 (typed error), D9 (no I/O) are **binding** on the harness module |
-| `modules/*.md` (15 cards) | the harness's `modules/` — **merge with the existing `modules/ui-introspection.md`**, do not overwrite it | The existing card says "use xa11y"; that row is superseded |
+| `docs/decisions.md` (D1–D14), `docs/engine-gate.md` | harness `modules/ui-introspection/ui-introspection.md` §Decisions, or the harness `docs/` | D1 (read-only), D7 (typed error), D9 (no I/O) are **binding** on the harness module |
+| `modules/*.md` (15 cards) | the harness's `modules/` — **merge with the existing `modules/ui-introspection/ui-introspection.md`**, do not overwrite it | The existing card says "use xa11y"; that row is superseded |
 | `docs/dependencies.md` (licence audit) | harness `_shared/` or the module card's licence section | The harness is closed-source commercial and allows **only permissive licences** |
 | `tests/conformance/` | the harness's `tests/` | R5/R6/R11/R14 suites are the harness's proof |
 | `chat/` | **split**: harness-specific notes go into the harness's `chat/`; this repo's history stays here | The harness's `chat/` is the live one after the move |
@@ -443,7 +443,7 @@ all of them the harness's own rules:
 - It must surface the typed error as `isError` + the wire error body, so the
   model can tell "no match" from "extraction failed".
 - It must not become a second home for tree logic (D9, and the harness's
-  own `modules/ui-introspection.md` says the same about the server).
+  own `modules/ui-introspection/ui-introspection.md` says the same about the server).
 - It must not become a second home for **permission** logic: the file/command
   tools route through the daemon's gate, never through the MCP server.
 
@@ -509,7 +509,7 @@ re-exported from `lib.rs`.
 //! The public facade — `finalizer`.
 //!
 //! The only place the pipeline stages are called in sequence. See
-//! `docs/requirements.md` R1 and `modules/finalizer.md`.
+//! `docs/requirements.md` R1 and `modules/ui-introspection/finalizer.md`.
 //!
 //! Read-only (D1). No transport (D9). Every failure is a typed
 //! `IntrospectionError`, never an empty result (D7, R5.1).
@@ -666,7 +666,7 @@ impl<B: UiBackend> Introspector<B> {
 - [ ] Read this repo's `chat/CURRENT.md`, `chat/journal/22-10-2026.md`, and the
       2026-10-22 decision record.
 - [ ] Read the harness repo's `chat/CURRENT.md` and `chat/to-do.md`.
-- [ ] Read the harness's `modules/ui-introspection.md` and
+- [ ] Read the harness's `modules/ui-introspection/ui-introspection.md` and
       `_index/CONNECTIONS.md` — find every existing reference to the
       `ui-state-snapshot` product and to `get_ui_tree` / `find_element`.
 - [ ] **Crate home: DECIDED — Option (A), the harness root becomes a Cargo
@@ -723,14 +723,14 @@ impl<B: UiBackend> Introspector<B> {
       promises. *(If the schema changes during the move, change it in the
       source types and re-run the R14 test — never hand-edit the schema.)*
 - [ ] `docs/requirements.md` → merged into the harness's
-      `modules/ui-introspection.md` (R-numbers are referenced by the code
+      `modules/ui-introspection/ui-introspection.md` (R-numbers are referenced by the code
       comments — keep them).
 - [ ] `docs/decisions.md` (D1–D14) and `docs/engine-gate.md` → the harness's
       module card / docs. Mark D14 **open**; do not silently close it.
 - [ ] `docs/dependencies.md` (licence audit) → the harness's `_shared/` or
       the module card's licence section.
 - [ ] `modules/*.md` → merge with the harness's existing
-      `modules/ui-introspection.md`. **Replace** the `xa11y` row with what is
+      `modules/ui-introspection/ui-introspection.md`. **Replace** the `xa11y` row with what is
       actually there. Do not leave two conflicting cards.
 - [ ] Update the harness's `_index/MODULES.md`, `_index/CONNECTIONS.md`,
       `CONTEXT.md`, `AGENTS.md`/`CLAUDE.md`, and `PLAN.md`.
@@ -825,7 +825,7 @@ Full rationale in § "The transport is new work". Dependency:
 - [ ] The harness's `chat/` records the move: what moved, where, what was
       verified, and what is still open (D14, the engine gate, the live
       platform backends).
-- [ ] The harness's `modules/ui-introspection.md` is the single card for this
+- [ ] The harness's `modules/ui-introspection/ui-introspection.md` is the single card for this
       module, with the real file layout, the real tool surface, and the
       real status.
 
