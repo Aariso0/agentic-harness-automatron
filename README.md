@@ -246,3 +246,45 @@ In this mode the agent will be allowed to work on an exptcit virtuall display th
 ### 10.2 Multi-display mode
 
 If the user has multiple display monitor then he/she can allow the model/harness to act on one or more displays simultanousley. Or the user can limit the model/harness to only have access to an specific display.
+
+---
+
+## 11. Desktop UI Assistant Implementation
+
+The reference implementation of the always-visible UI element and emergency kill-switch requirement (§1, §2) is provided in the [`ui/`](./ui/) directory.
+
+- **Stack**: C++20, Qt 6, MSVC, CMake.
+- **Components**:
+  - `FloatingOrb`: 7-layer glassmorphic HUD indicator reflecting agent state (`Idle`, `Listening`, `Thinking`, `Executing`, `Terminated`).
+  - `AssistantPopup`: Chat interface displaying streaming responses and inline Tier 1 / Tier 2 consent cards.
+  - `HarnessIPCClient`: Connects to `automatron-harness.exe` via Windows Named Pipe (`\\.\pipe\automatron-harness`).
+  - Emergency Kill Switch (red ■ button): Terminates the harness and halts all operations instantly.
+- **Build & Run**: Refer to [`ui/README.md`](./ui/README.md) for build instructions.
+
+---
+
+## Building the Project with the Global CMake File
+
+The repository includes a **root-level `CMakeLists.txt`** that aggregates all CMake packages (currently the `ui/` desktop assistant). This allows you to configure and build the entire project from the project root in one step.
+
+### From the Project Root
+
+#### Linux / Unix
+```bash
+mkdir build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release ..
+cmake --build . -j$(nproc)
+```
+
+The `Voice-AI` binary will be produced at `build/ui/bin/Voice-AI`.
+
+#### Windows
+```cmd
+mkdir build && cd build
+cmake -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="C:/Qt/6.4.0/msvc2019_64" ..
+cmake --build . --config Release
+```
+
+The `Voice-AI.exe` binary will be produced at `build/ui/bin/Voice-AI.exe`.
+
+> **Note:** The per-package `ui/CMakeLists.txt` remains the authoritative build configuration for the UI. The root `CMakeLists.txt` is a convenience wrapper that simply `add_subdirectory(ui)`.

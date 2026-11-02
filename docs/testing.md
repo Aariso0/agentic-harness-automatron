@@ -1,0 +1,267 @@
+# Testing the UI tools
+
+How to prove the UI-introspection path works, cheapest layer first. Every
+command here is meant to be copy-pasteable from the repo root.
+
+For where each function lives, see `modules/ui-introspection/mcp.md` and
+`modules/ui-introspection/ui-introspection.md`. This file is the operational procedure.
+
+---
+
+## 0. Layers
+
+| Level | What it exercises | Needs a daemon? | Needs a model? |
+|---|---|---|---|
+| 0 | Rust unit + conformance tests | no | no |
+| 1 | `Introspector` directly, fixture backend | no | no |
+| 2 | daemon over its socket | yes | no |
+| 3 | MCP server over stdio | yes | no |
+| 4 | MCP server driven by an LLM | yes | yes |
+
+Debug in that order. A failure at level 2 is not an MCP bug, and a failure at
+level 4 is usually a model/prompt problem.
+
+---
+
+## 1. Level 0 — tests
+
+```bash
+cargo test -p ui-introspection          # facade + pipeline
+cargo test -p automatron-mcp            # tool schemas, error mapping
+cargo test -p harness-ipc               # wire round-trips
+cargo test --test mcp_e2e               # real daemon + real rmcp client
+cargo test --workspace --all-targets    # everything
+```
+
+`tests/mcp_e2e.rs` is the end-to-end proof: a real daemon on a Unix socket, the
+real MCP server over an in-memory duplex, and a real `rmcp` client. It asserts
+the tool list, a whole-tree read, a selector hit, a malformed-selector
+`isError`, `invalidate`, `doctor`, and a reconnect.
+
+Conformance coverage lives in `crates/ui-introspection/tests/conformance/`;
+`CONTEXT.md` there is the status map.
+
+---
+
+## 2. Level 1 — call the facade directly
+
+No daemon, no socket, no display. Add a test to
+`crates/ui-introspection/tests/`:
+
+```rust
+use backend_fixture::demo_tree;
+use ui_introspection::{ExtractOptions, Introspector};
+
+#[test]
+fn standalone_facade_smoke() {
+    let ui = Introspector::new(demo_tree(), "fixture");
+
+    let tree = ui.get_ui_tree(&ExtractOptions::default()).expect("walk");
+    assert!(tree.nodes.iter().any(|n| n.name.as_deref() == Some("Save")));
+
+    let found = ui
+        .find_element("button[name='Save']", 50, false, Default::default())
+        .expect("selector");
+    assert_eq!(found.matched.len(), 1);
+
+    let report = ui.doctor();
+    assert!(report.ok && !report.checks.is_empty());
+
+    assert!(ui.invalidate() > tree.revision);
+}
+```
+
+The fixture contains a hidden `report.txt` and an offscreen node that are pruned
+on purpose, so a passing walk proves pruning is not a no-op.
+
+---
+
+## 3. Level 2 — the daemon over its socket
+
+```bash
+cargo build --bin automatron-harness
+./target/debug/automatron-harness \
+  --pipe-name /tmp/automatron-harness.sock \
+  --ui-backend fixture
+```
+
+`--ui-backend none` disables the service with `BackendUnavailable`; use it to
+test the failure path. The daemon stays up when clients disconnect and stops on
+`SIGINT`. It writes `audit/audit.log` relative to its working directory.
+
+Minimal client, including the rule that matters:
+
+```python
+import json, socket
+
+def call(rid, request):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect("/tmp/automatron-harness.sock")
+    s.sendall((json.dumps({"type": "request", "id": rid, "request": request}) + "\n").encode())
+
+    buf = b""
+    while True:
+        while b"\n" not in buf:
+            buf += s.recv(65536)
+        line, _, buf = buf.partition(b"\n")
+        message = json.loads(line)
+        if message.get("id") != rid:   # broadcast, not our answer
+            continue
+        s.close()
+        return message
+
+print(call("1", {"method": "doctor"}))
+print(call("2", {"method": "get_ui_tree"})["result"]["tree"]["revision"])
+print(call("3", {"method": "find_element", "query": "button[name='Save']"}))
+```
+
+The daemon sends `{"type":"state_change","state":"Idle"}` to every client on
+connect. Do not assume the first line is the answer; skip messages without your
+`id`. `docs/protocol.md` §3 and §10 state the same rule.
+
+The wire shapes are in `docs/schema.md`; tree nodes are flat and use one-letter
+keys (`i` id, `r` role, `n` name, `b` bounds, `k` children, `s` state, `v`
+visible, `u` untrusted).
+
+---
+
+## 4. Level 3 — the MCP server by hand
+
+```bash
+cargo build -p automatron-mcp
+export AUTOMATRON_HARNESS_SOCKET=/tmp/automatron-harness.sock
+./target/debug/automatron-mcp      # JSON-RPC on stdout, logs on stderr
+```
+
+The server does not spawn the daemon. Drive it with any MCP client, or by hand:
+send `initialize`, then `notifications/initialized`, then `tools/list` and
+`tools/call`. The expected tool set is exactly
+`doctor`, `find_element`, `get_ui_tree`, `invalidate`.
+
+A failure is `isError: true` **and** a `{code, message, retryable}` body — never
+an empty success. `stdout` carries JSON-RPC only; a stray `println!` corrupts
+the stream.
+
+---
+
+## 5. Level 4 — connect a model
+
+### opencode (local MCP server)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "automatron": {
+      "type": "local",
+      "command": ["/abs/path/to/target/debug/automatron-mcp"],
+      "environment": { "AUTOMATRON_HARNESS_SOCKET": "/tmp/automatron-harness.sock" },
+      "enabled": true
+    }
+  }
+}
+```
+
+Tools appear prefixed with the server name (`automatron_find_element`, …).
+
+### Claude Desktop / Claude Code
+
+```json
+{
+  "mcpServers": {
+    "automatron": {
+      "command": "/abs/path/to/target/debug/automatron-mcp",
+      "env": { "AUTOMATRON_HARNESS_SOCKET": "/tmp/automatron-harness.sock" }
+    }
+  }
+}
+```
+
+```bash
+claude mcp add --transport stdio automatron \
+  --env AUTOMATRON_HARNESS_SOCKET=/tmp/automatron-harness.sock \
+  -- /abs/path/to/target/debug/automatron-mcp
+```
+
+### Ollama
+
+Ollama does not speak MCP, so the client has to forward tool schemas to
+`POST /api/chat` and send `tool` messages back. The model must list `tools` in
+`ollama show <model>`.
+
+```python
+import json, subprocess, urllib.request
+
+proc = subprocess.Popen(["./target/debug/automatron-mcp"], stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, text=True, bufsize=1)
+state = {"id": 0}
+
+def rpc(method, params=None):
+    state["id"] += 1
+    proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": state["id"],
+                                 "method": method, "params": params or {}}) + "\n")
+    proc.stdin.flush()
+    while True:
+        message = json.loads(proc.stdout.readline())
+        if message.get("id") == state["id"]:
+            return message["result"]
+
+rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
+                   "clientInfo": {"name": "ollama-loop", "version": "0"}})
+proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+proc.stdin.flush()
+
+tools = [{"type": "function", "function": {
+    "name": tool["name"], "description": tool.get("description", ""),
+    "parameters": tool["inputSchema"]}} for tool in rpc("tools/list")["tools"]]
+
+messages = [{"role": "user", "content": "Find the Save button."}]
+for _ in range(8):
+    request = urllib.request.Request(
+        "http://localhost:11434/api/chat",
+        json.dumps({"model": "qwen2.5:7b", "messages": messages,
+                    "tools": tools, "stream": False}).encode(),
+        {"Content-Type": "application/json"})
+    message = json.load(urllib.request.urlopen(request))["message"]
+    messages.append(message)
+    if not message.get("tool_calls"):
+        print(message["content"])
+        break
+    for call in message["tool_calls"]:
+        name = call["function"]["name"]
+        result = rpc("tools/call", {"name": name,
+                                    "arguments": call["function"]["arguments"]})
+        messages.append({"role": "tool", "tool_name": name,
+                         "content": json.dumps(result.get("structuredContent", {}))})
+```
+
+### OpenAI-compatible APIs
+
+Same loop with three differences: `POST {base}/chat/completions` with a bearer
+token; tool arguments arrive as a JSON string; tool messages carry
+`tool_call_id`.
+
+---
+
+## 6. Failure map
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `BackendUnavailable` | daemon not running / wrong socket | start it; set `AUTOMATRON_HARNESS_SOCKET` |
+| `BackendUnavailable` naming `--ui-backend` | daemon started with `none` | restart with `fixture` |
+| `Timeout` | wedged daemon or backend | check the daemon; run `doctor` |
+| `InvalidQuery` | selector syntax error | check quoting; read `span`/`near` |
+| `InvalidArgument` for `root_id` | stale or malformed id | re-read the tree |
+| stale tree after an action | cache hit | `invalidate`, then re-read |
+| MCP handshake garbage | a `println!` on stdout | log to stderr only |
+| model never calls a tool | model lacks tool support | use a tool-capable model |
+
+`doctor.ok` means the diagnostic ran, not that every check passed. Read
+`checks[].ok`.
+
+---
+
+## 7. What is out of scope
+
+No action tools, no daemon spawning from the MCP server, no model-chosen walk
+budget. See `modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.

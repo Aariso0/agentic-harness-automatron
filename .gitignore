@@ -1,3 +1,11 @@
 /target
 audit/*.log
 memory/records.jsonl
+
+# IDE & Editor settings
+.vscode/
+
+# Screenshots & image dumps
+*.png
+*.jpg
+*.jpeg

@@ -1,0 +1,60 @@
+[package]
+name = "ui-introspection"
+description = "Structured UI tree extraction: the spanning tree. Read-only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# No I/O. The facade added by the finalizer is pure orchestration over the
+# stage crates: no transport, no socket, no CLI, no filesystem.
+#
+# The one layering exception is `backend-trait`: the facade must be generic over
+# a backend. backend-trait is a types-only leaf (it depends on the error leaf),
+# not an I/O crate. See docs/decisions.md.
+# ─────────────────────────────────────────────────────────────────────────────
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+ui-introspection-error = { workspace = true }
+ui-introspection-role = { workspace = true }
+backend-trait = { workspace = true }
+node-arena = { workspace = true }
+normalizer = { workspace = true }
+tree-walker = { workspace = true }
+tree-pruner = { workspace = true }
+query-engine = { workspace = true }
+
+[dev-dependencies]
+backend-fixture = { workspace = true }
+normalizer = { workspace = true }
+node-arena = { workspace = true }
+
+[features]
+fixture-backend = []
+
+[[test]]
+name = "r01_public_surface"
+path = "tests/conformance/r01_public_surface.rs"
+
+[[test]]
+name = "r05_failure_semantics"
+path = "tests/conformance/r05_failure_semantics.rs"
+
+[[test]]
+name = "r06_addressing"
+path = "tests/conformance/r06_addressing.rs"
+
+[[test]]
+name = "r11_caching"
+path = "tests/conformance/r11_caching.rs"
+
+[[test]]
+name = "r14_serialization"
+path = "tests/conformance/r14_serialization.rs"

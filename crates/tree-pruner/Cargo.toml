@@ -1,0 +1,18 @@
+[package]
+name = "tree-pruner"
+description = "Noise-reduction predicates for the normalized UI tree."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+backend-trait = { workspace = true }
+
+[dev-dependencies]
+backend-fixture = { workspace = true }
+tree-walker = { workspace = true }
