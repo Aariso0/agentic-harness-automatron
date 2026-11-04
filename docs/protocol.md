@@ -7,7 +7,9 @@ envelope lives in [`src/ipc/protocol.rs`](../src/ipc/protocol.rs). Change a type
 and both ends must compile.
 
 This document describes the **daemon** channel. The model-facing MCP surface is
-the same four operations wrapped in MCP tool results; see §9.
+the read-only operations in §9 wrapped in MCP tool results; the v2 gateway, the
+mutation tools (`ui.candidates`, `ui.act`), the generic consent card, and the
+media channel are §12-§18. Everything in §1-§11 remains valid: v2 is additive.
 
 ---
 
@@ -22,6 +24,11 @@ the same four operations wrapped in MCP tool results; see §9.
 |---|---|
 | Unix | `/tmp/automatron-harness.sock` |
 | Windows | `\\.\pipe\automatron-harness` |
+
+That `/tmp` path is the **development default**. A packaged build binds
+`$XDG_RUNTIME_DIR/automatron/ui.sock` (mode `0600`, directory `0700`) because the
+socket is per-user and must not be reachable by other users on a shared machine;
+see §12. The wire format is identical; only the path and its permissions change.
 
 Override the endpoint with `--pipe-name <path>` on the daemon. The MCP server
 reads `AUTOMATRON_HARNESS_SOCKET`; it does not accept a CLI endpoint.
@@ -261,10 +268,11 @@ this field prevents.
 
 ## 8. Versioning
 
-This protocol has no separate `protocol` field in the envelope. The change rules
-are:
+The daemon announces its protocol in the `hello` message (§12) and clients
+ignore fields and message types they do not know. The change rules are:
 
-- Adding an **optional** request field or a method is a minor change.
+- Adding an **optional** request field, a message type, or a method is a minor
+  change.
 - Removing or renaming a field, or changing a meaning, is a **major** change.
 - `UiRequest` / `UiResponse` / `WireError` are the shared types. If they change,
   both the daemon and `automatron-mcp` must be rebuilt together — the compiler
@@ -274,16 +282,20 @@ are:
 
 ## 9. MCP mapping
 
-`crates/mcp` exposes four read-only tools. It is a stateless client: each call
-opens a connection, sends one request, waits for the matching `response` or
-`response_error`, and disconnects.
+`crates/mcp` exposes the gateway catalog over stdio. It is an adapter: one
+gateway connection, `tools/list` forwarded verbatim, `tools/call` forwarded
+unchanged. The v1 tool names remain reachable as `ui.get_ui_tree`,
+`ui.find_element`, `ui.invalidate`, and `ui.doctor`; the bare names are accepted
+for one release as aliases.
 
-| MCP tool | IPC request | Notes |
+| MCP tool | Gateway tool | Notes |
 |---|---|---|
-| `get_ui_tree` | `GetUiTree` | `root_id`, `include_collapsed` |
-| `find_element` | `FindElement` | `query`, `limit` |
-| `invalidate` | `Invalidate` | — |
-| `doctor` | `Doctor` | — |
+| `ui.get_ui_tree` | `ui.get_ui_tree` | `root_id`, `include_collapsed` |
+| `ui.find_element` | `ui.find_element` | `query`, `limit`, `root_id` |
+| `ui.invalidate` | `ui.invalidate` | — |
+| `ui.doctor` | `ui.doctor` | — |
+| `ui.candidates` | `ui.candidates` | §13 — the closed list a model may choose from |
+| `ui.act` | `ui.act` | §14 — a node and an action, never a coordinate |
 
 A `WireError` becomes an MCP result with `isError: true` and the error body as
 structured content. A success becomes `isError: false` plus the structured
@@ -350,5 +362,248 @@ applies the same rule in `crates/mcp/src/lib.rs`.
 | Change subscriptions | Polling with `revision` is the interim. Streaming would add a failure mode without removing one. |
 | Batching | `get_ui_tree` is already the expensive call. |
 | Streaming / partial responses | Truncation is reported in one shot with a `WalkReport`. |
-| Action methods | The UI-introspection path is **read-only**. Clicks, keys, and pointer moves belong to `virtual-input`, behind the permission gate and the kill switch. |
+| Action methods on this channel | The daemon's `UiRequest` channel is **read-only**. `ui.act` is an MCP gateway tool (§14), routed to `ui-action` after the gate; it is never a `UiRequest`. An action issued from the read path would sit outside the kill queue's reach. |
 | A caller-chosen walk budget | The daemon owns `TreeBudget`; a model cannot ask for an unbounded walk. |
+
+---
+
+# Part II — v2 (additive)
+
+Everything below is additive. A v1 client keeps working by ignoring the new
+message types and fields, and the daemon's `UiRequest` channel stays read-only.
+
+## 12. Hello and protocol version
+
+The daemon broadcasts `hello` to every client immediately after accept, before
+any request is answered:
+
+```jsonc
+{"type":"hello","protocol":2,"daemon":"automatron-harness","version":"1.4.0",
+ "endpoints":{"control":"…/ui.sock","mcp":"…/mcp.sock","media":"…/media.sock"},
+ "capabilities":["ui.read","ui.act","voice","desktop"]}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `type` | `"hello"` | Discriminator. |
+| `protocol` | number | Protocol major. `2` adds Part II; `1` is the pre-hello wire. |
+| `daemon` | string | Binary name, for logs. |
+| `version` | string | Product version, not the protocol version. |
+| `endpoints` | object | Absolute paths for the three sockets. |
+| `capabilities` | string[] | What this build can serve; a missing `ui.act` is a read-only build. |
+
+A client **must** ignore unknown fields and unknown message types (log once, do
+not crash). A client that requires a capability checks it here and disables the
+corresponding UI affordance; it does not probe by calling.
+
+Endpoints, all under `$XDG_RUNTIME_DIR/automatron/`, mode `0700` on the
+directory and `0600` on the sockets:
+
+| Socket | Carries | Framing |
+|---|---|---|
+| `ui.sock` | control: `UiRequest`/`UiResponse`, consent, state, plan, transcript | newline JSON |
+| `mcp.sock` | MCP JSON-RPC from the agent and the stdio adapter | newline JSON-RPC |
+| `media.sock` | audio and view frames | length-prefixed binary |
+
+## 13. `ui.candidates`
+
+Deterministic enumeration of the closed list a model may choose from. No model
+call, no free coordinates, at most 32 entries.
+
+```jsonc
+{"type":"request","id":"a1","request":
+  {"method":"ui.candidates","task":"open youtube and play lofi","session":"agent","limit":32}}
+```
+
+| Param | Type | Default | Meaning |
+|---|---|---|---|
+| `task` | string | *required* | The user's task, used for text overlap only. |
+| `session` | string | `"agent"` | The desktop session whose tree is read. |
+| `limit` | number | 32 | Maximum candidates. Values above 32 are clamped, not rejected. |
+
+```jsonc
+{"type":"response","id":"a1","result":
+ {"method":"ui.candidates","revision":42,"truncated":false,
+  "candidates":[
+    {"node_id":"0/3/7","role":"push_button","name":"Search",
+     "actions":["click","focus"],"bounds":[10,20,80,24],"app":"firefox",
+     "features":{"on_screen":true,"enabled":true,"visible":true,"text_overlap":0.8}}]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `revision` | The snapshot the list was built from. **Required** on `ui.act`. |
+| `truncated` | `true` when more than `limit` nodes qualified. |
+| `node_id` | The only addressing a model may return. |
+| `actions` | What the node offers, from `UiActionBackend::actions`. |
+| `bounds` | In the session's `CoordSpace`; the model may read it, never submit it. |
+| `features` | Deterministic scoring inputs, exposed for debugging. |
+
+An empty list is a legitimate success: the selector/task matched nothing. A
+missing session is `InvalidArgument`; an unreadable tree is `BackendUnavailable`.
+
+## 14. `ui.act`
+
+Executes one action against one resolved node. The request carries a node id, an
+action name, and the revision the candidate list was built from — never a
+coordinate.
+
+```jsonc
+{"type":"request","id":"a2","request":
+  {"method":"ui.act","session":"agent","node_id":"0/3/7",
+   "action":"click","args":{},"revision":42}}
+```
+
+| Param | Type | Required | Meaning |
+|---|---|---|---|
+| `session` | string | yes | The desktop session. |
+| `node_id` | string | yes | From `ui.candidates`. |
+| `action` | string | yes | Must be in that node's `actions`. |
+| `args` | object | yes | Action-specific; `{}` for `click`. |
+| `revision` | number | yes | Stale revision is refused. |
+
+```jsonc
+{"type":"response","id":"a2","result":
+ {"method":"ui.act","revision":43,"method_used":"atspi","latency_ms":41}}
+```
+
+Evaluation order is fixed:
+
+1. Reject a stale `revision` (`StaleRevision`) before touching the screen.
+2. Re-resolve the node (`NodeGone` if it vanished).
+3. Check the action is offered (`ActionNotOffered`).
+4. Ask `fs-permission-gate`; a mutation prompts unless a session grant covers it.
+5. Invoke natively. Only if no native action exists, compute the pointer target
+   from the node's bounds and call `virtual-input`.
+6. `invalidate()` the snapshot and return the new revision.
+
+The audit entry is written **before** step 5, with the resolved target, action,
+method, session, and request id. A crash mid-action still leaves a record of
+intent. The response's `revision` is the post-invalidation value, not the
+request's.
+
+## 15. Consent v2
+
+`ConsentRequest` grows generic fields. Filesystem tools keep `path` and
+`operation` populated, so a v1 Qt card still renders.
+
+```jsonc
+{"type":"consent_request","id":"req-42",
+ "consent":{
+   "session":"agent","server":"ui","tool":"ui.act",
+   "target":"firefox › Search — button",
+   "args_summary":"click {node_id: \"0/3/7\"}",
+   "risk":"mutation",
+   "provenance":"first_party",
+   "path":null,"operation":null,
+   "reason":"agent wants to click Search","tier":1,"fingerprint":null}}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session` | string | Which session will act. |
+| `server` | string | First-party id or sandboxed server id. |
+| `tool` | string | Namespaced tool name. |
+| `target` | string | App, window, and node name — the thing the user is approving. |
+| `args_summary` | string | Human-readable arguments. For shell, the literal argv. |
+| `risk` | `read` \| `mutation` \| `shell` \| `credential` \| `third_party` | Drives the card layout. |
+| `provenance` | `first_party` \| `third_party` \| `remote` | Drives the untrusted badge. |
+| `path` / `operation` | string \| null | Populated for filesystem tools only. |
+| `fingerprint` | string \| null | Third-party server fingerprint. |
+| `tier` | number | `1` = general consent, `2` = credential challenge. |
+
+`ConsentResponse` is unchanged in shape:
+
+```jsonc
+{"type":"consent_response","id":"req-42",
+ "response":{"approved":false,"scope_expansion":"once","credential":null}}
+```
+
+Scopes are `once`, `session`, and `persistent`. The gateway offers only the
+scopes the policy allows: persistent is never offered for shell, filesystem
+writes, or credentials. A denial is `ConsentDenied` with the same request id,
+never an empty result.
+
+## 16. Control and event messages
+
+Broadcast to every connected client; none carries a request id. A client filters
+by type.
+
+| Type | Payload | When |
+|---|---|---|
+| `state_change` | `{state, reason?}` | Existing lifecycle state. |
+| `session_state` | `{session, state, app?, since}` | A desktop session starts, acts, stops, fails. |
+| `plan_update` | `{task_id, step, total?, title, status}` | The agent's plan advances. |
+| `grounding` | `{task_id, node_id, name, confidence, model}` | A local decision, so a wrong click is visible first. |
+| `tool_event` | `{task_id, server, tool, phase, ok?, error?}` | Tool call start/finish. |
+| `transcript` | `{role, text, final}` | Prompt, answer, or a system line. |
+| `model_status` | `{model, state, progress?, error?}` | not-installed / downloading / ready / failed. |
+| `key_status` | `{present: bool, provider?}` | Presence only; the key is never sent. |
+| `error` | `{code, message, retryable, detail?}` | A daemon-level failure. |
+| `session_terminated` | `{reason}` | Kill or normal end. |
+
+`plan_update` and `grounding` are display data. The UI must not derive consent
+from them; consent is always `consent_request`.
+
+## 17. Media channel
+
+A separate Unix socket. Length-prefixed frames, drop-oldest backpressure.
+
+```text
+[u32 length][u8 kind][u8 codec][u16 reserved][payload]
+```
+
+`length` is the payload length in bytes, excluding the 8-byte header.
+
+| Kind | Codec | Payload |
+|---|---|---|
+| `1` audio | `0` s16le | 16 kHz mono, 20 ms (640 bytes) |
+| `2` video | `1` JPEG, `2` PNG | One frame, max 1280×720 |
+| `3` control | `0` | Subscribe / unsubscribe / session id |
+
+Rules:
+
+- A subscriber sends a `3/0` frame naming the session and the kinds it wants.
+- Audio is never dropped mid-utterance; video drops oldest first.
+- Control and consent never travel here. A frame cannot approve anything.
+- A closed socket unsubscribes; the producer stops encoding for that session.
+
+## 18. MCP gateway
+
+One endpoint for the agent and the stdio adapter:
+
+| Property | Value |
+|---|---|
+| Endpoint | `$XDG_RUNTIME_DIR/automatron/mcp.sock` |
+| Transport | newline-delimited JSON-RPC 2.0 |
+| Auth | filesystem mode `0600` and directory `0700`; no token, no TCP |
+| Tool name | `server.tool`, lowercase, one dot |
+| `tools/list` | dynamic; assembled from the live registry |
+| Deadline | per call, default 30 s (reads) / 120 s (shell); consent wait excluded |
+| Cancellation | one token per call; a UI kill cancels all |
+| Result cap | bytes and nodes, applied before the result reaches the agent |
+| Third-party result | `untrusted: true`, plus `server` and `fingerprint` |
+
+A server crash removes its tools from the next `tools/list` and emits
+`tool_event`. A call to a removed tool is `ToolNotFound`, not `ServerUnavailable`.
+A call to a server that is restarting is `ServerUnavailable`. The distinction is
+the retry policy.
+
+## 19. v2 error codes
+
+Added to §6. A caller must treat an unknown code as non-retryable.
+
+| Code | Retryable | Meaning |
+|---|---|---|
+| `StaleRevision` | ✅ | The candidate list was built from an older snapshot. Re-read and re-plan. |
+| `NodeGone` | ✅ | The node no longer exists. |
+| `ActionNotOffered` | ❌ | The node does not expose that action. |
+| `ConsentRequired` | ✅ | A mutation needs a decision; the call is waiting. |
+| `ConsentDenied` | ❌ | The user refused. Do not retry the same call. |
+| `ServerUnavailable` | ✅ | An MCP server is down, starting, or quarantined. |
+| `ToolNotFound` | ❌ | The tool is not in the live catalog. |
+| `Cancelled` | ✅ | A kill or cancel aborted the call. |
+| `CoordinateSpaceMismatch` | ❌ | The node and the session disagree about coordinates (R12.5). |
+| `ModelUnverified` | ❌ | A model artefact failed its signature or hash check. |
+| `SandboxStartFailed` | ❌ | A third-party server did not start inside the sandbox. |
+| `AudioDeviceUnavailable` | ✅ | The microphone or sink is missing or in use. |

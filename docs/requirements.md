@@ -287,3 +287,129 @@ actions against disabled or unchecked elements. Every OS-reported property is
 > **Never delete or weaken a test to make the suite pass.** A removed assertion
 > is a finding, not a fix. If a test is wrong, fix the test and record why in
 > `docs/decisions.md`.
+
+---
+
+# Part II — Harness contracts (v2)
+
+R1-R18 describe the perception pipeline and are backed by
+`crates/ui-introspection/tests/conformance/`. The requirements below are
+product-level contracts for the host, the agent, and the safety layers. Each
+lands with the module named in its test target; the map marks a **planned**
+target, never a pre-declared empty file. Identifiers continue from R18 and are
+never renumbered.
+
+## R19 — Action safety
+
+- **R19.1** `ui.act` accepts `node_id`, `action`, `args`, and `revision`. It
+  accepts no coordinate, raw AT-SPI path, or free-form pointer event.
+- **R19.2** A revision older than the current snapshot is refused before any
+  mutation.
+- **R19.3** An action not returned by `actions(node)` is refused with
+  `ActionNotOffered`.
+- **R19.4** A pointer fallback is chosen by the harness from the node's bounds;
+  a coordinate-space mismatch is a hard error.
+- **R19.5** The audit entry is written synchronously **before** the mutation.
+
+## R20 — Candidate enumeration
+
+- **R20.1** The list is deterministic, capped at 32, and contains no model call.
+- **R20.2** Each candidate carries `node_id`, role, name, offered actions,
+  bounds, app, and the revision it was built from.
+- **R20.3** An empty list is a success; an unreadable tree is a typed error.
+- **R20.4** A model never sees a raw tree, a filesystem path, or credential
+  material.
+
+## R21 — Consent
+
+- **R21.1** Reads run free and are audited; every mutation prompts unless a
+  session grant covers its capability.
+- **R21.2** Session grants are per capability; a UI grant does not grant shell,
+  writes, or credentials.
+- **R21.3** Shell shows the literal argv and never receives a persistent grant.
+- **R21.4** A mutation from a third-party server always prompts.
+- **R21.5** A denial is `ConsentDenied`, never an empty success.
+- **R21.6** Every consent decision is audited synchronously with its request id.
+
+## R22 — MCP gateway
+
+- **R22.1** One endpoint, a Unix socket under `$XDG_RUNTIME_DIR`, mode `0600`;
+  no unauthenticated TCP.
+- **R22.2** Tool names are `server.tool`, lowercase, stable.
+- **R22.3** `tools/list` is dynamic; a crashed or quarantined server's tools
+  disappear and a `tool_event` is emitted.
+- **R22.4** Every call has a deadline and a cancellation token.
+- **R22.5** Third-party results carry `untrusted: true` and the server
+  fingerprint.
+- **R22.6** Results are capped by bytes and nodes before the agent sees them.
+
+## R23 — Server isolation
+
+- **R23.1** A sandboxed server sees no `$HOME`, no session bus, no keychain, and
+  no network unless its manifest grants it.
+- **R23.2** A changed fingerprint requires re-approval before the next mutation.
+- **R23.3** Every escape-suite case fails cleanly with a typed error, not a hang.
+- **R23.4** The launcher never runs as root and never asks for a password.
+
+## R24 — Desktop isolation
+
+- **R24.1** In agent mode the agent uses its own seat; the user's pointer and
+  focus never move.
+- **R24.2** The agent cannot act on a user-seat window from the agent desktop;
+  the task must switch to takeover.
+- **R24.3** Takeover is explicit, announced, and names the target window before
+  the first action.
+- **R24.4** A kill stops the compositor, its apps, and input within 1 s.
+
+## R25 — Agent loop
+
+- **R25.1** The loop stops at 40 steps, 10 minutes, the token cap, or 3
+  consecutive failures, then asks.
+- **R25.2** Kill cancels in-flight work in under 500 ms.
+- **R25.3** A denied consent is a normal branch, not a crash or a retry.
+- **R25.4** The provider key is never written to disk; no key means local-only
+  mode with a clear state.
+- **R25.5** Tool arguments are validated against the live schema before dispatch.
+
+## R26 — Local grounding
+
+- **R26.1** The local model scores a closed candidate list and emits no text,
+  tool call, or coordinate.
+- **R26.2** The escalation threshold is derived from the shipped eval report.
+- **R26.3** Planner-only mode passes the same fixture suite.
+- **R26.4** An artefact that fails signature or hash verification is refused.
+
+## R27 — Voice
+
+- **R27.1** No audio, transcript, or embedding leaves the host.
+- **R27.2** Activation is push-to-talk; there is no always-listening path.
+- **R27.3** A missing or lost device is a typed error, not an empty transcript.
+- **R27.4** A transcript is persisted only by an explicit memory write through
+  the gate.
+
+## R28 — Packaging
+
+- **R28.1** No component runs as root; `/dev/uinput` is reached through a udev
+  group.
+- **R28.2** Upgrade and uninstall are owned by the distro package manager.
+- **R28.3** The product never self-updates a binary; models are signed data.
+- **R28.4** A clean VM passes install → key → one task, then upgrade, then
+  uninstall, with no root prompt from the UI.
+
+## Part II → test map
+
+| Req | Target (planned) | Module |
+|---|---|---|
+| R19 | `crates/ui-action/tests/act_conformance.rs` | `ui-action` |
+| R20 | `crates/ui-action/tests/candidates_conformance.rs` | `ui-action` |
+| R21 | `tests/consent_v2_conformance.rs` | `fs-permission-gate` |
+| R22 | `crates/mcp-host/tests/gateway_conformance.rs` | `mcp-host` |
+| R23 | `crates/sandbox/tests/escape_suite.rs` | `sandbox` |
+| R24 | `crates/desktop-session/tests/isolation.rs` | `desktop-session` |
+| R25 | `crates/agent/tests/loop_conformance.rs` | `agent` |
+| R26 | `crates/model-runtime/tests/eval_set.rs` | `model-runtime` |
+| R27 | `crates/voice/tests/local_audio.rs` | `voice` |
+| R28 | `packaging/tests/clean-vm.sh` | `packaging` |
+
+A requirement is not "covered" until its target exists and asserts the
+behaviour. Until then the row is a build instruction, not evidence.

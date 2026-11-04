@@ -2,7 +2,7 @@
 name: error-system
 description: Unified typed errors for the introspection pipeline.
 status: implemented
-last-updated: 2026-10-20
+last-updated: 2026-11-03
 ---
 
 # Module: error-system
@@ -57,8 +57,8 @@ Ensures that failures (e.g., backend timeouts, permission denials) are never rep
 ## Why this shape
 - **Typed enums:** essential for the caller to distinguish "the screen is empty"
   (success, 0 nodes) from "the backend is dead" (`BackendUnavailable`) — D7, R5.1.
-- **Leaf crate:** shared without inverting the core↔backend layering; see the
-  decision record in `chat/decisions/`.
+- **Leaf crate:** shared without inverting the core↔backend layering; the
+  error type depends on neither the core nor a backend, so the seam holds.
 - **Commercial safety:** `thiserror` is MIT OR Apache-2.0.
 
 ## Connections

@@ -135,8 +135,11 @@ export AUTOMATRON_HARNESS_SOCKET=/tmp/automatron-harness.sock
 
 The server does not spawn the daemon. Drive it with any MCP client, or by hand:
 send `initialize`, then `notifications/initialized`, then `tools/list` and
-`tools/call`. The expected tool set is exactly
-`doctor`, `find_element`, `get_ui_tree`, `invalidate`.
+`tools/call`. Today the expected tool set is exactly
+`doctor`, `find_element`, `get_ui_tree`, `invalidate`. After the v2 gateway
+lands, the adapter forwards every enabled `server.tool` (including
+`ui.candidates` and `ui.act`), and the four bare names remain as one-release
+aliases.
 
 A failure is `isError: true` **and** a `{code, message, retryable}` body — never
 an empty success. `stdout` carries JSON-RPC only; a stray `println!` corrupts
@@ -263,5 +266,7 @@ token; tool arguments arrive as a JSON string; tool messages carry
 
 ## 7. What is out of scope
 
-No action tools, no daemon spawning from the MCP server, no model-chosen walk
-budget. See `modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.
+No action tools on the daemon's read-only `UiRequest` channel. Mutations are
+gateway tools (`ui.act`) routed through `ui-action` and the gate. No daemon
+spawning from the adapter, no model-chosen walk budget. See
+`modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.

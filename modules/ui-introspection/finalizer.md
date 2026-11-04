@@ -2,7 +2,7 @@
 name: finalizer
 description: Wires every pipeline module into the two public entry points, and specifies the move of this repo into the harness. The last module built.
 status: implemented
-last-updated: 2026-10-23
+last-updated: 2026-11-03
 ---
 
 # Module: finalizer
@@ -37,20 +37,17 @@ last-updated: 2026-10-23
 Four things, in this order. A decision record beats a module card; code beats
 both.
 
-1. **This repo's `chat/CURRENT.md`** — the verified state, the module table
-   with real code paths, and **"The four gaps that define the finalizer's
-   real job."**
-2. **This repo's `chat/journal/22-10-2026.md`** — what was pulled, what was
-   measured, and the eight findings (read the code; do not trust the cards).
-3. **This repo's `chat/decisions/20261022-122710-opencode-the-harness-absorbs-this-repo-s-code-the-ui-intr.md`**
-   — the harness absorbs this repo's code; the harness's `xa11y` plan is
-   superseded; the move is a **dissolve**, not a vendor or a submodule.
-4. **The harness repo's own `chat/`** — it has its own to-do queue and its own
-   decisions. Work in both queues.
+1. **`docs/requirements.md`** — the numbered contract every conformance test
+   maps to. § "The four gaps" below is the work list that defined the
+   finalizer's real job.
+2. **`docs/decisions.md`** (D1–D16) — the binding choices, including D1
+   read-only, D7 typed error, and D9 no I/O.
+3. **`docs/protocol.md` and `docs/schema.md`** — the wire contract the harness
+   README already promises.
+4. **`PLAN.md`** — outstanding harness work; keep it current as you go.
 
-**Precedence, highest first:** the user's instruction → the harness repo's
-verified code → this repo's decision records → this repo's module cards →
-this repo's chat notes.
+**Precedence, highest first:** the user's instruction → the verified code →
+`docs/decisions.md` → the module cards.
 
 **This card was rewritten on 2026-10-22.** The previous version described a
 13-row seam inventory written *before* `tree-walker`, `node-arena`,
@@ -173,32 +170,32 @@ A stale node is silently skipped and the traversal just ends. That is the
 harness repo.** Everything is dissolved into the harness's own structure.
 
 The harness repo (`/mnt/shareddata/projects/agentic harness`) currently has:
-`AGENTS.md`/`CLAUDE.md`, `CONTEXT.md`, `PLAN.md`, `_index/`, `_shared/`,
-`_templates/`, `modules/`, `config/`, `audit/`, `memory/`, `chat/`,
+`CONTEXT.md`, `PLAN.md`, `_index/`, `_shared/`, `_templates/`, `modules/`,
+`config/`, `audit/`, `memory/`,
 `src/{fs_permissions,ipc,memory}/`, `tests/`, and a **single-package**
 `Cargo.toml` named `fs-permission-gate` with a `[[bin]] automatron-harness`.
 
 ### Decide the crate home first — it blocks everything else
 
 **DECIDED 2026-10-22: Option (A) — convert the harness root into a Cargo
-workspace.** Rationale is in the harness's `chat/decisions/`; the short
-version: the MCP server (§ "The transport is new work") needs to be its own
-binary, the daemon needs to depend on the ui-introspection crates, and the
-harness's module table implies `session-lifecycle`, `virtual-input` and
-`file-command-exec` become real crates too. A single package cannot hold
-three binaries and a crate tree cleanly; a workspace can, and it is the
-shape the product is heading in anyway.
+workspace.** The short rationale: the MCP server (§ "The transport is new
+work") needs to be its own binary, the daemon needs to depend on the
+ui-introspection crates, and the harness's module table implies
+`session-lifecycle`, `virtual-input` and `file-command-exec` become real
+crates too. A single package cannot hold three binaries and a crate tree
+cleanly; a workspace can, and it is the shape the product is heading in
+anyway.
 
 | Option | Shape | Cost |
 |---|---|---|
 | **(A) Convert the harness root into a Cargo workspace** ✅ **CHOSEN** | `crates/` as members; the existing `fs-permission-gate` package becomes a member | Touches the harness's build for everything; `[[bin]]` moves; CI workflow (`.github/workflows/rust.yml`) may need path fixes |
 | **(B) Path dependency under `src/`** | `src/ui_introspection/` as a path dep of the existing single package | Keeps the harness's build intact; but the harness's package then depends on the ui-introspection crates, and the `[[bin]]` grows a dependency it does not need — and there is nowhere clean to put a second binary |
 
-**If you are the next agent and you disagree with (A)**, write the
-disagreement into the harness's `chat/decisions/` with the reason, and follow
-it everywhere. But note the constraint that settles it: **the MCP server is a
-separate binary**, and a separate binary with its own dependency set is
-awkward inside a single package that also contains the daemon.
+**If you are the next agent and you disagree with (A)**, add an entry to
+`docs/decisions.md` with the reason, and follow it everywhere. But note the
+constraint that settles it: **the MCP server is a separate binary**, and a
+separate binary with its own dependency set is awkward inside a single package
+that also contains the daemon.
 
 Target workspace shape:
 
@@ -233,7 +230,7 @@ crates/
 | `modules/*.md` (15 cards) | the harness's `modules/` — **merge with the existing `modules/ui-introspection/ui-introspection.md`**, do not overwrite it | The existing card says "use xa11y"; that row is superseded |
 | `docs/dependencies.md` (licence audit) | harness `_shared/` or the module card's licence section | The harness is closed-source commercial and allows **only permissive licences** |
 | `tests/conformance/` | the harness's `tests/` | R5/R6/R11/R14 suites are the harness's proof |
-| `chat/` | **split**: harness-specific notes go into the harness's `chat/`; this repo's history stays here | The harness's `chat/` is the live one after the move |
+| Working notes | harness-specific notes stay in the harness; this repo's history stays with the archive | Only the harness copy is live after the move |
 
 ### The one thing that must not be lost
 
@@ -296,7 +293,7 @@ built.
 > batch. Build the server so that adding the next batch is a matter of adding
 > a tool entry, not a redesign.
 
-#### The decision (2026-10-22 — see the harness's `chat/decisions/`)
+#### The decision (2026-10-22 — recorded in `docs/decisions.md`)
 
 **`rmcp` — the official Rust MCP SDK, Tier 1. Built in the harness repo at
 move time, as a new binary `automatron-mcp`, speaking MCP over stdio.**
@@ -503,7 +500,7 @@ re-exported from `lib.rs`.
 > is what the skeleton assumes; the alternative is to define a trait in the
 > core and map `backend-trait` onto it in the transport. **Take the first
 > only deliberately** — it is the one place the finalizer can quietly violate
-> D9. Record the choice in `chat/`.
+> D9. Record the choice in `docs/decisions.md`.
 
 ```rust
 //! The public facade — `finalizer`.
@@ -655,27 +652,25 @@ impl<B: UiBackend> Introspector<B> {
 
 ## The checklist
 
-> Work top to bottom. Each line is verifiable. Tick it in this repo's
-> `chat/to-do.md` **and** the harness's `chat/to-do.md`.
+> Work top to bottom. Each line is verifiable. Record progress in `PLAN.md`.
 >
 > **The end state: no `ui-introspection-module` folder in the harness repo,
 > and a model that can call `get_ui_tree` and `find_element` for real.**
 
 ### Phase 1 — read and decide (before moving a single file)
 
-- [ ] Read this repo's `chat/CURRENT.md`, `chat/journal/22-10-2026.md`, and the
-      2026-10-22 decision record.
-- [ ] Read the harness repo's `chat/CURRENT.md` and `chat/to-do.md`.
+- [ ] Read `docs/requirements.md`, `docs/decisions.md`, and this card's
+      "The current reality" section.
+- [ ] Read the harness's `PLAN.md` and `_index/MODULES.md`.
 - [ ] Read the harness's `modules/ui-introspection/ui-introspection.md` and
       `_index/CONNECTIONS.md` — find every existing reference to the
       `ui-state-snapshot` product and to `get_ui_tree` / `find_element`.
 - [ ] **Crate home: DECIDED — Option (A), the harness root becomes a Cargo
-      workspace** (see § "Decide the crate home first"). Re-confirm and
-      record it in the harness's `chat/decisions/`; if you disagree, write
-      the reason there and follow it everywhere.
+      workspace** (see § "Decide the crate home first"). Re-confirm it in
+      `docs/decisions.md`; if you disagree, write the reason there and follow
+      it everywhere.
 - [ ] **MCP stack: DECIDED — `rmcp = "=3.6.0"`**, official Rust SDK, Tier 1.
-      The decision record is the harness's
-      `chat/decisions/20261022-125339-opencode-the-model-facing-mcp-server-uses-rmcp-official-rust-sdk.md`
+      The decision is recorded in `docs/decisions.md`
       (an earlier draft said "hand-rolled JSON-RPC" — **superseded**; do not
       resurrect it). Re-confirm; if you disagree, write the reason there and
       follow it everywhere. Note the two `thiserror` majors that will
@@ -733,9 +728,9 @@ impl<B: UiBackend> Introspector<B> {
       `modules/ui-introspection/ui-introspection.md`. **Replace** the `xa11y` row with what is
       actually there. Do not leave two conflicting cards.
 - [ ] Update the harness's `_index/MODULES.md`, `_index/CONNECTIONS.md`,
-      `CONTEXT.md`, `AGENTS.md`/`CLAUDE.md`, and `PLAN.md`.
-- [ ] Split `chat/`: harness-specific notes go into the harness's `chat/`;
-      this repo's history stays here.
+      `CONTEXT.md`, and `PLAN.md`.
+- [ ] Keep harness-specific working notes in the harness; leave this repo's
+      history with the archive.
 
 ### Phase 4 — build the finalizer (in the harness repo)
 
@@ -820,9 +815,9 @@ Full rationale in § "The transport is new work". Dependency:
 ### Phase 6 — dissolve the source repo
 
 - [ ] No `ui-introspection-module` folder remains in the harness repo.
-- [ ] This repo is left clean, with `chat/` explaining where everything went
-      (one line per moved path family).
-- [ ] The harness's `chat/` records the move: what moved, where, what was
+- [ ] This repo is left clean, with a one-line record per moved path family
+      saying where it went.
+- [ ] The harness records the move in its plan: what moved, where, what was
       verified, and what is still open (D14, the engine gate, the live
       platform backends).
 - [ ] The harness's `modules/ui-introspection/ui-introspection.md` is the single card for this
@@ -841,7 +836,7 @@ Full rationale in § "The transport is new work". Dependency:
    is inspectable, `get_ui_tree` and `find_element` return real payloads,
    and a malformed query returns the typed error.
 4. `docs/requirements.md` R1 is ☑, the harness's `_index/MODULES.md` shows the
-   module as implemented, and the harness's `AGENTS.md` progress table agrees.
+   module as implemented, and the harness's `PLAN.md` agrees.
 5. The `ui-introspection-server` / `ui-introspection-cli` placeholders that
    `exit(1)` are either implemented or explicitly retired — no
    `exit(1)` placeholders survive.

@@ -109,6 +109,7 @@ requirement and note it. Do not leave the code and the spec disagreeing quietly.
 
 ## Status
 
-**All unchecked.** Nothing is implemented yet — see [`AGENTS.md`](../../../../AGENTS.md).
-A requirement with no test is not "probably fine." It is unverified, and the
-project cannot claim conformance until the row is ticked.
+**Most rows are unchecked.** The table above is the source of truth: R1, R5,
+R6, R11 and R14 have executable tests; the rest do not yet. A requirement with
+no test is not "probably fine." It is unverified, and the project cannot claim
+conformance until the row is ticked.
