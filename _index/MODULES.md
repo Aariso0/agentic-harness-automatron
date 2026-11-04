@@ -5,7 +5,7 @@ repository; `[ ]` = designed and not yet built. Code reality is stated on the
 card; an `[x]` module with a `drafted` design addition says so in its line.
 
 ## Host and reasoning
-- [ ] mcp-host: Registry and one aggregated MCP gateway; in-process first-party servers, sandboxed children, dynamic `tools/list`, permission hook.
+- [x] mcp-host: Registry and one aggregated MCP gateway; in-process first-party servers, dynamic `tools/list`, permission hook. [IN-PROCESS SLICE IMPLEMENTED & TESTED, 12 tests] Sandboxed children, health/quarantine, and the `FsPermissionGate` hook are pending (`crates/mcp-host/`)
 - [ ] agent: `automatron-agent` — the reasoning loop, planner adapters, BYO key, budgets, cancellation.
 - [ ] model-runtime: Bundled local decision grounder over a closed candidate list; calibrated scoring and planner fallback.
 

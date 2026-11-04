@@ -1,9 +1,9 @@
 ---
 module: mcp-host
-status: drafted
+status: partial
 consumes: [ui-state-snapshot, input-action-result, permission-decision]
 produces: [mcp-tool-result, mcp-tool-catalog, tool-event]
-last-updated: 2026-11-03
+last-updated: 2026-11-04
 ---
 
 # What it does
@@ -55,44 +55,47 @@ source, commercial** (see `_shared/project-constraints.md` § Licensing).
 # Exact Stack
 | Concern | Choice | Version | Why |
 |---|---|---|---|
-| MCP SDK | `rmcp` | `=3.6.0` | Already the workspace pin; exact, because the transport contract moves between releases. Features: `server`, `client`, `macros`, `transport-io`, `transport-child-process`, `transport-async-rw`. |
+| MCP SDK | `rmcp` | `=3.6.0` | Already the workspace pin; exact, because the transport contract moves between releases. Enabled features: `server`, `client`, `macros`, `transport-io`, `transport-async-rw`. `transport-child-process` stays off until child servers exist. |
 | Runtime | `tokio` | 1.54.1 | Accept loop, per-call tasks, timeouts. |
 | Cancellation | `tokio-util` | 0.7.20 | One token per call; a UI kill cancels in-flight calls rather than waiting for them. |
 | Gateway transport | Unix domain socket, newline JSON-RPC | — | Same framing as the control channel; inspectable with `nc`/`jq`. |
 | Endpoint | `$XDG_RUNTIME_DIR/automatron/mcp.sock` | — | Per-user, mode `0600`, removed on clean shutdown. |
 | Namespacing | `server.tool` | — | Lowercase, stable; `ui.get_ui_tree`, `fs.read_file`, `shell.run`. |
 | Serialization | `serde` / `serde_json` | 1.0 | Shared with `harness-ipc`. |
-| Logging | `tracing` + `tracing-subscriber` | 0.1.44 / 0.3.23 | `stderr` only. |
+| Logging | `tracing` | 0.1.44 | `mcp-host` emits events only; the daemon owns the subscriber and writes to `stderr`. `stdout` is never used. |
 
 # File & Folder Layout
 ```
 crates/mcp-host/
   Cargo.toml
-  src/lib.rs         ← McpHost facade: register, start, tools, shutdown
-  src/registry.rs    ← server registry, namespacing, catalog assembly
-  src/handle.rs      ← ServerHandle::{InProcess, Child, Http}
-  src/gateway.rs     ← rmcp server on the Unix socket; request routing
-  src/policy.rs      ← risk class → consent → audit → dispatch
-  src/health.rs      ← health checks, restart backoff, quarantine
-  tests/             ← fake third-party server, crash/restart, denied call
+  CONTEXT.md
+  src/lib.rs         ← McpHost facade: mount, catalog, call, prune_dead, unmount, shutdown
+  src/registry.rs    ← ServerId, ToolKey, Registry: namespacing, catalog assembly, dispatch
+  src/handle.rs      ← ServerHandle::InProcess over tokio::io::duplex
+  src/gateway.rs     ← rmcp ServerHandler + Unix-socket accept loop (cfg(unix))
+  src/policy.rs      ← PolicyHook, Decision, Risk, ToolCall, AllowListPolicy
+  tests/gateway_conformance.rs ← 12 tests, incl. a real socket and a real rmcp client
 ```
+`health.rs` does not exist yet; see the implementation notes for what that means.
 
 # Setup Sequence
-1. Add `crates/mcp-host` to the workspace; depend on the pinned `rmcp` and
+1. ✅ Add `crates/mcp-host` to the workspace; depend on the pinned `rmcp` and
    `harness-ipc`.
-2. Implement `ServerHandle::InProcess` first: spawn the first-party server with
+2. ✅ Implement `ServerHandle::InProcess`: spawn the first-party server with
    `rmcp::serve_server` over `tokio::io::duplex`, keep the client half, and
    prove `tools/list` and one call with a real `rmcp` client.
-3. Add `ServerHandle::Child`: spawn through `automatron-sandbox` via
+3. ⬜ Add `ServerHandle::Child`: spawn through `automatron-sandbox` via
    `TokioChildProcess`, read its declared tools, and pin them to the server id.
-4. Add `policy.rs` before exposing any mutating tool. A call without a policy
-   decision is an `Internal` error, not an allow.
-5. Bind the gateway on `$XDG_RUNTIME_DIR/automatron/mcp.sock` with mode `0600`.
-   Refuse to start if the path exists and is not a dead socket owned by the
-   same uid.
-6. Register the six first-party servers (UI, filesystem, shell, long-term
-   memory, voice, system utilities) in `lib.rs`. `automatron-mcp` (stdio) is a
-   separate adapter over this gateway, not a second registry.
+   Blocked on `process-wrap` (not in the offline registry) and `sandbox`.
+4. ✅ Add `policy.rs` before exposing any mutating tool. A call without a policy
+   decision is an `Internal` error, not an allow. The hook that lands today is
+   `AllowListPolicy`; the daemon still owes the `FsPermissionGate` adapter.
+5. ✅ Bind the gateway on `$XDG_RUNTIME_DIR/automatron/mcp.sock` with mode `0600`.
+   Refuse to start if the path exists and still answers; remove it if it does not.
+   The daemon also accepts `--mcp-socket <path>` for tests and odd environments.
+6. ⬜ Register the six first-party servers. Only `ui` is mounted (allowlisted to
+   its four read tools); `fs`, `shell`, memory, voice, and system utilities have
+   no server crate yet, so there is nothing to mount.
 
 # Why this shape
 - **One catalog, one gate.** The agent connects once and sees every enabled
@@ -139,3 +142,27 @@ crates/mcp-host/
 - **A denial is typed.** `ConsentDenied`, `ServerUnavailable`, `ToolNotFound`,
   `Timeout`, `Cancelled`, and `Internal` are distinct codes. `ToolNotFound`
   after a crash is different from `ServerUnavailable` during a restart.
+
+### Implementation status (2026-11-04)
+Built, tested (12 conformance tests in `tests/gateway_conformance.rs`), and wired
+into `automatron-harness`: in-process mounts, `server.tool` namespacing, routing,
+policy refusal, prune-on-read catalog, per-call deadline, cancellation, tool
+events, and the `0600` Unix socket with `AddrInUse` refusal for a live socket.
+
+Deliberately not built yet, in the order they matter:
+
+| Gap | Why it is not here |
+|---|---|
+| Child servers (`ServerHandle::Child`) | Needs `process-wrap` — absent from the offline registry — and the `sandbox` module. `transport-child-process` is disabled rather than half-enabled. |
+| Health checks, restart backoff, quarantine | No `health.rs`. A crashed server is pruned from the catalog and stays gone; the operator remounts. |
+| The real policy hook | The daemon mounts with `AllowListPolicy` (four `ui.*` read tools). `fs-permission-gate` is not yet reachable through `PolicyHook`; that adapter is a daemon change. |
+| `tool_event` into the UI hub | `McpHost::with_event_sink` exists; nothing attaches a sink in `src/main.rs` yet, so events go nowhere. |
+| HTTP servers | No remote MCP server ships. |
+
+Two consequences worth stating plainly, because they look like bugs otherwise:
+
+- Every `ui.*` call currently loops back through the daemon's own control socket
+  (`AutomatronMcp` → `HarnessClient`). That is one extra IPC hop on the hot path;
+  mounting the tool server on the in-process tree is the follow-up.
+- The gateway itself is `cfg(unix)`. On Windows the registry, policy, and handle
+  code compile; there is no socket.
