@@ -1,6 +1,18 @@
 import re, asyncio
-from ollama_chat import ask, MODEL
+import ollama
 from speak_client import SpeakSession
+
+MODEL = "qwen3:4b"
+
+def ask(prompt, model=MODEL):
+    """Streams raw text chunks from Ollama."""
+    stream = ollama.chat(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+        stream=True,
+    )
+    for chunk in stream:
+        yield chunk["message"]["content"]
 
 async def llm_to_speech(prompt, voice="af_heart", speed=1.0, model=MODEL):
     buffer = ""
