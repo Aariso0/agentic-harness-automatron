@@ -18,4 +18,3 @@ _chunk_*.wav
 text_to_speech/pipeline.py
 text_to_speech/ollama_chat.py
 text_to_speech/agent.py
-text_to_speech/ver.txt
