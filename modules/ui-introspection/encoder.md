@@ -2,7 +2,7 @@
 name: encoder
 description: Minified JSON serialization of the UI tree.
 status: implemented
-last-updated: 2026-10-20
+last-updated: 2026-11-03
 ---
 
 # Module: encoder
@@ -23,7 +23,7 @@ Optimizes the payload specifically for the token budget of an LLM context window
   > **Superseded.** `docs/schema.md` §4 is normative: all five state keys are
   > **always present**, and absent-key-means-default is explicitly *not* a rule
   > (R2.4 — `None` and `Some(false)` are different facts). The encoder therefore
-  > emits all five keys. See `chat/decisions/` for the record.
+  > emits all five keys.
 - **Coordinate Compression:** Bounds are emitted as a compact integer array `[x, y, w, h]`. If the `CoordSpace` is logical, it omits the scale factor per-node and provides it once per snapshot.
 
 ## Connections

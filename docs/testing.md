@@ -123,6 +123,51 @@ The wire shapes are in `docs/schema.md`; tree nodes are flat and use one-letter
 keys (`i` id, `r` role, `n` name, `b` bounds, `k` children, `s` state, `v`
 visible, `u` untrusted).
 
+### The aggregated gateway (same daemon, second socket)
+
+The daemon also serves every enabled first-party MCP server as one endpoint:
+
+```bash
+./target/debug/automatron-harness \
+  --pipe-name /tmp/automatron-harness.sock \
+  --mcp-socket /tmp/automatron-mcp.sock \
+  --ui-backend fixture
+# [Harness] MCP gateway on '/tmp/automatron-mcp.sock' with servers: ui
+```
+
+The default path is `$XDG_RUNTIME_DIR/automatron/mcp.sock`; `--mcp-socket`
+overrides it. The socket is mode `0600` and its directory `0700` — filesystem
+permissions are the only authentication. Every tool is named `server.tool`
+(today: `ui.doctor`, `ui.find_element`, `ui.get_ui_tree`, `ui.invalidate`).
+
+```bash
+python3 - <<'PY'
+import json, socket
+s = socket.socket(socket.AF_UNIX); s.connect("/tmp/automatron-mcp.sock")
+f = s.makefile("rwb")
+def rpc(i, method, params=None):
+    f.write((json.dumps({"jsonrpc": "2.0", "id": i, "method": method,
+                         "params": params or {}}) + "\n").encode()); f.flush()
+    return json.loads(f.readline())
+rpc(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                      "clientInfo": {"name": "probe", "version": "0"}})
+f.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); f.flush()
+print([t["name"] for t in rpc(2, "tools/list")["result"]["tools"]])
+print(rpc(3, "tools/call", {"name": "ui.get_ui_tree", "arguments": {}})["result"]["isError"])
+print(rpc(4, "tools/call", {"name": "ui.nope", "arguments": {}})["result"]["structuredContent"])
+PY
+```
+
+Expect `False`, then `{"code": "ToolNotFound", ...}`. Two rules are worth
+knowing when a result surprises you:
+
+- A call is gated *before* dispatch. The daemon mounts the host with an
+  allowlist of the four `ui.*` read tools, so a tool that is declared but not
+  allowlisted returns `ConsentDenied`, not an empty result.
+- A second daemon on a live socket fails with `AddrInUse`; a socket left by a
+  crashed daemon is detected as dead and replaced. `SIGINT` removes both
+  sockets.
+
 ---
 
 ## 4. Level 3 — the MCP server by hand
@@ -135,8 +180,11 @@ export AUTOMATRON_HARNESS_SOCKET=/tmp/automatron-harness.sock
 
 The server does not spawn the daemon. Drive it with any MCP client, or by hand:
 send `initialize`, then `notifications/initialized`, then `tools/list` and
-`tools/call`. The expected tool set is exactly
-`doctor`, `find_element`, `get_ui_tree`, `invalidate`.
+`tools/call`. Today the expected tool set is exactly
+`doctor`, `find_element`, `get_ui_tree`, `invalidate`. After the v2 gateway
+lands, the adapter forwards every enabled `server.tool` (including
+`ui.candidates` and `ui.act`), and the four bare names remain as one-release
+aliases.
 
 A failure is `isError: true` **and** a `{code, message, retryable}` body — never
 an empty success. `stdout` carries JSON-RPC only; a stray `println!` corrupts
@@ -263,5 +311,7 @@ token; tool arguments arrive as a JSON string; tool messages carry
 
 ## 7. What is out of scope
 
-No action tools, no daemon spawning from the MCP server, no model-chosen walk
-budget. See `modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.
+No action tools on the daemon's read-only `UiRequest` channel. Mutations are
+gateway tools (`ui.act`) routed through `ui-action` and the gate. No daemon
+spawning from the adapter, no model-chosen walk budget. See
+`modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.

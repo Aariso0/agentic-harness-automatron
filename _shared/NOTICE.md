@@ -26,7 +26,13 @@ update. `rullama-permission` matters most here: it implements this project's
 absolute security floor, and its permissiveness is a *choice* the project is
 making, not a property of the code.
 
-## adabraka-gpui 0.5.1 (Apache-2.0) — used in `session-lifecycle`
+## Withdrawn: adabraka-gpui 0.5.1 (Apache-2.0)
+
+**This dependency is no longer used.** The tray, status overlay, and global
+hotkeys moved to the Qt UI (`ui/`), and `session-lifecycle` is now a headless
+process supervisor. The entry is kept as an audit record, not a shipping
+obligation. If a later change reintroduces a second GUI toolkit in the daemon,
+the obligations below return with it.
 
 Copyright 2022 - 2025 Zed Industries, Inc.
 Licensed under the Apache License, Version 2.0. A copy of the license is
@@ -56,11 +62,26 @@ the `LICENSE-APACHE` is stock Apache-2.0 ending at "END OF TERMS AND
 CONDITIONS". This is the canonical Semi-usable case, not a disguised
 source-available license.
 
+## Apache-2.0 items adopted for v2
+
+| Item | Where | Obligation |
+|---|---|---|
+| `rmcp` 3.6.0 | `mcp-host`, `agent`, `mcp` | Apache-2.0 only; include the license text and carry forward any upstream NOTICE. |
+| `Qwen2.5-0.5B` weights (only if Gate 2 selects the fallback) | `model-runtime` | Apache-2.0; include the model card's licence and NOTICE alongside the artefacts. |
+
+`atspi` (`Apache-2.0 OR MIT`), `keyring`, `landlock`, `llama-cpp-2`, `evdev`,
+and `serde` are dual-licensed; the project elects MIT, so they do not appear
+here. `seccompiler` is `Apache-2.0 OR BSD-3-Clause`; elect BSD-3-Clause.
+`whisper-rs` is `Unlicense`, which has no attribution duty.
+
 ## Coverage gap — transitive dependencies not fully audited
 
-The six module cards were audited item by item. Their **transitive** trees
+The original module cards were audited item by item. Their **transitive** trees
 were not. This section records what was actually checked, so the gap is not
 mistaken for a clean bill of health.
+
+The `adabraka-gpui` tree below was spot-checked for the withdrawn dependency and
+no longer ships. It is retained only to show the depth of the original check.
 
 Spot-checked, not exhaustively audited: the 725 packages that
 `adabraka-gpui` 0.5.1 resolves (94 direct dependencies), including the

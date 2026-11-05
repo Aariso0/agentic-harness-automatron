@@ -2,12 +2,12 @@
 module: fs-permission-gate
 status: implemented
 consumes: []
-produces: [permission-decision]
-last-updated: 2026-09-27 (license audit: all 3 items Allowed, MIT elected on the dual-licensed pair; rullama-permission permissiveness is an election worth pinning)
+produces: [permission-decision, consent-request]
+last-updated: 2026-11-03 (consent v2: generic per-tool risk classes; filesystem contract unchanged and still implemented)
 ---
 
 # What it does
-Manages the agent's filesystem allow-list and intercept calls to ensure they target in-scope paths; triggers the consent flow for out-of-scope access.
+Manages the agent's filesystem allow-list and intercepts calls to ensure they target in-scope paths; triggers the consent flow for out-of-scope access. It is also the **one policy point for every tool**, not just files: UI actions, shell, voice, clipboard, and third-party server calls ask this module for a decision and carry its answer into the audit trail.
 
 # In Use
 - [rullama-permission](https://docs.rs/crate/rullama-permission/latest) - Provides the core logic for glob-based allow-lists, deny-overrides, and capability management.
@@ -57,7 +57,7 @@ Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` 
 The use of `rullama-permission` allows the harness to support complex, real-world filesystem rules (e.g., "Allow everything in `/project`, but deny `/project/.git`"). By implementing this as an application-level gate rather than a kernel sandbox, we can seamlessly pause the agent, prompt the human operator, and dynamically update the allow-list without restarting the process.
 
 # Connections
-- **Produces**: `permission-decision` (A boolean `granted`/`denied` or a `pending_consent` signal passed to the `file-command-exec` module).
+- **Produces**: `permission-decision` (A boolean `granted`/`denied` or a `pending_consent` signal passed to the `file-command-exec` module) and `consent-request` (the generic, per-tool card broadcast to the UI; see Consent v2 below).
 - **Second consumer**: `long-term-memory` also consumes `permission-decision` for every one of its five primitives, because its store is backed by ordinary files under `memory/**`. That module adds no new requirement to this gate — it is the same `Granted` / `Denied { reason }` / `PendingConsent` shape — but it makes two things load-bearing that were previously local to this card:
   - **The version pin.** `rullama-permission` must stay at **0.12.0**. The absolute floor's behaviour was measured against that version, and `is_credential_material` exists to close a gap in it. A version bump is now a cross-module security change, not a routine dependency update.
   - **Deny must not read as empty.** A consumer that treats `Denied` as "no data" cannot be told apart from "no data exists". The gate should keep `Denied { reason }` explicit and never collapse it into an empty success.
@@ -246,7 +246,86 @@ Two floors were deliberately kept absolute after review:
 
 **Known consequence:** under this policy a valid credential makes `/etc/**`, `/root/**`, `/boot/**`, `/sys/**`, and `/proc/**` reachable, since those are configured in `denied_paths`. If a stricter floor is wanted, the options are to move those entries out of `denied_paths` and into a new absolute list, or to give the `SecretManager` a notion of paths it refuses to unlock regardless of the credential.
 
-### Open Items
+### Consent v2 — per-tool risk (designed, not built)
+
+The filesystem tiers above are implemented and remain the authority for paths.
+The product now exposes mutations that are not paths — a click on a node, a
+shell argv, a spoken sentence, a third-party server call — so consent must be a
+property of the **tool and its target**, not of a filesystem operation.
+
+This section is a design addition. It does not change the implemented filesystem
+behaviour, the absolute floor, or `rullama-permission` 0.12.0.
+
+## Default policy
+
+| Class | Examples | Default | Grantable |
+|---|---|---|---|
+| Read | `ui.get_ui_tree`, `fs.read_file`, `memory.recall`, `sys.stats`, `doctor`, `model.status` | Free, audited | n/a |
+| UI mutation | `ui.act` (click, type, key, scroll) | Prompt with app, window, node name | Once / session (UI only) |
+| Filesystem write | `fs.write_file`, `fs.delete` | Prompt with exact path and operation | Once / session (writes only) |
+| Shell | `shell.run` | Prompt with the literal argv in a monospace block | Once / session (shell only) |
+| Voice output | `voice.speak` | Prompt; a session grant is available after first use | Once / session |
+| Credential | any floor or high-risk path | Credential Gate, password only | Session, exact path |
+| Third-party mutation | any mutating tool from a sandboxed server | **Always** prompt, regardless of declared read-only | Once / session per server |
+
+## Generic `ConsentRequest`
+
+Additive fields; `path` and `operation` stay populated for filesystem tools so
+the current Qt card keeps working:
+
+```jsonc
+{
+  "id": "req-42",
+  "session": "agent",
+  "server": "ui",              // first-party id or sandboxed server id
+  "tool": "ui.act",
+  "target": "firefox › Search — button",
+  "args_summary": "click {node_id: \"0/3/7\"}",
+  "risk": "mutation",          // read | mutation | shell | credential | third_party
+  "provenance": "first_party", // first_party | third_party | remote
+  "path": null,
+  "operation": null,
+  "reason": "agent wants to click Search",
+  "tier": 1,
+  "fingerprint": null          // third-party only
+}
+```
+
+`ConsentResponse` keeps `{approved, scope_expansion, credential?}`. `scope` is
+`once`, `session`, or `persistent`; the gateway only offers the scopes the
+policy allows.
+
+## Rules that do not bend
+
+1. **Reads do not prompt; mutations do.** A read is still audited. A mutation
+   without a decision is an `Internal` error, never an allow.
+2. **Session grants are per capability.** "Allow UI actions for this session"
+   does not grant writes, shell, or credentials.
+3. **Shell never gets a persistent grant.** Once or session only, and the card
+   shows the literal argv.
+4. **Third-party mutations always prompt**, even if the server declares the tool
+   read-only. The card shows the server id and its fingerprint.
+5. **A persistent grant can never widen the absolute floor.** The floor is
+   checked before consent is offered.
+6. **A denial is `ConsentDenied`,** a typed error with the request id, never an
+   empty success.
+7. **Every consent decision is audited synchronously** — request id, tool,
+   target, scope, and the UI client that answered.
+
+## What the engine gains
+
+- A per-tool **risk class** table, separate from the filesystem allow/deny
+  lists. It is configuration, not an allow-list: a tool with no class is
+  `mutation`.
+- A `ConsentHandler` that can render the generic fields; the existing
+  `ChannelConsentBridge` already broadcasts to every client, so the UI change is
+  additive.
+- `ConsentDenied` in the error vocabulary shared with `harness-ipc`.
+- Persistence of persistent grants in `~/.config/automatron/consent.json`, keyed
+  by `(server, tool, target_pattern, scope)`; session grants stay in memory and
+  are never serialized.
+
+# Open Items
 
 Known, deliberate, and not yet resolved. Each is a decision waiting on the operator, not an oversight.
 

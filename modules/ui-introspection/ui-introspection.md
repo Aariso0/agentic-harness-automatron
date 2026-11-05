@@ -2,7 +2,9 @@
 name: ui-introspection
 description: The read-only perception pipeline and its two public operations, get_ui_tree and find_element.
 status: implemented
-last-updated: 2026-10-23
+consumes: [ui-backend]
+produces: [ui-state-snapshot]
+last-updated: 2026-11-03
 ---
 
 # Module: ui-introspection
@@ -13,8 +15,9 @@ Turn the host's accessibility tree into a **structured, id-addressed snapshot**
 the controller can reason about, and answer targeted selector lookups without
 materializing the whole tree. The module is the harness's perception layer and
 is **read-only**: it contains no verb that clicks, types, sends a key, moves a
-pointer, or otherwise mutates screen state (R1.3). Actions belong to
-`virtual-input`, behind the permission gate and the emergency stop.
+pointer, or otherwise mutates screen state (R1.3). Actions belong to `ui-action`
+(which composes this facade with `virtual-input`), behind the permission gate and
+the emergency stop.
 
 The public surface is the `Introspector` facade:
 
@@ -118,12 +121,13 @@ crates/
 - **Consumes:** platform accessibility APIs through `backend-trait`; no
   permission-gate decision (reads are perception, not filesystem access).
 - **Produces:** `ui-state-snapshot` — the `UITreeNode` / `FindResult` payload
-  consumed by the MCP server and the Qt UI.
+  consumed by `ui-action` (candidates and co-ordinates), `mcp-host`, and the Qt
+  UI.
 
 ## Excluded
 
 - No action verbs: no click, type, key, pointer, drag, scroll, activate, or
-  focus. Those are `virtual-input`.
+  focus. Those are `ui-action` and `virtual-input`.
 - No transport, socket, CLI, or process management. The daemon owns IPC
   (`src/ipc/`); the MCP server owns stdio (`crates/mcp/`).
 - No OS-specific FFI in the core. Backends are the only place a platform API

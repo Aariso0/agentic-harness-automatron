@@ -1,35 +1,65 @@
 # Project Context: Agentic Desktop Automation Harness
 
 ## Overview
-The Harness is a capability layer that sits between an autonomous AI agent (the Controller) and the host operating system. It provides the agent with the ability to see the UI, interact with it via virtual input, and perform filesystem/shell operations under a strict, semi-automatic permission model.
+The Harness is a capability layer that sits between an autonomous AI agent and
+the host operating system. It provides the agent with the ability to see the UI,
+act on it, run shell and filesystem operations, remember across sessions, and be
+heard — all under a strict, semi-automatic permission model with a synchronous
+audit trail.
 
-The repository is a Cargo workspace. The root package is the `fs-permission-gate`
-daemon (`automatron-harness`); every product module lives under `crates/`. The
-UI perception pipeline is the largest group: a read-only `ui-introspection`
-facade over an OS-agnostic backend seam, with the MCP server (`automatron-mcp`)
-as its model-facing transport.
+Three processes make the product:
+
+1. **`automatron-harness`** — the daemon. Owns perception, action, desktop
+   sessions, the permission gate, the audit trail, and the **MCP host**. It never
+   calls a model.
+2. **`automatron-agent`** — the reasoner. Owns the agent loop, the planner
+   adapters, the local decision grounder, and the MCP client. It holds the
+   provider key; the harness never sees it.
+3. **Qt UI** (`ui/`) — the thin client. Prompts, audio, consent cards,
+   transcript, plan/tool feed, and the live view of the agent desktop.
+
+The repository is a Cargo workspace. The root package is the
+`fs-permission-gate` daemon (`automatron-harness`); every product module lives
+under `crates/`. The UI perception pipeline is the largest group: a read-only
+`ui-introspection` facade over an OS-agnostic backend seam, with `ui-action` as
+the only action facade and `mcp-host` as the single model-facing endpoint.
 
 ## Module Table
 | Module | Purpose |
 |---|---|
-| `session-lifecycle` | Background process management, status UI, and kill-switch. |
-| `fs-permission-gate` | Two-tier scoped-consent: General Consent Gate for out-of-scope paths, Credential Gate for high-risk and denied paths. |
+| `session-lifecycle` | Process lifecycle, single instance, ordered shutdown, and the global kill switch. Emits `session_state`; the UI draws it. |
+| `mcp-host` | Registry and aggregated MCP gateway over one Unix socket; in-process first-party servers, sandboxed children, dynamic `tools/list`, permission hook. |
+| `agent` | Separate reasoning process: loop, planner adapters, BYO key, budgets, cancellation. Never spawns a server or touches the gate. |
+| `model-runtime` | Bundled local decision grounder over a closed candidate list; calibrated scoring, planner fallback, verified model artefacts. |
+| `fs-permission-gate` | One policy point for every tool: two-tier filesystem consent plus per-tool risk classes, session grants, typed denials, synchronous audit. |
 | `file-command-exec` | Filesystem and shell primitives. |
 | `ui-introspection` | Read-only perception: bounded walk, normalization, addressing, pruning, `get_ui_tree` and `find_element`. |
-| `mcp` | MCP server over stdio; a stateless client of the daemon's UI tools. Owns no cache, no backend, no revision. |
-| `virtual-input` | Virtual mouse and keyboard control interface. |
+| `ui-action` | `ui.candidates` (deterministic, ≤32) and `ui.act` (node + action + revision). The only path from a decision to a mutation. |
+| `virtual-input` | Pointer and keyboard injection into the agent desktop's seat, or the user's seat during explicit takeover. |
+| `desktop-session` | Nested headless compositor with its own seat, curated apps, live-view frames, and explicit takeover. |
+| `sandbox` | `bwrap` + Landlock + seccomp launcher for third-party MCP servers; manifest, fingerprint, escape suite. |
+| `voice` | Local STT/TTS and VAD; `voice.transcribe` / `voice.speak`; no audio leaves the host. |
+| `packaging` | Signed deb/rpm repo, systemd user units, udev rule, model download, clean-VM upgrade and uninstall. |
+| `mcp` | stdio adapter over the gateway for external MCP clients; owns no registry, cache, or policy. |
 | `long-term-memory` | Durable, token-bounded knowledge store that outlives a session. The harness stores and serves; the controller decides what is worth remembering. |
 
 ## Workspace Layout
 | Path | What it holds |
 |---|---|
 | `Cargo.toml` | Root package + `[workspace]`; shared versions and lints. |
-| `src/` | The `fs-permission-gate` daemon, IPC transport, and long-term-memory store. |
+| `src/` | The `fs-permission-gate` daemon, IPC transport, lifecycle, and long-term-memory store. |
 | `crates/ui-introspection*` | The facade, role vocabulary, and shared error leaf. |
-| `crates/backend-*` | OS seam, deterministic fixture, and the Linux AT-SPI2 prototype. |
+| `crates/backend-*` | OS seam (`UiBackend` + `UiActionBackend`), deterministic fixture, and the Linux AT-SPI2 backend. |
 | `crates/{tree-walker,node-arena,normalizer,tree-pruner,query-engine}` | Pipeline stages. |
-| `crates/harness-ipc` | `UiRequest` / `UiResponse` / `WireError`, shared by daemon and MCP. |
-| `crates/mcp` | `automatron-mcp` binary and tool router. |
+| `crates/ui-action` | Candidate enumeration and safe actuation. |
+| `crates/{desktop-session,virtual-input}` | Agent desktop and input injection. |
+| `crates/{mcp-host,sandbox}` | MCP registry/gateway and the server sandbox. |
+| `crates/{agent,model-runtime,voice}` | Reasoning, local grounding, and audio. |
+| `crates/harness-ipc` | `UiRequest` / `UiResponse` / `WireError` and the v2 control messages, shared by daemon, gateway, and agent. |
+| `crates/mcp` | `automatron-mcp` stdio adapter. |
+| `packaging/` | nfpm config, systemd units, udev rule, repo signing. |
+| `config/` | Permission baseline and policies. |
+| `audit/`, `memory/` | Runtime product artifacts (gitignored). |
 | `docs/` | Requirements, protocol, wire schema, testing procedure, decisions, dependency audit. |
 
 ## Definition of "Done"

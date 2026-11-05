@@ -32,10 +32,11 @@ jobs:
     - name: Cache cargo registry and build
       uses: Swatinem/rust-cache@v2
 
-    # Blocking gate: this is the harness's real test suite (60 tests:
-    # fs_permissions unit + integration, module_card_conformance, memory).
+    # Blocking gate: this is the harness's real test suite. `--workspace` is
+    # required: without it cargo tests only the root package, and every crate
+    # under crates/ (mcp-host, ui-introspection, ...) stays ungated.
     - name: Test
-      run: cargo test --all-targets --locked
+      run: cargo test --workspace --all-targets --locked
 
   # Lint/format are ADVISORY for now: the repo has never been run through
   # rustfmt/clippy (14 files unformatted, 3 clippy errors as of 2026-10-20).
@@ -62,4 +63,4 @@ jobs:
 
     - name: Clippy
       continue-on-error: true
-      run: cargo clippy --all-targets --locked -- -D warnings
+      run: cargo clippy --workspace --all-targets --locked -- -D warnings

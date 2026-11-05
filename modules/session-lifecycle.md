@@ -1,64 +1,126 @@
 ---
 module: session-lifecycle
 status: drafted
-consumes: []
-produces: [harness-runtime]
-last-updated: 2026-09-27 (license audit: adabraka-gpui Semi-usable and logged in _shared/NOTICE.md; its license file credits Zed Industries, Inc.; Zed-lineage tree spot-checked clear)
+consumes: [service-unit]
+produces: [harness-runtime, session-state]
+last-updated: 2026-11-03
 ---
 
 # What it does
-Manages the harness background process, provides the always-visible status UI element, and implements the global emergency kill-switch.
+Owns the life of the harness process: single-instance enforcement, socket
+creation, graceful start and stop, the global kill switch, and the
+`session_state` stream the UI renders. It supervises child processes — the
+agent, desktop sessions, sandboxed servers — and guarantees that a kill reaches
+all of them.
 
 # In Use
-- [adabraka-gpui](https://github.com/Augani/adabraka-gpui) - Provides the daemon-mode runtime, system tray integration, GPU-accelerated status UI, and global hotkey registration.
-- [tokio](https://tokio.rs/) - Asynchronous runtime for handling concurrent API requests and background monitoring.
+- [tokio](https://tokio.rs/) — runtime, signal handling, per-client tasks,
+  shutdown coordination.
+- [tokio-util](https://docs.rs/tokio-util/) — one root `CancellationToken`;
+  every long-lived task holds a child token, so a kill is one cancel plus a
+  deadline, not a broadcast that may be missed.
+- [nix](https://crates.io/crates/nix) — `killpg` for the process group, `waitpid`
+  for reaping, and signal handling on Unix. 0.31.3, MIT.
+- [serde](https://serde.rs/) / [serde_json](https://docs.rs/serde_json/) — the
+  `session_state` messages and the existing IPC envelope.
 
 ### License audit
-Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarball, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+Checked 2026-11-03. Every item is already a workspace dependency; no new licence
+surface and no GUI toolkit.
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|
-| adabraka-gpui 0.5.1 | `Apache-2.0` | Semi-usable | Apache-2.0 only — the tarball ships `LICENSE-APACHE` and no `LICENSE-MIT`, so the MIT election is not available here. Must include the license text, state any modifications to its files, and carry forward any upstream NOTICE content. | Logged in `_shared/NOTICE.md` |
-| tokio 1.36+ | `MIT` | Allowed | MIT only, no Apache duties attached. | None |
+| tokio 1.54.1 | `MIT` | Allowed | MIT only. | None |
+| tokio-util 0.7.20 | `MIT` | Allowed | MIT only. | None |
+| nix 0.31.3 | `MIT` | Allowed | MIT only. | None |
+| serde / serde_json 1.0 | `MIT OR Apache-2.0` | Allowed | Elect MIT. | None |
 
-> The `LICENSE-APACHE` in the published tarball was read in full: it is stock, unmodified Apache-2.0 ending at "END OF TERMS AND CONDITIONS". No Commons Clause, no commercial-use rider, no trademark restriction, no added terms in the README. This is the canonical Semi-usable case, not a disguised source-available license.
->
-> Its 94 direct dependencies (725 packages resolved, including the Zed-lineage `blade-*`, `zed-font-kit`, `zed-scap`, `zed-xim` crates) were spot-checked and are all permissively licensed — MIT, Apache-2.0, Unlicense, or `MIT OR Apache-2.0`. No GPL, AGPL, SSPL, BUSL, ELv2, or Commons Clause in that tree. Note that `blade-graphics` and friends are MIT and are gated behind the non-default `macos-blade` feature.
+`adabraka-gpui` is **withdrawn** from this module. It was chosen for a tray and a
+floating status overlay, but the product's UI is Qt and the tray/orb belongs to
+it. Shipping a second GUI toolkit inside a headless daemon would add 700+
+transitive crates and an Apache-2.0 NOTICE duty for a surface the UI already
+draws.
 
 # Excluded
-- [pynput](https://pypi.org/project/pynput/) / [rumps](https://github.com/rumpspy/rumps) - Python was rejected due to higher memory overhead and more complex distribution for a background daemon.
-- [tray-hook](https://github.com/phtdacosta/tray-hook) - Node.js was rejected to avoid the overhead of a JS runtime for a low-level system bridge.
+- **A tray icon, floating overlay, or status window.** The Qt UI renders all
+  three from `session_state`. A daemon that draws is a daemon that needs a
+  display, and the harness must start before the UI.
+- **Global hotkey registration.** `Ctrl+Shift+K` is captured by the Qt UI, which
+  is a desktop application with a real window and an input context.
+- **Spawning the Qt UI.** The UI starts the units; the harness never launches a
+  GUI.
+- **Self-restart.** systemd restarts a failed unit; a daemon that restarts itself
+  hides the crash.
+- **Per-session state in the daemon's memory only.** The state is broadcast and
+  derivable from the registry; a UI reconnect must not need a daemon restart.
 
 # Exact Stack
 | Concern | Choice | Version | Why |
 |---|---|---|---|
-| Runtime | Rust | 1.80+ | Memory safety, low overhead, and excellent native OS bindings. |
-| Framework | adabraka-gpui | 0.5.1 | All-in-one solution for daemon mode, tray icons, and global hotkeys. |
-| Async Runtime | tokio | 1.36+ | Industry standard for high-performance async I/O in Rust. |
-| UI Styling | GPUI Style | Built-in | Tailwind-like API for the status indicator UI. |
+| Runtime | Rust | 1.88+ | Workspace baseline. |
+| Async | `tokio` | 1.54.1 | One reactor for IPC, gateway, and supervision. |
+| Cancellation | `tokio-util` | 0.7.20 | Root token + per-task children; kill is structured, not best-effort. |
+| Signals / process groups | `nix` | `=0.31.3` | `SIGTERM` → grace → `SIGKILL` on the process group. |
+| IPC | Unix socket, newline JSON | — | `$XDG_RUNTIME_DIR/automatron/ui.sock`; the dev fallback is `/tmp/automatron-harness.sock`. |
+| Service | systemd user unit | distro version | `RuntimeDirectory=automatron`, `Restart=on-failure`. |
 
 # File & Folder Layout
-- `src/main.rs` - Entry point: initializes tokio and the gpui daemon.
-- `src/lifecycle/mod.rs` - Session state management (start/stop/status).
-- `src/lifecycle/tray.rs` - System tray icon and context menu implementation.
-- `src/lifecycle/hotkeys.rs` - Global kill-switch shortcut registration.
-- `src/lifecycle/status_ui.rs` - The always-visible on-screen status indicator.
+```
+src/
+  main.rs              ← bootstrap: args, doctor, runtime, run_until_shutdown
+  lifecycle/mod.rs     ← Lifecycle: state machine, start/stop/status
+  lifecycle/singleton.rs ← pidfile + socket ownership guard
+  lifecycle/shutdown.rs  ← root token, ordered teardown, deadline
+  lifecycle/kill.rs      ← kill switch: IPC `kill`, SIGINT/SIGTERM, escalation
+  lifecycle/state.rs     ← session_state broadcast to every client
+  ipc/mod.rs           ← multi-client listener (existing)
+  ipc/protocol.rs      ← envelope + `kill` / `session_state` messages
+```
 
 # Setup Sequence
-1. Install Rust toolchain via `rustup`.
-2. Add `adabraka-gpui` and `tokio` (with `full` features) to `Cargo.toml`.
-3. Configure OS-specific permissions for global hotkeys (e.g., Accessibility on macOS).
-4. Initialize the GPUI daemon loop in `main.rs`.
+1. Parse args and refuse a second instance: if the socket exists and answers
+   `ping`, exit with `AlreadyRunning`; if it is stale and owned by the same uid,
+   remove it; otherwise refuse.
+2. Create `$XDG_RUNTIME_DIR/automatron` (mode `0700`), bind `ui.sock` (mode
+   `0600`), and write the pidfile.
+3. Start the subsystems in order: audit writer → permission gate → backend →
+   IPC listener → MCP gateway. A failure at any step unwinds the previous ones.
+4. Serve until a root cancel: `kill` message, `SIGINT`, `SIGTERM`, or a fatal
+   listener error.
+5. Shut down in order: stop accepting → cancel the agent (≤500 ms) → stop
+   desktop sessions (≤1 s) → kill sandboxed children (process group) → close the
+   gateway and sockets → remove the pidfile and socket.
+6. Broadcast `session_state` on every transition; a client that connects mid-life
+   receives the current state first.
 
 # Why this shape
-The choice of Rust and `adabraka-gpui` ensures the harness has a minimal memory footprint while providing a "single-binary" distribution. By using a framework specifically designed for daemon-mode applications, we avoid the instability of stitching together multiple disparate native libraries for the tray, hotkeys, and UI.
+- **The UI owns pixels; the daemon owns processes.** Moving the tray and hotkeys
+  to Qt removes a GUI dependency from a headless service and makes the daemon
+  startable from systemd before any session UI exists.
+- **One root token.** A kill that races a new task is the classic failure; a
+  token hierarchy makes "no new work after kill" structural.
+- **Ordered teardown with deadlines.** Killing the compositor before the apps
+  leaves orphans; waiting forever on a wedged child leaves a zombie. Each step
+  has a deadline and the overrun is reported.
+- **The kill switch is not a permission.** Any connected client may send `kill`;
+  it never needs consent. It is the one action that must always work.
 
 # Connections
-- **Produces**: `harness-runtime` (The active background process that hosts all other modules and exposes the API to the Controller).
+- **Consumes:** `service-unit` (the systemd unit that starts and restarts it).
+- **Produces:** `harness-runtime` (the live process every other module runs in)
+  and `session-state` (idle, starting, running, acting, needs-consent, stopping,
+  terminated, failed) for the Qt UI and the agent.
 
 # Open Questions
-- Should the "always-visible status UI" be a floating overlay or a taskbar-integrated element? (Assuming floating overlay for maximum visibility per spec).
+None. The overlay-or-taskbar question is settled: the UI decides how to render
+the state; this module only emits it.
 
-# Build Notes for the Implementing Agent
-- Ensure the global kill-switch is registered in a high-priority thread to guarantee termination even if the main event loop is blocked.
-- The status UI must be set to "click-through" (ignored by mouse events) to avoid interfering with the agent's actual UI interactions.
+# Implementation Notes
+- **Kill is idempotent.** A second `kill` during teardown returns `Stopping`, not
+  an error.
+- **No `SIGKILL` of self.** The daemon cancels and exits; systemd escalates only
+  if it fails to stop within `TimeoutStopSec`.
+- **The pidfile is advisory.** The socket handshake is the real single-instance
+  check; a stale pidfile must not block a restart.
+- **State is a value, not an event.** A new client gets the current
+  `session_state` on connect; it does not have to wait for the next transition.

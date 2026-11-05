@@ -556,6 +556,267 @@ one engine crate takes their place. The boundary survives either way.
 
 ---
 
+## D17 — The harness hosts the MCP servers; a separate agent process reasons
+
+**Status:** adopted · **Settled by:** "No Logic in Harness" + install-and-run
+
+### Decision
+
+The product is three processes:
+
+1. **`automatron-harness`** owns execution and the gate: permission engine,
+   audit, perception and action backends, desktop sessions, and the **MCP
+   host/gateway**. It never calls a model.
+2. **`automatron-agent`** owns reasoning: the loop, the planner adapters, the
+   local grounder, and the MCP **client**. It holds the provider credential;
+   the harness never sees it.
+3. **The Qt UI** stays a thin client: prompts, audio, consent cards,
+   transcript, plan/tool feed, and the live view of the agent desktop.
+
+The harness exposes **one aggregated MCP endpoint** at
+`$XDG_RUNTIME_DIR/automatron/mcp.sock`, with tools namespaced `server.tool`.
+First-party servers are mounted **in-process** over `tokio::io::duplex` — the
+pattern `tests/mcp_e2e.rs` already proves. Third-party servers run as
+sandboxed children or, optionally, remote HTTP. The stdio `automatron-mcp`
+binary becomes an adapter over the same registry for external clients.
+
+### Why
+
+- **It preserves the written constraint.** "No logic in harness" is not a
+  style note: a reasoner in the same address space as the gate can be argued
+  with in-process. A typed MCP boundary is what makes refusal structural.
+- **It makes the product install-and-run.** Pointing users at Claude Desktop
+  or Cursor means asking them to configure servers and keys, which the product
+  cannot require. One endpoint, started by the package, is part of the product.
+- **Sandboxing, consent, and audit stay in one place.** The agent spawns no
+  process, writes no audit record, and holds no policy. It calls tools.
+
+### Alternatives rejected
+
+- **Loop inside `automatron-harness`.** Simplest process model, one socket.
+  Rejected: contradicts the constraint and puts the reasoner beside the gate.
+- **Loop in the Qt UI.** No new binary, but C++ would own prompting, routing,
+  and model clients, and the UI would become the controller.
+- **External MCP client.** Zero host work, but the user configures servers and
+  keys — rejected by the install-and-run requirement.
+- **Agent as the MCP host.** Moves the security boundary into the reasoner and
+  duplicates session state the harness already owns.
+
+### Consequences
+
+- Two new workspace members (`mcp-host`, `agent`), outside the gate's module
+  graph.
+- The harness must serve UI and agent concurrently. That is already true:
+  `src/ipc/mod.rs` accepts in a loop and spawns a task per client.
+- A call that needs consent blocks in the gateway until the UI answers and
+  returns `ConsentRequired`/`ConsentDenied`, never an empty success.
+- Candidate enumeration stays deterministic and in the harness, so hosting
+  tools did not turn the harness into a reasoner.
+
+### What would change our mind
+
+Nothing about the split. What could change is the transport: if the agent ran
+in the UI process, the split would need a different boundary, and that is a
+different product.
+
+---
+
+## D18 — Two model tiers: a local closed-candidate grounder and a BYO-key planner
+
+**Status:** adopted · **Settled by:** cost, latency, and bundleability
+
+### Decision
+
+1. **Grounder (local, bundled).** The harness enumerates a **closed candidate
+   list** from the pruned tree — `node_id`, role, name, offered actions,
+   bounds, app, revision. A 0.6B-class **discriminative** model scores the
+   candidates in one forward pass; above a calibrated threshold the agent
+   takes the argmax and calls `ui.act`. Below threshold, or with no candidate,
+   it escalates.
+2. **Planner (remote, user-funded).** OpenAI-compatible or Anthropic adapter,
+   called with the **user's own key** from Secret Service. No vendor backend,
+   no proxy, no key escrow.
+3. **Planner-only is mandatory.** A missing, failed, or below-threshold local
+   model degrades latency, not capability. The same fixture suite must pass
+   with no model installed.
+4. **The shortlist is not the model's.** Enumeration is deterministic
+   (actionable role, visible, enabled, on-screen, token overlap, recency) and
+   capped at 32. The model never sees a raw tree, a path, or a coordinate.
+
+### Why
+
+Jev is the reference shape and it is a **discriminative** model: typed
+questions in, distributions out. It cannot emit an arbitrary node id, and a
+model that could would be free to hallucinate one. Closing the candidate list
+turns actuation into ranking, which is exactly the cheap model's shape and
+gives a confidence value *before* an irreversible click. The planner is then
+reserved for planning, disambiguation, and argument generation.
+
+BYO key keeps the product backend-free: no account, no billing, no uptime, and
+no prompt retention on our side.
+
+### Alternatives rejected
+
+- **Planner-only.** Simplest and most reliable, but pays a network round trip
+  and tokens per click. Kept as the fallback, never removed.
+- **Local model over the raw tree emitting a node id.** Needs a generative or
+  span-extraction model — bigger, slower, and able to invent ids.
+- **Vendor proxy.** Best onboarding, but adds auth, billing, rate limits, and
+  a data-processing relationship the product does not want.
+- **Bundle Jev itself.** Proprietary; cannot ship in a closed-source product.
+- **Local big model.** Installer size and quality make it a later option.
+
+### Consequences
+
+- Two tools: `ui.candidates` (read, deterministic) and `ui.act` (mutation,
+  gated). Both live in the harness; the agent calls them over MCP.
+- Calibration is a deliverable, not a constant: the threshold is derived from a
+  shipped eval report.
+- Model delivery is signed data, verified before load, in
+  `~/.local/share/automatron/models/`.
+- **Integration risk:** a Jev-like replica may not be GGUF-loadable. If the
+  local-model gate fails, ship a small instruct model doing a constrained JSON
+  choice and keep the same closed-candidate contract.
+- No model call sees credential material: redaction happens before the list is
+  built.
+
+### What would change our mind
+
+A local model that is both bundleable and good enough to plan would remove the
+planner. Nothing in the near term suggests that.
+
+---
+
+## D19 — Linux first: an isolated agent desktop plus explicit takeover, shipped as deb/rpm
+
+**Status:** adopted · **Settled by:** "keep working while I use the machine"
+
+### Decision
+
+1. **Two modes, one harness.**
+   - **Agent desktop (default for new work):** a nested headless compositor
+     (`sway`/wlroots with a headless output) with its own seat, pointer, focus,
+     and curated apps. Input via `wlr-virtual-pointer` /
+     `zwp-virtual-keyboard`; no uinput and no host-seat contact. Frames via
+     `wlr-screencopy` to the UI as a live view.
+   - **Takeover (explicit):** act on the user's seat. AT-SPI actions first; a
+     uinput absolute tablet only when the node offers no action. The indicator
+     turns amber and the consent card names the window.
+2. **The agent's cursor is the nested session's cursor.** Parallelism comes
+   from session isolation, not from a second pointer on the user's seat.
+3. **No cross-session control.** "Do X in this window" switches to takeover; it
+   is a mode, not an inference.
+4. **Delivery:** signed apt/dnf repository, systemd **user** units, one udev
+   rule for `/dev/uinput`. No Flatpak, no Snap, no root daemon, no binary
+   self-update.
+5. **Baseline:** x86_64, CPU inference with optional GPU offload; Ubuntu
+   22.04/24.04, Debian 12, Fedora 40+.
+
+### Why
+
+A seat has one pointer and one focus, and Wayland forbids global synthetic
+input. A literal second logind seat needs a second DRM device a laptop does not
+have. The nested compositor gives the same isolation without one: the agent has
+its own seat because the user is not in it.
+
+Flatpak and Snap are excluded on capability, not taste: neither can manage a
+nested seat, run user units, nest a server sandbox, or reach `/dev/uinput`
+under strict confinement.
+
+### Alternatives rejected
+
+- **Accessibility actions only.** Cleanest, but coverage is uneven; kept as the
+  first choice per node, not the only path.
+- **uinput everywhere.** Uniform, but needs elevated setup and hijacks the
+  user's pointer.
+- **X11-only v1.** Excludes default Ubuntu/Fedora Wayland sessions.
+- **Literal logind second seat.** Second GPU or vkms plus logind policy.
+- **Foreground only.** Contradicts the requirement.
+
+### Consequences
+
+- A new subsystem (compositor spawn, app launch, input, capture, teardown) plus
+  a media channel. This is the riskiest part of v1 and needs a clean-install
+  gate on two distros.
+- Agent-desktop audio reaches the user's sink by default, with a mute setting
+  and an indicator.
+- Takeover needs `/dev/uinput` through a udev group, so install requires one
+  re-login. The doctor and the installer say so.
+- The server sandbox is `bwrap` + Landlock + seccomp; Ubuntu 24.04's
+  unprivileged-userns restriction needs an AppArmor profile as the documented
+  fallback.
+- `$XDG_RUNTIME_DIR/automatron/` replaces `/tmp/automatron-harness.sock` for
+  packaged builds.
+
+### What would change our mind
+
+If the nested compositor cannot be made reliable on a target distro, the
+fallback is Xvfb + XTest with reduced native Wayland support — a smaller
+promise, not a different architecture.
+
+---
+
+## D20 — Consent: reads run free, every mutation prompts with its exact target
+
+**Status:** adopted · **Settled by:** the unit of consent must match the unit of harm
+
+### Decision
+
+1. **Reads run free** and are audited: tree reads, file reads, search, recall,
+   system stats, doctor, model status.
+2. **Every mutation prompts** with the exact target and arguments — click,
+   type, key, scroll, write, delete, shell, clipboard write, speak. The card
+   names the app, window, and node, not just a path.
+3. **Session grants are per capability.** "Allow UI actions for this session"
+   does not grant writes, shell, or credentials. Persistent grants are limited
+   to narrow, non-destructive capabilities and stored in
+   `~/.config/automatron/consent.json`.
+4. **Shell is special.** The card shows the literal argv; shell gets once or
+   session, never persistent.
+5. **Third-party mutations always prompt,** even if the server declares the
+   tool read-only, and the card shows the server id and fingerprint. Third-party
+   output and descriptions are data, never instructions.
+6. **A persistent grant can never widen the absolute floor.** The floor is
+   checked before consent is offered, and a denial is `ConsentDenied`, never an
+   empty result.
+
+### Why
+
+"The agent may use the computer" is not consent; a specific click, a specific
+write, and a specific command are. Reads are reversible and cheap, mutations
+are not. Per-capability session grants keep multi-step tasks usable without
+turning every click into a dialog, while the shell and third-party rules cover
+the cases where a single mistake is expensive.
+
+### Alternatives rejected
+
+- **Per-task approval** (approve a plan, run to completion). Fast, but one bad
+  plan can delete files; untenable for a product that ships shell.
+- **Risk-tiered prompt** (free reads and UI inspection, per-session writes,
+  always-prompt shell/credentials). Close, but the chosen split is stricter and
+  the shell/third-party rules already cover the dangerous cases.
+- **No prompts.** Indefensible with shell and filesystem access.
+
+### Consequences
+
+- `ConsentRequest` grows generic fields (`session`, `server`, `tool`,
+  `target`, `args_summary`, `risk`, `provenance`), while `path`/`operation`
+  stay populated for filesystem tools so the current Qt card keeps working.
+- The permission engine gains a per-tool risk class, separate from the
+  allow/deny lists; a tool with no class is treated as a mutation.
+- Consent decisions, grants, and denials are audited synchronously with the
+  request id and the answering client.
+- A multi-step task pays one prompt per capability, not per action, once a
+  session grant exists.
+
+### What would change our mind
+
+Nothing about reads-free/mutations-prompt. If session grants prove to leak
+across capability boundaries in testing, the fix is narrower grants, not fewer
+prompts.
+
+---
+
 ## What we tried that did not work
 
 *Nothing discarded yet — the engine gate is still open. Record rejections here as
@@ -583,4 +844,9 @@ next person from trying it again.*
 | D13 | Mark untrusted content, never sanitize | proposed |
 | D14 | Untrusted text includes secrets | **open** |
 | D15 | No reasoning in the read path | adopted |
+| D16 | Platform engines get their own crates | adopted |
+| D17 | Harness hosts MCP servers; a separate agent reasons | adopted |
+| D18 | Two model tiers: local grounder + BYO-key planner | adopted |
+| D19 | Linux first: isolated agent desktop + explicit takeover, deb/rpm | adopted |
+| D20 | Consent: reads free, every mutation prompts | adopted |
 | D16 | Platform engines get their own crates | adopted (structure); engine still open |

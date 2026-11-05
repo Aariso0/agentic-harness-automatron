@@ -1,150 +1,118 @@
 ---
-name: mcp
-description: Model-facing MCP server over stdio; a stateless client of the harness daemon's request/response channel.
+module: mcp
 status: implemented
-last-updated: 2026-10-23
-consumes: [harness-runtime, ui-state-snapshot]
+consumes: [mcp-tool-catalog, mcp-tool-result]
 produces: [mcp-tool-result]
+last-updated: 2026-11-03 (v1 stdio server shipped with four read-only tools; gateway adapter designed, not built)
 ---
 
-# Module: mcp
+# What it does
+Publishes the harness's MCP gateway over **stdio** as `automatron-mcp`, for
+external MCP clients and for debugging. It is an adapter: it connects to the
+gateway socket once, forwards `tools/list` and `tools/call`, and returns the
+gateway's result or typed error. It owns no registry, no cache, no policy, and no
+backend. The card describes the v2 adapter; the binary today still serves the
+four read-only tools over stdio.
 
-## Responsibility
+> The product's own agent does **not** use this binary; it connects to the
+> gateway directly. This exists so a stock MCP client — or a developer with
+> `jq` — can call the same tools without a second implementation.
 
-Expose the harness's read-only UI tools to an MCP client (the controller) over
-**stdio**. This module is a translator, not an owner: it owns no cache, no
-revision counter, no tree logic, no accessibility backend, and no permission
-logic. It serializes a tool call into a `UiRequest`, sends it to the running
-harness daemon over the existing newline-delimited JSON IPC, and returns the
-daemon's `UiResponse` or typed `WireError`.
+# In Use
+- [rmcp](https://crates.io/crates/rmcp) — MCP server over stdio on the front,
+  MCP client over the gateway socket on the back. `=3.6.0`.
+- [tokio](https://tokio.rs/) — duplex forwarding between the two transports.
+- [harness-ipc](https://docs.rs/serde/) — `WireError` and the consent types;
+  the adapter never invents a second error vocabulary.
+- [serde](https://serde.rs/) / [serde_json](https://docs.rs/serde_json/) —
+  JSON-RPC payloads and newline framing.
+- [tracing](https://docs.rs/tracing/) — `stderr` only.
 
-The daemon owns the cache and the audit trail. If the MCP server kept its own
-tree, two processes would disagree about what is on screen and the single-writer
-audit invariant would break. The MCP server therefore **connects per call** and
-survives a daemon restart.
+### License audit
+Checked 2026-11-03.
 
-## Tools
+| Item | License | Verdict | What it means here | Action |
+|---|---|---|---|---|
+| rmcp 3.6.0 | `Apache-2.0` | Semi-usable | Apache only; include the license text. | Recorded in `_shared/NOTICE.md` |
+| tokio 1.54.1 | `MIT` | Allowed | MIT only. | None |
+| tracing 0.1.44 | `MIT` | Allowed | MIT only. | None |
+| serde / serde_json 1.0 | `MIT OR Apache-2.0` | Allowed | Elect MIT. | None |
 
-| Tool | Parameters | Returns | Notes |
-|---|---|---|---|
-| `get_ui_tree` | `root_id?: string`, `include_collapsed?: bool` | `UITreeNode` | Whole desktop by default; scoped and re-rooted when `root_id` is set. Expensive. |
-| `find_element` | `query: string`, `limit?: usize`, `root_id?: string` | `FindResult` (`{revision, coord, nodes, matched, report}`) | Selector lookup; matches plus ancestors. Can be scoped to a subtree (`root_id`) to avoid scanning the whole desktop. Preferred over a full dump. |
-| `invalidate` | — | `{revision}` | Drops the cached snapshot; call after any action that may have changed the screen. |
-| `doctor` | — | `DoctorReport` (`{ok, checks[]}`) | Reports each platform/backend prerequisite. |
+# Excluded
+- **A second registry.** The adapter asks the gateway for `tools/list`; it never
+  reads server manifests or spawns a server.
+- **A cache or a revision counter.** Both belong to the daemon. The adapter
+  forwards the revision it receives.
+- **Connecting per call.** The adapter holds one gateway connection for the life
+  of the stdio session; a per-call reconnect would lose the catalog and the
+  consent context.
+- **`stdout` logging.** `stdout` carries JSON-RPC only. A stray `println!`
+  corrupts the protocol.
+- **A permission decision.** Consent is the gateway's, which asks the UI. The
+  adapter forwards `ConsentRequired` and waits.
 
-The model never chooses the walk budget. `TreeBudget` is owned by the harness
-and applied by `UiService`; the tool schemas deliberately omit `max_nodes`,
-`max_depth`, `deadline`, and `max_off_screen`.
-
-Every failure is a **structured error**, not an empty success: the MCP result
-sets `isError: true` and carries `{code, message, retryable, detail?}`. A
-malformed selector is `InvalidQuery`; a missing daemon is `BackendUnavailable`
-with a retry hint naming `start_session`; a wedged daemon is `Timeout`
-(retryable).
-
-## Exact Stack
-
+# Exact Stack
 | Concern | Choice | Version | Why |
 |---|---|---|---|
-| MCP SDK | `rmcp` | `=3.6.0` | Official Rust SDK. Pinned exactly: the model-facing transport contract changes between releases, and 69 versions shipped in 19 months. |
-| Features | `server`, `macros`, `transport-io` | — | `server` brings `schemars`; `macros` generates the tool router and handler; `transport-io` is stdio. |
-| Async runtime | `tokio` | 1.36+ | `#[tokio::main]`, stdio transport, socket, timeout. |
-| Wire types | `harness-ipc` | workspace | `UiRequest` / `UiResponse` / `WireError` are shared with the daemon; a change fails both ends. |
-| Serialization | `serde` / `serde_json` | 1.0 | MCP content and newline-delimited IPC. |
-| Schema | `schemars` (via `rmcp`) | 1.2.3 transitive | Input schemas generated from the parameter structs. |
+| MCP SDK | `rmcp` | `=3.6.0` | Same SDK as the gateway; one transport contract. |
+| Features | `server`, `client`, `macros`, `transport-io`, `transport-async-rw` | — | stdio in, Unix socket out. |
+| Runtime | `tokio` | 1.54.1 | Duplex forwarding and deadlines. |
+| Wire types | `harness-ipc` | workspace | Shared errors and consent payloads. |
+| Framing | newline-delimited JSON | — | Same as the gateway and the control channel. |
 
-`rmcp` pulls `thiserror` 2 transitively. The harness's direct `thiserror`
-stays at 1.0.x: the pin describes the measured security baseline, not a
-transitive dependency.
-
-## Why this shape
-
-- **Stateless translator.** No local cache means no split-brain UI state. No
-  local revision means the revision is always the daemon's. No backend means
-  only the daemon touches the platform accessibility API.
-- **Stdio is the MCP transport.** `stdout` is reserved for JSON-RPC; every log,
-  including startup and connection failures, goes to `stderr`. A stray
-  `println!` corrupts the protocol.
-- **Request ids survive broadcasts.** The daemon broadcasts consent prompts,
-  state changes, and tool events to every client. The MCP client skips any
-  message whose `id` is not its own; it does not assume the next line is the
-  answer.
-- **One daemon, many clients.** The Qt UI and the MCP server connect
-  concurrently. Consent prompts are broadcast to all clients and any client may
-  answer; the pending map is keyed by request id. A kill switch pressed in the
-  UI is shared state, so it also stops MCP requests.
-- **The daemon outlives its clients.** A client disconnect ends only that
-  client's task. The accept loop stops on SIGINT (or a listener failure), not on
-  the last disconnect.
-
-## File & Folder Layout
-
+# File & Folder Layout
 ```
-crates/
-  mcp/
-    Cargo.toml
-    src/lib.rs       ← HarnessClient, AutomatronMcp, tool params, error mapping
-    src/main.rs      ← stdio bootstrap; stderr logging only
-  harness-ipc/       ← UiRequest, UiResponse, WireError (shared with daemon)
-src/ipc/
-  mod.rs             ← multi-client accept loops, broadcast hub, per-client tasks
-  protocol.rs        ← UiMessage::Request / HarnessMessage::Response|ResponseError
-  ui.rs              ← UiService: the one Introspector
-tests/mcp_e2e.rs     ← real rmcp client → MCP server → real daemon → fixture
+crates/mcp/
+  Cargo.toml
+  src/lib.rs       ← AutomatronMcp: tools/list + tools/call passthrough
+  src/main.rs      ← stdio bootstrap; stderr logging only
+  src/gateway.rs   ← client connection to $XDG_RUNTIME_DIR/automatron/mcp.sock
+tests/mcp_e2e.rs   ← real rmcp client → adapter → gateway → fixture server
 ```
 
-## Setup Sequence
+# Setup Sequence
+1. Read the gateway endpoint from `AUTOMATRON_MCP_SOCKET`, falling back to
+   `$XDG_RUNTIME_DIR/automatron/mcp.sock`.
+2. Connect and keep the connection. If the gateway is down, start anyway and
+   return `ServerUnavailable` on `tools/list`; a client restart loop is worse than
+   a typed error.
+3. Serve stdio with `rmcp`. `tools/list` forwards the gateway catalog verbatim
+   (names already namespaced `server.tool`). `tools/call` forwards the name and
+   arguments unchanged.
+4. Map gateway errors to MCP results with `isError: true` and the structured
+   `{code, message, retryable, detail?}` body.
+5. On stdin EOF, close the gateway connection and exit 0. On a gateway disconnect,
+   return `ServerUnavailable` and exit; the client owns reconnection.
 
-1. Start the daemon: `cargo run --bin automatron-harness` (add
-   `--pipe-name <path>` to move the socket, `--ui-backend none` to disable UI
-   tools). The default endpoint is `/tmp/automatron-harness.sock` on Unix and
-   `\\.\pipe\automatron-harness` on Windows.
-2. Point the MCP server at that endpoint with
-   `AUTOMATRON_HARNESS_SOCKET=<path>`; it falls back to the default.
-3. Launch `cargo run --bin automatron-mcp` as an MCP stdio server from the
-   controller's configuration. The daemon must already be running; this server
-   does not spawn it.
-4. Call `doctor` first. Then `find_element` for targeted lookups and
-   `get_ui_tree` only when the whole screen is genuinely needed.
-5. Tests: `cargo test -p automatron-mcp` (schema/error unit tests) and
-   `cargo test --test mcp_e2e` (the full path, including a malformed selector
-   and a client reconnect). The layer-by-layer procedure, including a raw
-   socket client and model wiring, is [`docs/testing.md`](../../docs/testing.md).
+# Why this shape
+- **One implementation of every tool.** The gateway is the only registry and the
+  only policy point. An adapter that duplicated tool definitions would drift on
+  the first schema change.
+- **stdio is still the external contract.** MCP clients expect it. The adapter is
+  how the product stays compatible without asking the user to configure six
+  servers.
+- **The internal agent skips the adapter.** One less process and one less JSON
+  hop on the hot path.
+- **Errors stay typed.** A missing gateway, a denied call, and a crashed server
+  are different codes; collapsing them into an empty result is the failure mode
+  the protocol forbids.
 
-## Connections
+# Connections
+- **Consumes:** `mcp-tool-catalog` and `mcp-tool-result` from `mcp-host`.
+- **Produces:** `mcp-tool-result` to the external MCP client over stdio.
 
-- **Consumes:** `harness-runtime` (the daemon's IPC channel) and
-  `ui-state-snapshot` (the `UITreeNode` / `FindResult` payloads).
-- **Produces:** `mcp-tool-result` — MCP structured content for the controller.
+# Open Questions
+None.
 
-## Excluded
-
-- Does not open an accessibility backend, walk a tree, prune, or address nodes.
-- Does not cache a snapshot, mint a revision, or write an audit record.
-- Does not make a permission decision. Tool calls are read-only; any future
-  action tool must route through `fs-permission-gate` and `virtual-input`.
-- Does not spawn or supervise the daemon. That is `session-lifecycle`'s job;
-  the current daemon stops on SIGINT.
-
-## Implementation Notes
-
-- **The client is per call.** `HarnessClient::call` connects, writes one
-  newline-delimited `{"type":"request","id":…,"request":{…}}`, reads until the
-  matching `response`/`response_error`, and disconnects. A 15 s timeout turns a
-  wedged daemon into a retryable error.
-- **Error decoding is explicitly typed.** The `response_error` branch decodes
-  `WireError`; without the explicit type the shared return type would infer
-  `UiResponse` and report a confusing "missing field `method`".
-- **The e2e test is the proof.** `tests/mcp_e2e.rs` starts the real daemon on a
-  real socket, serves the MCP server over an in-memory duplex, and calls the
-  tools with a real `rmcp` client. It asserts the exact tool list, a whole-tree
-  read, a selector hit, a malformed-selector `isError`, invalidation, `doctor`,
-  and a second client after the first disconnects.
-- **`UiResponse` is tagged by `method`.** The MCP server matches the response
-  variant it expects for each tool; a mismatch is an `Internal` error rather
-  than a silently wrong payload.
-
-## License
-
-`LicenseRef-Proprietary` (closed-source commercial), inherited from the
-workspace. See [`LICENSE`](../../LICENSE).
+# Implementation Notes
+- **Tool names pass through unchanged.** The gateway already namespaces them; a
+  second prefix would produce `server.server.tool`.
+- **The adapter is stateless about consent.** A `ConsentRequired` result is
+  returned as-is; the client is expected to surface it. For an external client
+  with no UI, the gateway's timeout denies.
+- **Keep the old four tools working.** `get_ui_tree`, `find_element`,
+  `invalidate`, and `doctor` remain reachable as `ui.get_ui_tree` etc.; the
+  alias `get_ui_tree` is accepted for one release, then removed.
+- **The e2e test is the proof.** It starts the real gateway, mounts a fixture
+  first-party server in-process, connects a real `rmcp` client to the adapter,
+  and asserts the catalog, a call, a denial, and a gateway restart.

@@ -5,8 +5,8 @@ source types** (`crates/ui-introspection/src/tree/node.rs` and its `serde`
 attributes) so it cannot drift.
 
 > **Current status: hand-maintained, not yet generated.** The `gen-schema`
-> binary this header describes **does not exist yet** (deferred; see
-> `chat/CURRENT.md` and the `encoder` module card). Until it does, this file is
+> binary this header describes **does not exist yet** (deferred; the
+> `encoder` module card records the plan). Until it does, this file is
 > the human-readable spec and the R14 conformance test
 > (`crates/ui-introspection/tests/conformance/r14_serialization.rs`) is what
 > catches drift from the source. When `gen-schema` lands, hand-edits here will be
@@ -103,8 +103,7 @@ All five keys are always present. Absent-key-means-default is not a rule here.
 > This is deliberate and load-bearing. The encoder module blueprint once proposed
 > "selective state emission" (omit fields equal to a role default) — that idea is
 > **superseded**, because it would reintroduce exactly the `null` vs `false`
-> conflation this section forbids. See
-> `chat/decisions/20261020-122431-opencode-encoder-emits-all-five-nodestate-keys-blueprint.md`.
+> conflation this section forbids.
 
 ---
 
@@ -336,3 +335,91 @@ means pruning is not aggressive enough. It is a pruning bug, not a budget
 problem — raise the budget only with a measurement attached, and record it in
 `docs/decisions.md`. The R14.3 conformance test uses a 500-node fixture as the
 "typical desktop" and asserts the ceiling against it.
+
+---
+
+## 11. v2 payloads
+
+These are the shapes added by protocol v2 (`docs/protocol.md` §13-§18). They are
+not part of `UITreeNode`; they travel on the MCP gateway and the control socket.
+
+### `Candidate`
+
+```jsonc
+{
+  "node_id": "0/3/7",
+  "role": "push_button",
+  "name": "Search",
+  "actions": ["click", "focus"],
+  "bounds": [10, 20, 80, 24],
+  "app": "firefox",
+  "features": {"on_screen": true, "enabled": true, "visible": true, "text_overlap": 0.8}
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `node_id` | string | The only addressing a model may return. |
+| `role` | string | Normalized `Role`, snake_case. |
+| `name` | string | Accessible name. Untrusted content. |
+| `actions` | string[] | From `UiActionBackend::actions`; may be empty. |
+| `bounds` | `[f64; 4]` | Session `CoordSpace`. Read-only for the model. |
+| `app` | string | Application id, for the consent card. |
+| `features` | object | Deterministic scoring inputs; debugging only. |
+
+### `CandidateList`
+
+```jsonc
+{"revision": 42, "truncated": false, "candidates": [ /* Candidate */ ]}
+```
+
+At most 32 entries. `truncated` is `true` when more qualified.
+
+### `ActRequest` / `ActResult`
+
+```jsonc
+{"session": "agent", "node_id": "0/3/7", "action": "click", "args": {}, "revision": 42}
+{"revision": 43, "method_used": "atspi", "latency_ms": 41}
+```
+
+`method_used` is `atspi` or `virtual_input`; the request never carries either.
+`args` is action-specific and validated against the action's schema.
+
+### `ConsentCard`
+
+```jsonc
+{
+  "session": "agent", "server": "ui", "tool": "ui.act",
+  "target": "firefox › Search — button",
+  "args_summary": "click {node_id: \"0/3/7\"}",
+  "risk": "mutation", "provenance": "first_party",
+  "path": null, "operation": null,
+  "reason": "agent wants to click Search", "tier": 1, "fingerprint": null
+}
+```
+
+`risk` is `read | mutation | shell | credential | third_party`. `tier` is `1`
+(general) or `2` (credential). Filesystem tools populate `path`/`operation`.
+
+### Media frame header
+
+```text
+[u32 length][u8 kind][u8 codec][u16 reserved][payload]
+```
+
+`length` is the payload length in bytes, excluding the 8-byte header.
+
+`kind`: `1` audio, `2` video, `3` control. `codec`: `0` s16le / none, `1` JPEG,
+`2` PNG. Audio is 16 kHz mono s16le in 20 ms frames; video is one frame, max
+1280×720.
+
+### Untrusted marking
+
+A third-party tool result is a normal MCP result plus:
+
+```jsonc
+{"untrusted": true, "server": "com.example.plugin", "fingerprint": "sha256:…"}
+```
+
+The marking is metadata. It is never stripped, and it never grants or denies
+anything by itself; the gate is separate.

@@ -51,9 +51,8 @@ visible act.
 | Is it open source? | **No.** |
 | Is it distributed at all, or built and run internally? | **unknown** — still open. If distributed, the copyleft blockers above apply in full; if run purely internally, some obligations would never trigger. The safe posture (and the one the audit takes) is to assume **distributed**. |
 
-Confirmed by the project owner, 2026-10-19. Also recorded in
-[`../chat/decisions/`](../chat/decisions/) — that record points here; this
-section is the authoritative home.
+Confirmed by the project owner, 2026-10-19. This section is the authoritative
+home for the distribution model.
 
 **Consequence:** every dependency must be permissive (MIT/Apache-2.0/BSD or
 equivalent). The third row's residual uncertainty is deliberately resolved the
