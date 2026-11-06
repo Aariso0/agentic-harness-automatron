@@ -4,6 +4,7 @@ pub mod shell;
 pub mod validator;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use thiserror::Error;
 
 /// A unified result type for all execution operations.
@@ -86,14 +87,52 @@ pub struct FileReadResult {
     pub byte_count: usize,
 }
 
+/// Dependency Inversion: This allows the ExecutionEngine to talk to the FsPermissionGate 
+/// in your root crate without causing a circular dependency.
+pub trait PolicyGate: Send + Sync {
+    /// Evaluates if the shell command is authorized. Returns `Ok(())` or an `ExecError`.
+    fn check_shell(&self, command: &str) -> Result<(), ExecError>;
+    
+    /// Evaluates if the file operation is authorized. Returns `Ok(())` or an `ExecError`.
+    fn check_fs(&self, path: &str, is_write: bool) -> Result<(), ExecError>;
+}
+
 /// The main coordinator. It holds the workspace root to safely cage the spill files.
-/// We will wire up the FsPermissionGate connection here in the final step.
 pub struct ExecutionEngine {
     pub workspace_root: PathBuf,
+    pub gate: Arc<dyn PolicyGate>,
 }
 
 impl ExecutionEngine {
-    pub fn new(workspace_root: PathBuf) -> Self {
-        Self { workspace_root }
+    pub fn new(workspace_root: PathBuf, gate: Arc<dyn PolicyGate>) -> Self {
+        Self { workspace_root, gate }
+    }
+
+    /// Executes a shell command securely.
+    pub async fn run_shell(&self, command: &str) -> ExecOutcome<ExecutionResult> {
+        // 1. The Confused Deputy Fix: Ask the manager at the exact moment of execution
+        self.gate.check_shell(command)?;
+
+        // 2. The Sandbox Filter: Block sudo and destructive commands
+        if !validator::is_command_safe(command) {
+            return Err(ExecError::PolicyBlocked {
+                rule: "Command flagged by internal blocklist as destructive or unauthorized.".to_string(),
+            });
+        }
+
+        // 3. Execute safely via harness-bash
+        shell::execute_command(&self.workspace_root, command).await
+    }
+
+    /// Safely reads a file's contents into a byte array.
+    pub async fn read_file(&self, target_path: &str) -> ExecOutcome<FileReadResult> {
+        self.gate.check_fs(target_path, false)?;
+        fs::read_file(&self.workspace_root, target_path).await
+    }
+
+    /// Safely writes a byte array to a file.
+    pub async fn write_file(&self, target_path: &str, data: &[u8]) -> ExecOutcome<()> {
+        self.gate.check_fs(target_path, true)?;
+        fs::write_file(&self.workspace_root, target_path, data).await
     }
 }
