@@ -529,12 +529,14 @@ dependencies = [
  "backend-trait",
  "chrono",
  "harness-ipc",
+ "mcp-host",
  "rmcp",
  "rullama-permission",
  "serde",
  "serde_json",
  "thiserror 1.0.69",
  "tokio",
+ "tracing-subscriber",
  "ui-introspection",
  "uuid",
 ]
@@ -815,6 +817,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "mcp-host"
+version = "0.1.0"
+dependencies = [
+ "harness-ipc",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

@@ -123,6 +123,89 @@ impl WireError {
              (or a real platform backend when one exists)",
         )
     }
+
+    /// Builds an error from the v2 vocabulary in `docs/protocol.md` §19.
+    pub fn coded(code: impl Into<String>, message: impl Into<String>, retryable: bool) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            retryable,
+            detail: None,
+        }
+    }
+
+    /// The tool is not in the live catalog (never registered, or its server
+    /// crashed and was removed).
+    pub fn tool_not_found(name: &str) -> Self {
+        Self::coded(
+            "ToolNotFound",
+            format!("no live tool named `{name}`; re-read tools/list"),
+            false,
+        )
+    }
+
+    /// The server is known but cannot serve a call right now.
+    pub fn server_unavailable(server: &str) -> Self {
+        Self::coded(
+            "ServerUnavailable",
+            format!("the MCP server `{server}` is not available"),
+            true,
+        )
+    }
+
+    /// The user refused a mutation. The same call must not be retried.
+    pub fn consent_denied(tool: &str) -> Self {
+        Self::coded(
+            "ConsentDenied",
+            format!("the user denied the call to `{tool}`"),
+            false,
+        )
+    }
+
+    /// A kill or cancel aborted the call.
+    pub fn cancelled() -> Self {
+        Self::coded("Cancelled", "the call was cancelled", true)
+    }
+
+    /// The call exceeded its deadline.
+    pub fn timed_out(seconds: u64) -> Self {
+        Self::coded(
+            "Timeout",
+            format!("the call did not finish within {seconds}s"),
+            true,
+        )
+    }
+}
+
+/// Lifecycle phase of one tool call, for `docs/protocol.md` §16 `tool_event`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolPhase {
+    /// The gateway accepted the call and is about to dispatch it.
+    Started,
+    /// The call returned (successfully or with a typed tool-level error).
+    Finished,
+}
+
+/// A tool-call lifecycle broadcast. Display data only: the UI must not derive
+/// consent from it, and the agent never sees it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ToolEvent {
+    /// The task that issued the call, when one is in flight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    /// Namespaced server id, e.g. `ui`.
+    pub server: String,
+    /// Bare tool name on that server, e.g. `get_ui_tree`.
+    pub tool: String,
+    /// Start or finish.
+    pub phase: ToolPhase,
+    /// Present on the finished phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ok: Option<bool>,
+    /// Present when the finished call failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<WireError>,
 }
 
 impl From<IntrospectionError> for WireError {
@@ -130,6 +213,14 @@ impl From<IntrospectionError> for WireError {
         Self::from_introspection(&err)
     }
 }
+
+impl std::fmt::Display for WireError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for WireError {}
 
 #[cfg(test)]
 // `panic!` is how these tests fail; the workspace's clippy `panic` warn is for

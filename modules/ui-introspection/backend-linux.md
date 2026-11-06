@@ -1,15 +1,19 @@
 ---
 name: backend-linux
-description: Linux AT-SPI2 / D-Bus implementation of the backend trait.
-status: prototype
-last-updated: 2026-10-02
+description: Linux AT-SPI2 implementation of both backend traits — read tree and native actions.
+status: drafted
+consumes: [ui-backend]
+produces: [ui-state-snapshot, input-action-result]
+last-updated: 2026-11-03
 ---
 
 # Module: backend-linux
 
 ## Responsibility
-Implements `UiBackend` for Linux.
-Supports X11 and Wayland (including Hyprland). Handles D-Bus communication with the accessibility bus.
+Implements `UiBackend` on Linux and, uniquely in v1, `UiActionBackend`. Reads
+the accessibility tree over the AT-SPI2 D-Bus and performs native actions
+(`Action`, `EditableText`, `Component`) before any pointer fallback is
+considered.
 
 ## Code reality
 
@@ -17,72 +21,111 @@ Supports X11 and Wayland (including Hyprland). Handles D-Bus communication with 
 |---|---|
 | Code | [`crates/backend-linux/`](../../crates/backend-linux/) |
 | Contract | [`CONTEXT.md`](../../crates/backend-linux/CONTEXT.md) |
-| Binary | `atspi-tree` |
+| Current shape | Binary `atspi-tree`, not a library |
 | Builds | ✅ verified 2026-10-02 (`cargo check -p backend-linux`) |
 | Automated tests | ❌ none — verification is a manual walk on a live session |
 
-This module is a **prototype, not the finished backend**. What exists: bus
-connection, application enumeration, recursive tree walk, JSON dump. What does
-not: any `UiBackend` impl, core `NodeRef`/`RawNode` types, budgeted walking,
-role normalization, cache-first reads, typed error mapping. The gap is listed in
-the crate's `CONTEXT.md`; the honest summary is that it proves AT-SPI2 can be
-driven directly, and nothing more.
+The crate is a **prototype**: bus connection, application enumeration, recursive
+walk, JSON dump. It does not implement either trait, does not normalize roles,
+does not map errors, and does not act. Gate 1 is the measurement that decides
+how much of the plan survives contact with real applications.
 
 ## Exact Stack
-- `atspi = "0.30"` — pure-Rust AT-SPI2 over `zbus`. MSRV 1.77.2, Apache-2.0 OR MIT.
-- `tokio = "1"` — async runtime. Currently only the runtime; the walk is sequential.
-- `serde` / `serde_json` — dump format.
-
-The module card originally called for `zbus` directly. `atspi` bundles it, so
-the direct `zbus` dependency is redundant — one crate owns the protocol
-definitions and we inherit them.
-
-> Version ranges here are **not** policy-compliant yet: `atspi` is 0.x and
-> carries a caret where D12 requires `=`. Recorded as an open item in the crate's
-> `CONTEXT.md` rather than fixed silently during a file move. Audit: §3 of
-> [`docs/dependencies.md`](../../docs/dependencies.md).
+- `atspi = "=0.30.0"` — pure-Rust AT-SPI2 over `zbus`. Apache-2.0 OR MIT (elect
+  MIT). Pin exactly: 0.x breaks between minors.
+- `zbus = "6.2.1"` — transitive through `atspi`; do not add it directly.
+- `tokio = "1.54.1"` — runtime; D-Bus calls stay off the reactor.
+- `serde` / `serde_json` — dump and test fixtures.
+- `thiserror = "1.0"` — typed errors, workspace baseline.
 
 ## Why this shape
-- **Async Snapshotting:** To avoid the latency of sequential D-Bus calls, this module uses `zbus` and `tokio` to fetch node properties concurrently.
-- **Cache-First Discovery:** Leverages `org.a11y.atspi.Cache.GetItems` to retrieve the bulk of the tree structure in a single round-trip, enriching only the matched/final nodes with live calls.
-- **Staleness Resilience:** Maps D-Bus `UnknownObject` and `ServiceUnknown` errors to `IntrospectionError::ElementStale`, triggering a re-walk rather than a crash.
-- **Compositor Agnostic:** Relies on AT-SPI2's abstraction over the windowing system. To ensure Hyprland/Wayland coverage, it focuses on the accessibility bus rather than compositor-specific APIs.
+- **One backend, two traits.** Reading and acting hit the same accessible
+  objects; splitting the crates would duplicate the connection and the path
+  cache for no isolation gain. The traits stay separate, so the read path still
+  cannot act.
+- **AT-SPI before pointer.** `DoAction` is scoped to the widget, survives
+  occlusion, and does not need `/dev/uinput`. It is also the only path that
+  works when the target is in the user's seat and the session is Wayland.
+- **Stable ids from the access path.** A bus address changes on restart; a
+  structural path plus application id does not. Ids must survive a re-walk of an
+  unchanged tree (R6.2).
+- **Cache-first reads.** `org.a11y.atspi.Cache.GetItems` returns a subtree in one
+  round trip; the current serial walk is the main reason the 500 ms target is
+  missed. This is the work, not the design.
 
-**Measured 2026-10-02, against a real session:** the prototype resolves
-`zbus 5.12.0` and makes one blocking D-Bus round-trip per node property. The
-"async snapshotting" and "cache-first" goals above are therefore **unimplemented,
-not merely unproven** — a large AT-SPI tree is currently an N-round-trip serial
-walk, and the 500 ms target for `get_ui_tree` is not met by this code. Treat
-those two bullets as the work, not as the design.
+## Action surface
+
+| Native interface | Used for | Fallback if absent |
+|---|---|---|
+| `org.a11y.atspi.Action.DoAction` | click, press, toggle, activate | pointer at node centre |
+| `org.a11y.atspi.EditableText.SetTextContents` | set text, clear | key events |
+| `org.a11y.atspi.Component.GrabFocus` | focus before typing | pointer click |
+| `org.a11y.atspi.Value.SetCurrentValue` | sliders, spin boxes | key events |
+
+The backend reports what a node offers (`actions(node)`); it never invents an
+action. A missing action is `ActionNotOffered`, and `ui-action` decides whether
+the pointer path is acceptable.
+
+## File & Folder Layout
+```
+crates/backend-linux/
+  Cargo.toml
+  src/lib.rs          ← LinuxBackend; implements both traits
+  src/bus.rs          ← a11y bus resolution, connection, reconnect
+  src/walk.rs         ← budgeted walk, cycle guard, source-order children
+  src/roles.rs        ← AT-SPI role → unified Role; unknown → generic + warning
+  src/props.rs        ← names, bounds, states (Option-typed, never defaulted)
+  src/actions.rs      ← Action / EditableText / Component / Value
+  src/doctor.rs       ← a11y bus, toolkit flags, compositor, uinput
+  src/bin/atspi-tree.rs ← the existing dump tool, kept for diagnosis
+  tests/              ← dbus-run-session + Xvfb/headless sway against real apps
+```
+
+## Setup Sequence
+1. Convert the crate to a library (`src/lib.rs`) and keep the dump binary as a
+   diagnostic feature; do not delete it, it is how Gate 1 is run.
+2. Resolve `$AT_SPI_BUS_ADDRESS` and connect. A missing bus is
+   `BackendUnavailable` with the exact env var and the toolkit flag to enable.
+3. Implement `UiBackend`: source-order children, `Option`-typed properties, role
+   normalization, typed errors. **Remove every `.ok()`/`unwrap_or_default()`** —
+   the prototype's error swallowing is incompatible with R5.1.
+4. Implement `UiActionBackend` with the four interfaces above. `invoke` maps a
+   D-Bus `UnknownObject`/`ServiceUnknown` to `ElementStale`.
+5. Implement `doctor`: a11y bus reachable, `toolkit-accessibility` for GTK,
+   `ACCESSIBILITY_ENABLED` for Qt, compositor type, `/dev/uinput` present and the
+   user in the `automatron` group.
+6. Wire `--ui-backend linux` in `src/main.rs`; keep `fixture` as the default for
+   tests and `none` for a read-disabled daemon.
 
 ## Connections
-- Consumes: `backend-trait` (Implements `UiBackend`).
-- Consumes: `error-system` (Maps D-Bus errors to `IntrospectionError`).
-- Produces: `NodeRef` (via D-Bus object path).
+- Consumes: `backend-trait` (implements both traits), `error-system` (maps D-Bus
+  errors to `IntrospectionError` / `NodeError`).
+- Produces: `NodeRef` (AT-SPI path), `ui-state-snapshot` (through the pipeline),
+  and `input-action-result` (native action outcome, method `atspi`).
 
-Both connections are **declared, not implemented** — the trait and the error
-system have no code. The crate currently depends on nothing in this workspace,
-which is why it builds and runs on its own.
+## Excluded
+- Does not inject pointer or keyboard events. That is `virtual-input`; this
+  backend only reports that it cannot act natively.
+- Does not decide consent. `ui-action` asks the gate; the backend only invokes
+  after a granted decision.
+- Does not read text values from password fields. Credential-material fields are
+  redacted before they enter a snapshot.
+- Does not handle macOS or Windows. Those backends are separate cards.
+- Does not support X11-only accessibility paths that bypass AT-SPI. One protocol
+  on Linux, not two.
 
-# Excluded
-- Does not implement input simulation (e.g., `libei`).
-- Does not handle coordinate normalization (delegated to `coords.rs` in the core).
-- Does not read text values or bounding rectangles — both are deliberately
-  untouched until D14 (secrets in snapshots) is resolved. The walk collects role,
-  name, description and states only.
+## Open Questions
+None. Coverage (7/10 apps, no crash on the rest) is Gate 1's measurement; if it
+fails, the fallback is documented on `ui-action` and `desktop-session`, not
+improvised here.
 
-# Implementation Notes
-- **Bus Address:** Must resolve `$AT_SPI_BUS_ADDRESS` to find the accessibility bus, as it is separate from the session bus.
-- **Tolerant Role Parsing:** Uses `u32` for roles initially to prevent deserialization failures when encountering new, unknown AT-SPI roles.
-- **Wayland Focus Detection:** Iterates through registered applications to identify the currently `ACTIVE` top-level frame.
-
-## Implementation Notes — prototype behaviour, measured
-- **Cycle guard:** the walk keeps a visited set of `(bus_name, object_path)`.
-  Necessary, not optional — some apps expose one accessible object through
-  several child references, and an unguarded walk does not terminate.
-- **Errors are swallowed.** Every property read is `.ok()` /
-  `unwrap_or_default()`. Fine for a dump tool; **incompatible with D7** and it
-  must go when the `UiBackend` impl is written.
-- **Node ordering is not source order.** `remaining_children.pop()` walks
-  children in reverse. Harmless for a dump, wrong for anything that assigns
-  structural ids, which must be reproducible.
+## Implementation Notes
+- **Cycle guard is mandatory.** Some apps expose one accessible object through
+  several child references; an unguarded walk does not terminate.
+- **Source order, not reverse.** The prototype pops children in reverse; that is
+  wrong for structural ids, which must be reproducible.
+- **Errors are typed at the boundary.** A property read that fails is `None`
+  only when the OS genuinely did not report it; a transport failure is an error.
+- **D-Bus calls on `spawn_blocking`.** The daemon already does this; keep it.
+- **Test fixture is real.** `dbus-run-session` plus Xvfb or headless sway against
+  Firefox, a Qt app, and a terminal. Mocking AT-SPI would test the mock.

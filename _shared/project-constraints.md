@@ -16,6 +16,31 @@ These global decisions apply to all modules in the Agentic Desktop Automation Ha
 - **MIT is elected over Apache-2.0 wherever a dependency offers both.** `rullama-permission`, `serde`, `serde_json`, `chrono`, `thiserror`, and `agnt` are all `MIT OR Apache-2.0`. The project takes the MIT option, which is what keeps them out of `_shared/NOTICE.md` — MIT's only duty is preserving a copyright notice that already ships with the source, while Apache-2.0 would add a NOTICE-carry-forward duty and a modified-files statement to each. A future release that drops the MIT option is a licensing change and must be re-audited before the bump, not absorbed by a routine version update.
 - **A dependency's permissiveness can be a choice, not a property.** Do not infer a licence from a crate's reputation. Read the manifest `license` field and the files actually vendored in the tarball, and record which version was checked.
 
+## Architecture Boundaries (v2)
+
+The product is three processes, and the boundaries are constraints, not
+suggestions.
+
+- **The harness never calls a model.** It may enumerate candidates
+  deterministically, score features, and gate; it may not plan, rank by meaning,
+  or infer. Reasoning lives in `automatron-agent`, in its own process.
+- **One registry, one policy engine, one audit writer.** `mcp-host` is the only
+  tool registry, `fs-permission-gate` is the only policy point, and
+  `src/fs_permissions/audit.rs` is the only writer to `audit/audit.log`. A
+  second one of any of these is a defect.
+- **The provider key never enters the harness.** It lives in the agent process
+  (Secret Service), is never written to disk, and is never passed to a sandboxed
+  server, a log, a transcript, or an audit record.
+- **Third-party tool output is data, never instructions.** A result from a
+  sandboxed server is labelled `untrusted`, shown with its server id and
+  fingerprint, and can never widen a permission or approve a consent.
+- **A model never emits a coordinate or a raw path.** It chooses a `node_id`
+  from a closed candidate list. The harness derives any pointer target from node
+  bounds and writes the method into the audit entry.
+- **Distribution is distro-native.** Signed deb/rpm, systemd user units, udev
+  for `/dev/uinput`. No Flatpak, no Snap, no root daemon, no binary
+  self-update; models are signed data verified before load.
+
 ## Forbidden
 - **No Logic in Harness**: The harness does not plan or reason; it only executes and gates.
 - **No Reasoning in Durable State**: The long-term memory store (`memory/`) persists and serves records; it never scores, ranks, summarizes, or infers. Selection is deterministic filtering over already-stored fields (`key` prefix, `tags`, `pinned`, `updated_at`) plus truncation to a token budget. Deciding what is worth remembering, and which filter suits the moment, belongs to the controller.

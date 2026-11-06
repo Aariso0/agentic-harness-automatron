@@ -12,9 +12,9 @@ Nothing here describes the *implementation*; that is
 
 | File | What it specifies | Generated? |
 |---|---|---|
-| [`requirements.md`](requirements.md) | R1–R18: numbered, testable functional requirements | No — hand-written, authoritative |
-| [`schema.md`](schema.md) | `UITreeNode` wire schema | **No — hand-maintained until `gen-schema` exists**; R14 catches drift |
-| [`protocol.md`](protocol.md) | Daemon envelope, methods, error codes, MCP mapping | **No — hand-written**; the types in `crates/harness-ipc` and `src/ipc/protocol.rs` are authoritative |
+| [`requirements.md`](requirements.md) | R1–R18: perception pipeline; R19–R28: host, agent, and safety contracts | No — hand-written, authoritative |
+| [`schema.md`](schema.md) | `UITreeNode` wire schema, plus the v2 candidate/action/consent/media shapes | **No — hand-maintained until `gen-schema` exists**; R14 catches drift |
+| [`protocol.md`](protocol.md) | Daemon envelope, methods, error codes, MCP mapping; Part II is the v2 gateway, consent, media, and control messages | **No — hand-written**; the types in `crates/harness-ipc` and `src/ipc/protocol.rs` are authoritative |
 | [`testing.md`](testing.md) | How to prove each layer works: Rust tests, socket client, MCP handshake, model wiring | No — hand-written procedure, verified on each run |
 | [`engine-gate.md`](engine-gate.md) | The blocking engine decision, and where its answer goes | No |
 | [`decisions.md`](decisions.md) | Design decisions in full, including rejections | No |
