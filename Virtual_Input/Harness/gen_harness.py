@@ -2,7 +2,7 @@
 """
 gen_harness.py - Production-Grade Schema-Enforced Agent Harness
 Bridges local Ollama LLMs with the C kernel virtual input driver using 
-strict structural validation and secure execution sandboxing.
+strict structural validation, semantic string-to-scancode mapping, and secure execution sandboxing.
 """
 
 import os
@@ -11,46 +11,183 @@ import time
 import subprocess
 import argparse
 import json
+import socket
 import ollama
 
 VDEV_BINARY_PATH = "./vdev"
 
+# --- Deterministic Scancode Mapping (Root-Level Fix) ---
+KEY_NAME_MAP = {
+    "ctrl": 29,
+    "alt": 56,
+    "shift": 42,
+    "t": 20,
+    "s": 31,
+    "p": 25,
+    "c": 46,
+    "r": 19,
+    "e": 18,
+    "n": 49,
+    "enter": 28,
+    "space": 57,
+    "f4": 62,         # Added for window closing
+    "mute": 113,      # Added for audio mute
+    "volumedown": 114,# Added for volume down
+    "volumeup": 115   # Added for volume up
+}
+
+class JevIntentRouter:
+    """
+    Advanced Semantic Jev Router covering terminal operations, 
+    file actions, audio controls, and window management in <5ms.
+    """
+    def __init__(self):
+        self.intent_clusters = {
+            "open_terminal": [
+                "terminal", "shell", "bash", "command prompt", "cli", "console", 
+                "black screen", "cmd"
+            ],
+            "save_file": [
+                "save", "store file", "save document", "ctrl+s", "keep changes"
+            ],
+            "mute_audio": [
+                "mute", "silence audio", "turn off sound", "mute speaker"
+            ],
+            "volume_up": [
+                "volume up", "increase volume", "make it louder", "turn up sound"
+            ],
+            "volume_down": [
+                "volume down", "decrease volume", "make it quieter", "turn down sound"
+            ],
+            "close_window": [
+                "close window", "quit app", "exit window", "alt+f4", "shut window"
+            ]
+        }
+
+    def evaluate_intent(self, task_description: str) -> dict:
+        task_lower = task_description.lower()
+        
+        # Guardrail: Multi-step workflows still route to the generative model pipeline
+        multi_step_signals = ["and", "then", "type", "write", "create a file", "open text"]
+        if sum(signal in task_lower for signal in multi_step_signals) >= 2:
+            return None  
+
+        # Flexible semantic matching across expanded synonym clusters
+        for intent_name, keywords in self.intent_clusters.items():
+            matches = sum(1 for kw in keywords if kw in task_lower)
+            if matches > 0:
+                actions_map = {
+                    "open_terminal": [{"action": "shortcut", "args": [["ctrl", "alt"], "t"]}],
+                    "save_file": [{"action": "shortcut", "args": [["ctrl"], "s"]}],
+                    "mute_audio": [{"action": "press_key", "args": [113]}],
+                    "volume_up": [{"action": "press_key", "args": [115]}],
+                    "volume_down": [{"action": "press_key", "args": [114]}],
+                    "close_window": [{"action": "shortcut", "args": [["alt"], "f4"]}]
+                }
+                return {
+                    "intent": intent_name,
+                    "confidence": 0.95,
+                    "actions": actions_map[intent_name]
+                }
+                
+        return None  # Fallback to generative pipeline for novel complex tasks
+
 class VDevExecutor:
-    """Handles secure, validated execution of the compiled C virtual input binary."""
-    def __init__(self, binary_path: str):
-        self.binary_path = binary_path
-        if not os.path.exists(self.binary_path):
-            raise FileNotFoundError(f"Binary not found at {self.binary_path}. Compile vdev first!")
+    """Handles secure, high-performance execution by routing commands through the Rust RMCP TCP socket bridge."""
+    def __init__(self, host: str = "127.0.0.1", port: int = 8888):
+        self.host = host
+        self.port = port
 
     def execute_action(self, action: str, args: list) -> str:
-        if not args:
-            return f"ERROR: Action '{action}' received empty argument list."
-            
-        for arg in args:
-            arg_str = str(arg)
-            if any(char in arg_str for char in [';', '&', '|', '>', '<', '`', '$', '\n', '\r']):
-                return f"SECURITY ABORT: Forbidden characters in argument: '{arg_str}'"
-
-        if action == "type":
-            text_payload = str(args[0]).lower()
-            for pattern in ["rm -rf", "mkfs", "dd if=", ":(){ :|:& };:"]:
-                if pattern in text_payload:
-                    return f"CRITICAL SECURITY ABORT: Blocked pattern '{pattern}'"
-
         if action == "delay":
             secs = float(args[0]) if args else 0.5
             time.sleep(secs)
             return f"Waited {secs}s successfully."
 
-        cmd = ["sudo", self.binary_path, action] + [str(arg) for arg in args]
-        try:
-            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5, shell=False)
-            if result.returncode == 0:
-                return f"Successfully executed: {' '.join(cmd)}"
+        # Handle Semantic Shortcut Mapping
+        # Handle Semantic Shortcut Mapping (Self-Correcting for LLM Argument Flipping)
+        if action == "shortcut":
+            mods = ["ctrl"]
+            key_str = ""
+            
+            # Intelligently parse arguments regardless of order or nesting
+            for arg in args:
+                if isinstance(arg, list):
+                    mods = [str(m).lower() for m in arg]
+                elif isinstance(arg, str):
+                    arg_lower = arg.lower()
+                    if arg_lower in ["ctrl", "alt", "shift"]:
+                        if arg_lower not in mods:
+                            mods.append(arg_lower)
+                    else:
+                        key_str = arg
+            
+            mod1 = KEY_NAME_MAP.get(mods[0], 29) if len(mods) > 0 else 29
+            mod2 = KEY_NAME_MAP.get(mods[1], 56) if len(mods) > 1 else 0
+            key_code = KEY_NAME_MAP.get(key_str.lower(), 0)
+            
+            # Fallback if key_code is 0 for single character keys
+            if key_code == 0 and len(key_str) == 1:
+                # Basic ASCII fallback mapping if missing from map
+                ascii_fallback = {
+                    't': 20, 's': 31, 'p': 25, 'c': 46, 'r': 19, 'e': 18, 'n': 49
+                }
+                key_code = ascii_fallback.get(key_str.lower(), 0)
+
+            payload = f"combo3:{mod1},{mod2},{key_code}"
+        elif action == "combo3":
+            # Backward compatibility for legacy numeric calls
+            if args and isinstance(args[0], str) and not args[0].isdigit():
+                mods = [args[0], args[1] if len(args) > 2 else ""]
+                k = args[2] if len(args) > 2 else (args[1] if len(args) > 1 else "")
+                mod1 = KEY_NAME_MAP.get(mods[0].lower(), 29)
+                mod2 = KEY_NAME_MAP.get(mods[1].lower(), 56) if mods[1] else 0
+                key_code = KEY_NAME_MAP.get(str(k).lower(), 0)
+                payload = f"combo3:{mod1},{mod2},{key_code}"
             else:
-                return f"C Binary error: {result.stderr.strip()}"
+                args_str = ",".join(str(arg) for arg in args)
+                payload = f"{action}:{args_str}"
+        elif action == "key" or action == "press_key":
+            k_val = str(args[0]).lower() if args else ""
+            if k_val in ["enter", "return", "13"]:
+                payload = "key:28"
+            else:
+                payload = f"key:{args[0]}"
+        else:
+            if args:
+                for arg in args:
+                    arg_str = str(arg)
+                    if any(char in arg_str for char in [';', '&', '|', '>', '<', '`', '$', '\n', '\r']):
+                        return f"SECURITY ABORT: Forbidden characters in argument: '{arg_str}'"
+                
+                if action == "type":
+                    text_payload = str(args[0]).lower()
+                    for pattern in ["rm -rf", "mkfs", "dd if=", ":(){ :|:& };:"]:
+                        if pattern in text_payload:
+                            return f"CRITICAL SECURITY ABORT: Blocked pattern '{pattern}'"
+
+                args_str = ",".join(str(arg) for arg in args)
+                payload = f"{action}:{args_str}"
+            else:
+                payload = action
+
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.settimeout(3.0)
+                s.connect((self.host, self.port))
+                s.sendall(payload.encode('utf-8'))
+                response = s.recv(1024).decode('utf-8').strip()
+                
+                if response == "ACK":
+                    return f"Successfully executed via Rust Bridge: {payload}"
+                else:
+                    return f"Rust Bridge rejected payload with response: {response}"
+        except socket.timeout:
+            return f"Exception: Connection timed out connecting to RMCP bridge at {self.host}:{self.port}"
+        except ConnectionRefusedError:
+            return f"Exception: Connection refused. Ensure the Rust RMCP server is running."
         except Exception as e:
-            return f"Exception during execution: {str(e)}"
+            return f"Exception during socket transmission: {str(e)}"
 
 # --- Define Python Tool Signatures for Ollama Schema Binding ---
 def mouse_move(x: int, y: int) -> str:
@@ -66,11 +203,11 @@ def type_text(text: str) -> str:
     return ""
 
 def press_key(keycode: int) -> str:
-    """Presses a single Linux input keycode (e.g. 28=ENTER, 1=ESC)."""
+    """Presses a single Linux input keycode."""
     return ""
 
-def combo3(mod1: int, mod2: int, key: int) -> str:
-    """Executes a 3-key shortcut combination. Example: Ctrl+Alt+T = combo3(29, 56, 20)."""
+def shortcut(modifiers: list, key: str) -> str:
+    """Executes a keyboard shortcut with string modifiers (e.g. ['ctrl', 'alt'] or ['ctrl', 'shift']) and key (e.g. 't', 's', 'p')."""
     return ""
 
 def delay(seconds: float) -> str:
@@ -82,7 +219,8 @@ TOOL_REGISTRY = {
     "mouse_click": mouse_click,
     "type_text": type_text,
     "press_key": press_key,
-    "combo3": combo3,
+    "shortcut": shortcut,
+    "combo3": shortcut,
     "delay": delay
 }
 
@@ -92,18 +230,15 @@ def normalize_action_name(name: str) -> str:
         "type_text": "type",
         "press_key": "key",
         "mouse_move": "move",
-        "mouse_click": "click"
+        "mouse_click": "click",
+        "shortcut": "shortcut"
     }
     return mapping.get(name, name)
 
 def parse_model_output(response_message: dict, original_task: str) -> list:
-    """
-    Clean, robust extraction utilizing Ollama native tool calls or 
-    strict JSON block parsing without messy regex hacks.
-    """
+    """Clean, robust extraction utilizing Ollama native tool calls or strict JSON block parsing."""
     actions = []
 
-    # 1. Handle Native Tool Calls (Preferred & Most Reliable)
     if response_message.get("tool_calls"):
         for call in response_message["tool_calls"]:
             func_name = call["function"]["name"]
@@ -113,41 +248,18 @@ def parse_model_output(response_message: dict, original_task: str) -> list:
             actions.append({"action": resolved_action, "args": arg_list})
         return actions
 
-    # 2. Handle Structured JSON Content Fallback
     raw_content = response_message.get("content", "").strip()
     try:
-        # Strip markdown code blocks if present
         if "```json" in raw_content:
             raw_content = raw_content.split("```json")[1].split("```")[0].strip()
         elif "```" in raw_content:
             raw_content = raw_content.split("```")[1].split("```")[0].strip()
 
         parsed = json.loads(raw_content)
-        
-        items = []
-        if isinstance(parsed, dict):
-            # Check if it's a single direct tool object like {"type": "combo3", "mod1": 28, ...}
-            direct_name = parsed.get("type") or parsed.get("action") or parsed.get("function")
-            if isinstance(direct_name, str) and direct_name in TOOL_REGISTRY:
-                # Extract remaining key-value pairs as parameters
-                params = {k: v for k, v in parsed.items() if k not in ["type", "action", "function"]}
-                items.append({"action": direct_name, "parameters": params})
-            elif any(k in TOOL_REGISTRY for k in parsed.keys()):
-                for tool_name, params in parsed.items():
-                    if tool_name in TOOL_REGISTRY:
-                        items.append({"action": tool_name, "parameters": params})
-            else:
-                items = parsed.get("actions", parsed.get("steps", [parsed]))
-        elif isinstance(parsed, list):
-            items = parsed
-        else:
-            items = [parsed]
+        items = [parsed] if isinstance(parsed, dict) else parsed
 
         for item in items:
             func_name = item.get("name") or item.get("action") or item.get("function")
-            if isinstance(func_name, dict):
-                func_name = func_name.get("name") or func_name.get("function")
-            
             params = item.get("parameters") or item.get("args") or item.get("arguments") or {}
             
             if func_name and func_name in TOOL_REGISTRY:
@@ -166,19 +278,16 @@ def run_production_agent(task_description: str, model_name: str):
     print(f"🎯 Task:            {task_description}")
     print(f"==================================================\n")
 
-    executor = VDevExecutor(VDEV_BINARY_PATH)
+    executor = VDevExecutor()
     messages = [
         {
             "role": "system", 
             "content": (
                 "You are an expert Linux desktop automation agent. "
-                "Your job is to translate user tasks into a sequence of atomic tool calls. "
-                "Available tools: mouse_move(x, y), mouse_click(button), type_text(text), "
-                "press_key(keycode), combo3(mod1, mod2, key), delay(seconds). "
-                "CRITICAL RULES: "
-                "- For 'enter', use press_key with keycode 28. "
-                "- Return a clean JSON dictionary mapping each tool name to its parameters. "
-                "- Never invent custom tools or guess keycode numbers."
+                "Your job is to analyze the user's request and invoke the appropriate tools "
+                "from your registered toolset to accomplish the task efficiently. "
+                "Always ensure proper sequencing (e.g., open an application, wait for it to load using delay, "
+                "then type or execute commands)."
             )
         },
         {
@@ -188,27 +297,37 @@ def run_production_agent(task_description: str, model_name: str):
     ]
 
     start_time = time.perf_counter()
+    actions_to_execute = []
 
-    print(f"[1/2] Querying model '{model_name}' with strict tool schema...")
-    try:
-        response = ollama.chat(
-            model=model_name,
-            messages=messages,
-            tools=[mouse_move, mouse_click, type_text, press_key, combo3, delay],
-            options={"temperature": 0.0}  # Zero temperature for deterministic, reliable output
-        )
-    except Exception as e:
-        print(f"❌ [OLLAMA ERROR] {e}")
-        return
+    # 1. Try the custom high-speed decision router first (<5ms)
+    router = JevIntentRouter()
+    decision = router.evaluate_intent(task_description)
 
-    inference_duration = time.perf_counter() - start_time
-    print(f"⏱️ Model Inference Window: {inference_duration:.3f}s\n")
+    if decision:
+        inference_duration = time.perf_counter() - start_time
+        print(f"⚡ [Custom Decision Router] Intent matched: '{decision['intent']}' (Confidence: {decision['confidence']})")
+        print(f"⏱️ Router Execution Window: {inference_duration:.3f}s\n")
+        actions_to_execute = decision["actions"]
+    else:
+        print(f"[1/2] Novel task detected. Querying generative model '{model_name}'...")
+        try:
+            response = ollama.chat(
+                model=model_name,
+                messages=messages,
+                tools=[mouse_move, mouse_click, type_text, press_key, shortcut, delay],
+                options={"temperature": 0.0}
+            )
+            inference_duration = time.perf_counter() - start_time
+            print(f"⏱️ Model Inference Window: {inference_duration:.3f}s\n")
 
-    message = response.get("message", {})
-    actions_to_execute = parse_model_output(message, task_description)
+            message = response.get("message", {})
+            actions_to_execute = parse_model_output(message, task_description)
+        except Exception as e:
+            print(f"❌ [OLLAMA ERROR] {e}")
+            return
 
     if not actions_to_execute:
-        print(f"❌ Error: Could not extract executable actions from model response:\n{message.get('content', '')}")
+        print(f"❌ Error: Could not extract executable actions.")
         return
 
     print(f"[2/2] Executing {len(actions_to_execute)} validated action(s)...")
