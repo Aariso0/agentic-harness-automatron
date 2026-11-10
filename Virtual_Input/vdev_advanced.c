@@ -58,6 +58,7 @@
 #include <signal.h>
 #include <errno.h>
 #include <linux/uinput.h>
+#include <linux/fb.h> // Required for dynamic framebuffer screen info ioctl
 
 #define DEFAULT_WIDTH  1920
 #define DEFAULT_HEIGHT 1080
@@ -71,18 +72,33 @@ typedef struct {
 
 static InputDevice g_dev = {-1, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0};
 
-/* Detect Display Surface via Linux Framebuffer */
+/* Detect Display Surface dynamically via Linux Framebuffer IOCTL */
 void detect_screen_resolution(InputDevice *dev) {
     int fb_fd = open("/dev/fb0", O_RDONLY);
     if (fb_fd >= 0) {
-        dev->has_screen = 1;
-        dev->screen_width = DEFAULT_WIDTH; // what if we want to read actual resolution from fb?
-        dev->screen_height = DEFAULT_HEIGHT; // what if the screen resolution is diffrent??
+        struct fb_var_screeninfo vinfo;
+        if (ioctl(fb_fd, FBIOGET_VSCREENINFO, &vinfo) == 0) {
+            dev->screen_width = vinfo.xres;
+            dev->screen_height = vinfo.yres;
+            dev->has_screen = 1;
+        } else {
+            // Fallback to standard defaults if ioctl fails
+            dev->screen_width = DEFAULT_WIDTH;
+            dev->screen_height = DEFAULT_HEIGHT;
+            dev->has_screen = 1;
+        }
         close(fb_fd);
     } else {
+        // Fallback if framebuffer access is restricted by compositor/permissions
         dev->has_screen = 0;
+        dev->screen_width = DEFAULT_WIDTH;
+        dev->screen_height = DEFAULT_HEIGHT;
     }
 }
+
+// Forward declarations for kernel event helpers
+int emit_evt(int fd, int type, int code, int val);
+int sync_evt(int fd);
 
 /* Safe Teardown & State Sanitization Handler */
 void cleanup_and_exit(int sig) {

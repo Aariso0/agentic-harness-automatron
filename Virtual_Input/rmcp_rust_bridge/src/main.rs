@@ -47,7 +47,7 @@ fn handle_client(mut stream: TcpStream, tx: Sender<CommandRequest>) {
 
     // Action Whitelist
     let allowed_actions = [
-        "move", "click", "type", "key", "combo3", "delay",
+        "move", "rel", "click", "type", "key", "combo3", "delay",
         "press_ctrl_alt_t", "press_ctrl_n", "press_ctrl_s", "press_ctrl_shift_p"
     ];
 
