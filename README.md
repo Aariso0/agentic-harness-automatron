@@ -288,3 +288,16 @@ cmake --build . --config Release
 The `Voice-AI.exe` binary will be produced at `build/ui/bin/Voice-AI.exe`.
 
 > **Note:** The per-package `ui/CMakeLists.txt` remains the authoritative build configuration for the UI. The root `CMakeLists.txt` is a convenience wrapper that simply `add_subdirectory(ui)`.
+
+---
+
+## License
+
+Automatron is source-available under the **Automatron Source-Available
+Commercial License (SACL) 1.0**. The full terms are in [`LICENSE`](./LICENSE).
+The public may view, use, modify, and share the source for non-commercial
+purposes; commercial use is reserved to the Licensor and requires a separate
+written grant. This is not an OSI open-source license.
+
+Third-party components keep their own licenses. Their notices and full license
+texts are in [`THIRD_PARTY_LICENSES/`](./THIRD_PARTY_LICENSES/README.md).

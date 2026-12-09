@@ -30,7 +30,7 @@ reported as a typed failure, never left half-running.
 
 ### License audit
 Checked 2026-11-03 against crates.io and the upstream project. Project model:
-**closed source, commercial**.
+**source-available, commercial under SACL 1.0**.
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|

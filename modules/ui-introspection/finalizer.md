@@ -228,7 +228,7 @@ crates/
 | `docs/protocol.md`, `docs/schema.md` | harness `docs/` | **These are the wire contract the harness README already promises.** They are the most valuable thing in this repo — do not lose them |
 | `docs/decisions.md` (D1–D14), `docs/engine-gate.md` | harness `modules/ui-introspection/ui-introspection.md` §Decisions, or the harness `docs/` | D1 (read-only), D7 (typed error), D9 (no I/O) are **binding** on the harness module |
 | `modules/*.md` (15 cards) | the harness's `modules/` — **merge with the existing `modules/ui-introspection/ui-introspection.md`**, do not overwrite it | The existing card says "use xa11y"; that row is superseded |
-| `docs/dependencies.md` (licence audit) | harness `_shared/` or the module card's licence section | The harness is closed-source commercial and allows **only permissive licences** |
+| `docs/dependencies.md` (licence audit) | harness `_shared/` or the module card's licence section | The harness is source-available commercial and allows permissive licences, with recorded exceptions |
 | `tests/conformance/` | the harness's `tests/` | R5/R6/R11/R14 suites are the harness's proof |
 | Working notes | harness-specific notes stay in the harness; this repo's history stays with the archive | Only the harness copy is live after the move |
 
@@ -331,7 +331,7 @@ move time, as a new binary `automatron-mcp`, speaking MCP over stdio.**
 *Licence:* the official MCP project is **relicensing MIT → Apache-2.0** — every
 official SDK's LICENSE file opens with the transition notice. So the harness's
 MIT preference no longer discriminates between official SDKs. Apache-2.0
-**allows selling closed-source software**; the obligations are to ship the
+**allows commercial distribution**; the obligations are to ship the
 NOTICE contents, state modifications, and not use the "MCP" trademark. That
 goes in `_shared/NOTICE.md` and costs nothing else.
 
@@ -475,7 +475,7 @@ land them all in one commit.**
 | 12 | **Backend selection** | Only `backend-fixture` is a real `UiBackend`. `backend-linux` is a prototype. | A `#[cfg(target_os = …)]` selector returning `Box<dyn UiBackend>`, `UnsupportedPlatform` for the rest. The associated `Node` type usually makes a boxed selector awkward — a small object-safe wrapper trait, or normalize to `RawNode` at the seam, is the standard fix. **Do not contort the backend to fit the facade.** |
 | 13 | **Server / MCP dispatch** | No MCP server. The harness has a Qt-UI IPC protocol. | Map the four methods onto the facade; assemble `{code,message,retryable,detail}`. |
 | 14 | **CLI** | Placeholder that `exit(1)`s. | `tree`, `find`, `doctor`, `serve`. |
-| 15 | **License** | This workspace has **no `license` field**. | The harness is closed-source commercial, permissive-only. **Settle the licence before copying the code.** |
+| 15 | **License** | This workspace has **no `license` field**. | The harness is source-available commercial, permissive-first. **Settle the licence before copying the code.** |
 
 **Rule for every seam:** if closing it means encoding a *decision* (what to
 prune, how to match, what an id means), that decision belongs to the owning
@@ -689,7 +689,7 @@ impl<B: UiBackend> Introspector<B> {
       result — including one blocked on operator consent. Nothing in Phase 5
       works until this lands.
 - [ ] **Decide the licence** for this code and fill in the missing
-      `license` field. The harness is closed-source commercial, permissive
+      `license` field. The harness is source-available commercial, permissive
       licences only. *(Do this before copying anything.)*
 - [ ] Read `docs/decisions.md` D1, D7, D9, D16 and carry them into the
       harness's module card — they are binding on the harness module.

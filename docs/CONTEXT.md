@@ -78,5 +78,5 @@ Not everything here is settled. These are unresolved and tracked in the
 | 4 | Change subscriptions | `protocol.md` (no subscription method yet) |
 | 5 | Untrusted-content marking | `schema.md` §7 (the `u` field is a proposal) |
 | 6 | Chromium / Electron coverage | `requirements.md` R3.4 assumes it holds |
-| — | Distribution model | ✅ Resolved: `dependencies.md` §2 — proprietary, commercial, closed source (2026-10-19) |
+| — | Distribution model | ✅ Resolved: `dependencies.md` §2 — source-available, commercial under SACL 1.0 (2026-12-09) |
 | — | Sensitive values in snapshots | `decisions.md` D14 — **open**, not yet a requirement |

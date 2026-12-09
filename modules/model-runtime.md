@@ -29,7 +29,7 @@ score is a normal outcome that escalates to the remote planner.
 
 ### License audit
 Checked 2026-11-03 against the crates.io registry API and the upstream
-repositories. Project model: **closed source, commercial**.
+repositories. Project model: **source-available, commercial under SACL 1.0**.
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|

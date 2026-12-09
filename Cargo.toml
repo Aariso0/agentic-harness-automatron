@@ -2,7 +2,7 @@
 name = "fs-permission-gate"
 version = "0.1.0"
 edition = "2021"
-license = "LicenseRef-Proprietary"
+license = "LicenseRef-SACL-1.0"
 description = "Agentic Desktop Automation Harness: permission gate, IPC daemon, and UI introspection."
 
 [workspace]
@@ -20,7 +20,7 @@ edition = "2021"
 rust-version = "1.88"
 publish = false
 authors = ["Automatron"]
-license = "LicenseRef-Proprietary"
+license = "LicenseRef-SACL-1.0"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Shared dependencies.

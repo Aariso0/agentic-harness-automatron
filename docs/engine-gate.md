@@ -41,7 +41,7 @@ all three platforms with CSS-like locators.
 | Ships **action verbs** (`press`, `focus`, `blur`, `toggle`, `expand`, `collapse`, `select`, `set_value`, `type_text`, `increment`, `decrement`, `show_menu`) on the same locator handle used for reads | A read-only backend must **actively withhold** them. Leaking them puts input injection inside the one component with no permission gate and no emergency stop. |
 | `default = ["cli"]` ships a CLI binary | A library consumer wants `default-features = false`. |
 | **MSRV 1.88**, 0.x versioning (0.15 → 0.16 is breaking), ~28 releases in ~6 months, single publisher | Must be pinned with `=`. "Latest" is a build-time accident waiting to happen. |
-| MIT at every published version | No licence blocker; distribution model recorded as closed-source commercial ([`dependencies.md`](dependencies.md) §2), under which MIT is acceptable. |
+| MIT at every published version | No licence blocker; distribution model recorded as source-available commercial ([`dependencies.md`](dependencies.md) §2), under which MIT is acceptable. |
 
 **None of this is a verdict.** It is the input to the spike.
 

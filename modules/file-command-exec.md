@@ -15,7 +15,7 @@ Executes filesystem and shell operations on the host OS, ensuring all actions ar
 - [tokio::process](https://docs.rs/tokio/latest/tokio/process/index.html) - Asynchronous process management to ensure the harness remains responsive during long-running commands.
 
 ### License audit
-Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **source-available, commercial under SACL 1.0** (see `_shared/project-constraints.md` § Licensing).
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|

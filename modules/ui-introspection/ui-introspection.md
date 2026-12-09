@@ -156,7 +156,8 @@ crates/
 
 ## License
 
-`LicenseRef-Proprietary` (closed-source commercial), inherited from the
-workspace. See [`LICENSE`](../../LICENSE) and
+`LicenseRef-SACL-1.0` (source-available commercial), inherited from the
+workspace. See [`LICENSE`](../../LICENSE),
+[`THIRD_PARTY_LICENSES/`](../../THIRD_PARTY_LICENSES/README.md), and
 [`_shared/project-constraints.md`](../../_shared/project-constraints.md) §
 Licensing.

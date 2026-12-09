@@ -17,7 +17,7 @@ Persists agent knowledge across sessions as plain, operator-readable records and
 - [thiserror](https://docs.rs/thiserror/) - Typed errors, consistent with the rest of the harness.
 
 ### License audit
-Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **source-available, commercial under SACL 1.0** (see `_shared/project-constraints.md` § Licensing).
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` 
 | tokio 1.36+ | `MIT` | Allowed | MIT only, no Apache duties attached. | None |
 | thiserror 1.0.x | `MIT OR Apache-2.0` | Allowed | Dual-licensed; elect MIT to avoid the NOTICE-carry-forward duty. | None |
 
-> Every dependency here is clear for a closed-source commercial product. The dual-licensed ones are clear *only because the MIT option is elected* — see the election note in `_shared/project-constraints.md` § Licensing.
+> Every dependency here is clear for a source-available commercial product. The dual-licensed ones are clear *only because the MIT option is elected* — see the election note in `_shared/project-constraints.md` § Licensing.
 
 # Excluded
 Research-ruled-out. Grouped where the reason is genuinely shared.

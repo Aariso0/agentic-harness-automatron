@@ -15,7 +15,7 @@ Manages the agent's filesystem allow-list and intercepts calls to ensure they ta
 - [tokio](https://tokio.rs/) - Manages the asynchronous pause/resume state when waiting for user consent.
 
 ### License audit
-Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **closed source, commercial** (see `_shared/project-constraints.md` § Licensing).
+Checked 2026-09-27 against the crates.io registry API and the vendored `.crate` tarballs, not against memory. Project model: **source-available, commercial under SACL 1.0** (see `_shared/project-constraints.md` § Licensing).
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|

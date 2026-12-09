@@ -128,4 +128,6 @@ Without these rules, you may experience:
 
 
 ## License
-Proprietary.
+Source-available under the Automatron Source-Available Commercial License
+(SACL) 1.0. See [`../LICENSE`](../LICENSE) and
+[`../THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).

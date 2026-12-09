@@ -1,29 +1,137 @@
-Proprietary License Notice
-==========================
+# Automatron Source-Available Commercial License (SACL) 1.0
 
-SPDX-License-Identifier: LicenseRef-Proprietary
+Copyright (c) 2026 Aaditya Soni. All rights reserved, except as expressly granted below.
 
-Copyright (c) 2026 Automatron. All rights reserved.
+## 1. Definitions
 
-This repository and the crates under `crates/` are proprietary, closed-source
-software. No license, express or implied, is granted to copy, modify, merge,
-publish, distribute, sublicense, or sell this software or its source code
-except under a separate written commercial agreement with the copyright
-holder.
+**Licensor:** Aaditya Soni.
 
-The `LicenseRef-Proprietary` identifier is used because no OSI-approved
-license text applies. It is not an open-source license.
+**Software:** Automatron, including its original source code, documentation, and project materials.
 
-Third-party dependencies remain under their own licenses. Their notices and
-the project's dependency-licensing policy are recorded in
-`_shared/project-constraints.md` (§ Licensing) and, where required,
-`_shared/NOTICE.md`. Nothing in this notice changes the terms of those
-dependencies.
+**Authorized Team Members:**
+- Aaditya Soni
+- Anay Sharma
+- Ranveer Singh Hada
+- Soumya Kushwaha
+- Kunal Chaudhary
+- Manish Kumawat
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+**Commercial Use:** Any use primarily intended for commercial advantage or monetary compensation, including selling, licensing, commercially distributing, monetizing, or offering the Software as a paid hosted service.
+
+## 2. Authorized Team Access
+
+The Licensor expressly authorizes the individuals listed in Section 1 to access, inspect, use, modify, develop, test, and contribute to Automatron as members of its development team.
+
+These individuals may:
+- Access private and public project source code.
+- Develop and modify the Software.
+- Create and test builds and releases.
+- Participate in development and maintenance.
+- Use the Software for authorized project activities.
+
+This authorization does not independently transfer copyright ownership or grant unrestricted commercial licensing authority.
+
+## 3. Permissions Granted to the Public
+
+Subject to the conditions of this License, the Licensor grants a worldwide, non-exclusive, non-transferable, royalty-free license to:
+
+- View and inspect the Software's source code.
+- Download and use the Software for personal, educational, research, and other non-commercial purposes.
+- Modify the Software for non-commercial purposes.
+- Create and distribute modified versions for non-commercial purposes.
+- Share unmodified copies for non-commercial purposes.
+
+## 4. Restrictions
+
+Without prior written permission from the Licensor, you may not:
+
+- Sell the Software or any derivative work.
+- Distribute the Software commercially.
+- Offer the Software or its derivatives as a paid service.
+- Monetize the Software or its derivatives.
+- Incorporate the Software into a commercial product or service.
+- Sublicense the Software for commercial exploitation.
+- Remove or alter copyright, attribution, or licensing notices.
+
+These restrictions apply to the Licensor's original work and do not override rights independently granted by third-party licenses.
+
+## 5. Commercial Licensing Rights
+
+The Licensor reserves the right to:
+
+- Commercially distribute and sell Automatron.
+- Offer paid licenses and subscriptions.
+- Provide commercial hosting and services.
+- Grant commercial usage rights to third parties.
+- Authorize commercial redistribution and sublicensing.
+- Enter into separate commercial licensing agreements.
+
+Commercial permissions may be granted in writing by the Licensor.
+
+Authorized Team Members may participate in commercial development on behalf of the project but may not independently grant commercial licenses unless expressly authorized in writing.
+
+## 6. Attribution and Redistribution
+
+Any permitted redistribution must:
+
+- Include this License.
+- Preserve original copyright notices.
+- Clearly identify modifications.
+- Attribute the original project and its Licensor.
+- Preserve applicable third-party copyright and license notices.
+
+Redistribution does not grant recipients additional commercial rights to the Licensor's original work.
+
+## 7. Third-Party Components
+
+Automatron may contain or depend on third-party components distributed under independent licenses, including MIT, Apache-2.0, BSD, and other licenses.
+
+Those components remain governed by their respective licenses.
+
+Nothing in this License restricts rights independently granted by third-party licenses.
+
+The Licensor does not claim exclusive ownership of third-party components.
+
+Applicable third-party copyright notices and license texts must be preserved.
+
+## 8. Contributions and Ownership
+
+Contributions submitted to Automatron remain subject to their respective copyright ownership unless otherwise agreed in writing.
+
+By submitting a contribution, you agree that it may be incorporated and distributed under this License, provided you have the necessary rights to authorize that distribution.
+
+Contributors who wish to grant the Licensor exclusive commercial licensing rights must enter into a separate Contributor License Agreement (CLA) or equivalent written agreement.
+
+Membership in the Authorized Team does not automatically transfer copyright ownership.
+
+## 9. Trademarks
+
+This License does not grant permission to use the Licensor's trademarks, logos, product names, or branding except where necessary for reasonable attribution.
+
+## 10. Termination
+
+Rights granted under this License automatically terminate if a recipient materially violates its terms.
+
+Upon termination, the recipient must stop exercising the permissions granted under this License.
+
+Rights granted under applicable third-party licenses remain unaffected.
+
+## 11. No Warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+
+TO THE EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OR DISTRIBUTION OF THE SOFTWARE.
+
+## 12. Governing Law
+
+This License shall be governed by the laws of India, without regard to its conflict-of-law principles.
+
+Any disputes arising under this License shall be subject to the jurisdiction of competent courts in India.
+
+## 13. Reservation of Rights
+
+All rights not expressly granted under this License are reserved by the Licensor.
+
+This License has no automatic expiration or conversion to an open-source license.
+
+**END OF LICENSE**

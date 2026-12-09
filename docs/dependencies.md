@@ -1,7 +1,9 @@
 # Dependencies and Licensing
 
-**Distribution model: proprietary, commercial, closed source** (recorded
-2026-10-19 — see §2). Only permissive licences are acceptable; see §1.
+**Distribution model: source-available, commercial** under the Automatron
+Source-Available Commercial License (SACL) 1.0 (recorded 2026-10-19, licence
+updated 2026-12-09 — see §2). Only permissive licences are acceptable, with
+recorded exceptions; see §1.
 
 ---
 
@@ -25,14 +27,20 @@ transitive dependencies are where surprises live.
 ### Blockers: any non-permissive licence
 
 Strong copyleft (GPL, AGPL, LGPL in a linking-sensitive position), source-available
-licences, non-commercial restrictions, unlicensed code, and any dependency with
-no licence field at all.
+licences whose terms conflict with SACL 1.0, non-commercial restrictions,
+unlicensed code, and any dependency with no licence field at all.
 
 **These are hard blockers.** The distribution model is recorded (§2):
-proprietary, commercial, closed source. A copyleft obligation cannot be honoured
-in a closed-source commercial product, so permissive licences (MIT, Apache-2.0,
-BSD) are the only acceptable answer — see
+source-available and commercial under SACL 1.0. A strong-copyleft obligation
+cannot be honoured in a commercial distribution, so permissive licences (MIT,
+Apache-2.0, BSD) remain the default answer — see
 [`_shared/project-constraints.md`](../_shared/project-constraints.md).
+
+**Recorded exception: MPL-2.0.** `option-ext` 0.2.0 is MPL-2.0, a file-level
+copyleft licence. It is compatible with a commercial distribution provided the
+source of the MPL-covered files stays available; that source is the published
+crate and this repository's `THIRD_PARTY_LICENSES/` folder. It is accepted as a
+recorded exception, not a precedent for GPL, AGPL, or LGPL dependencies.
 
 ### Pin exactly
 
@@ -43,20 +51,23 @@ visible act.
 
 ---
 
-## 2. Distribution model — **recorded 2026-10-19**
+## 2. Distribution model — **recorded 2026-10-19, updated 2026-12-09**
 
 | Question | Answer |
 |---|---|
-| Is this shipped as proprietary/commercial software? | **Yes.** Commercialised as closed source. |
-| Is it open source? | **No.** |
-| Is it distributed at all, or built and run internally? | **unknown** — still open. If distributed, the copyleft blockers above apply in full; if run purely internally, some obligations would never trigger. The safe posture (and the one the audit takes) is to assume **distributed**. |
+| Is this shipped as commercial software? | **Yes.** Commercialised under SACL 1.0, which permits non-commercial public use and reserves commercial use to the Licensor. |
+| Is it open source? | **No.** It is source-available: the source may be viewed and used non-commercially, but the licence is not OSI-approved and does not permit commercial use. |
+| Is it distributed at all, or built and run internally? | **Yes.** Source is distributed under SACL 1.0, and the built product is distributed commercially by the Licensor. |
+| Who holds the original-work copyright? | Aaditya Soni, with the Authorized Team Members listed in `LICENSE` authorised to develop and contribute. |
 
-Confirmed by the project owner, 2026-10-19. This section is the authoritative
-home for the distribution model.
+Recorded by the project owner on 2026-10-19; the distribution model was changed
+from closed-source proprietary to SACL 1.0 on 2026-12-09. This section is the
+authoritative home for the distribution model.
 
 **Consequence:** every dependency must be permissive (MIT/Apache-2.0/BSD or
-equivalent). The third row's residual uncertainty is deliberately resolved the
-conservative way: audit every package as if the binary ships to customers.
+equivalent) unless an exception is recorded above. Audit every package as if
+the binary ships to customers. Third-party notices and license texts are
+collected in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
 
 Recorded as a prerequisite for the engine gate: the candidate engine is MIT,
 which is fine under this model — but "the licence looks right" is not an audit,
@@ -78,6 +89,37 @@ and the distinction matters more here than it looks.
 **Nothing is pinned to a specific patch yet.** The table records the policy; the
 concrete pins get filled at first `cargo build` and the table updated in the same
 commit. Pinning a patch version that has never been audited is theatre.
+
+### Full resolved tree — audited 2026-12-09
+
+`cargo metadata` against the resolved [`Cargo.lock`](../Cargo.lock) enumerates
+197 packages: 15 workspace-internal path crates and 182 third-party registry
+crates. Every third-party crate declares a licence. The per-crate notice files
+and full license texts are in
+[`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
+
+| Manifest licence field | Count |
+|---|---|
+| `MIT OR Apache-2.0` | 104 |
+| `MIT` | 41 |
+| `Apache-2.0 OR MIT` | 25 |
+| `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 3 |
+| `Apache-2.0` | 2 |
+| `MIT/Apache-2.0` | 2 |
+| `Unlicense OR MIT` | 2 |
+| `(MIT OR Apache-2.0) AND Unicode-3.0` | 1 |
+| `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | 1 |
+
+No crate in the resolved tree is GPL, AGPL, SSPL, BUSL, ELv2, or
+non-commercial. Two entries need a recorded decision rather than a clean pass:
+
+- **`option-ext` 0.2.0 is MPL-2.0.** Accepted as the exception recorded in §1.
+- **`r-efi` 6.0.0 is `MIT OR Apache-2.0 OR LGPL-2.1-or-later`.** The project
+  elects MIT; no LGPL obligation is taken.
+
+The census includes target-gated packages (`winapi`, `redox_syscall`, `wasi`,
+`wasm-bindgen`, `r-efi`) that do not compile on `x86_64-unknown-linux-gnu`.
+They are audited anyway.
 
 ### Workspace-internal crates
 
@@ -189,8 +231,8 @@ not a reason to reject it. Pinning is currently outstanding.
 1. Pin with `=0.30.0`. Outstanding — the manifest still carries `version = "0.30"`.
 2. Decide `default-features`. Outstanding.
 3. Re-audit the licence at whatever version a bump lands on, tree included.
-4. §2 (distribution model) is recorded: proprietary, commercial, closed source —
-   no further licence-model blocker from this crate's side.
+4. §2 (distribution model) is recorded: source-available and commercial under
+   SACL 1.0 — no further licence-model blocker from this crate's side.
 5. This crate is **not** a resolution of the engine gate — see
    [`engine-gate.md`](engine-gate.md) and D16.
 
@@ -220,7 +262,7 @@ Evaluated **2026-09-30**. **Not yet adopted; gated.**
 2. `default-features = false` — the `cli` feature is not wanted by a library
    consumer.
 3. Licence re-audited **at the pinned version**, including the transitive tree.
-4. Distribution model confirmed (§2): closed source, commercial. Satisfied
+4. Distribution model confirmed (§2): source-available, commercial under SACL 1.0. Satisfied
    2026-10-19.
 5. The engine gate resolved. See [`engine-gate.md`](engine-gate.md).
 

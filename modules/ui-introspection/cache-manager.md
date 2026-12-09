@@ -24,7 +24,7 @@ Tracks tree revisions to detect and report staleness.
 - `std::time::{Duration, Instant}` (Standard Library)
 
 No new dependencies — std only, satisfying D9 and the permissive-only
-licence policy (the project is closed-source commercial).
+licence policy (the project is source-available commercial).
 
 ## Why this shape
 - **Staleness Detection:** Every cached tree is associated with a monotonic `revision` number. A caller can immediately tell if the tree they are holding is current or has been invalidated by a recent action. Exposed as `revision()` and `is_current(held)`.
