@@ -103,7 +103,6 @@ fn test_windows_role_mappings() {
 
 #[test]
 fn test_r3_no_silent_omission_unrecognized_role() {
-    // R3.2 / R3.3: Unrecognized role maps to Role::Generic, never dropped, and flags unrecognized
     let result = Normalizer::normalize_role_detailed("CustomUnknownWidgetRole42", Platform::Linux);
     assert_eq!(result.role, Role::Generic);
     assert!(!result.was_recognized);
@@ -126,10 +125,8 @@ fn test_arena_normalization() {
     assert_eq!(normalized_arena.len(), 3);
     assert_eq!(normalized_arena.get(r).unwrap().data.role, Role::Window);
     assert_eq!(normalized_arena.get(c1).unwrap().data.role, Role::Button);
-    // Node is NOT dropped, mapped to Role::Generic
     assert_eq!(normalized_arena.get(c2).unwrap().data.role, Role::Generic);
 
-    // Topological relationships preserved in normalized arena
     assert_eq!(normalized_arena.children_of(r).unwrap(), &[c1, c2]);
     assert_eq!(normalized_arena.parent_of(c1).unwrap(), Some(r));
 }

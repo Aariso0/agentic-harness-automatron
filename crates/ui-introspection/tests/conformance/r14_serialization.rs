@@ -23,17 +23,6 @@
 
 use ui_introspection::*;
 
-/// A small, hand-built addressed tree used by the shape and round-trip tests.
-///
-/// Shape (ids assigned by `Addresser`):
-/// ```text
-/// 0        window "App"
-/// ├─ 0.0   toolbar
-/// │  ├─ 0.0.0 button "Save"
-/// │  └─ 0.0.1 button "Cancel"
-/// └─ 0.1   pane
-///    └─ 0.1.0 text_field "Query"
-/// ```
 fn sample_addressed_tree() -> TreeNode {
     let save = TreeNode::new(
         Role::Button,
@@ -113,29 +102,23 @@ fn zero_report() -> WalkReport {
     }
 }
 
-/// Encodes the sample tree, addressing it first (R6.1 precondition).
 fn encode_sample() -> UITreeNode {
     let mut root = sample_addressed_tree();
     Addresser::assign_ids_to_tree(&mut root);
     encode_tree(&root, 42, sample_coord(), zero_report()).expect("encoding an addressed tree")
 }
 
-/// R14.1 — Minified JSON, short keys, no whitespace.
 #[test]
 fn r14_1_output_is_minified_with_short_keys() {
     let tree = encode_sample();
     let json = to_json(&tree).unwrap();
 
-    // No whitespace outside string values. The only whitespace this fixture can
-    // legally contain is inside a user-facing name; every fixture name is a
-    // single token, so *any* whitespace is a formatting defect.
     assert!(
         !json.contains(' '),
         "minified output must contain no spaces, got: {json}"
     );
     assert!(!json.contains('\n') && !json.contains('\t'));
 
-    // Top-level keys are exactly the schema's required set.
     for key in [
         "\"revision\"",
         "\"root\"",
@@ -146,23 +129,18 @@ fn r14_1_output_is_minified_with_short_keys() {
         assert!(json.contains(key), "missing top-level key {key}");
     }
 
-    // Per-node keys are exactly the short-key set from docs/schema.md §5. The
-    // fixture has nodes, so each must appear.
     for key in [
         "\"i\":", "\"r\":", "\"n\":", "\"b\":", "\"s\":", "\"k\":", "\"v\":", "\"u\":",
     ] {
         assert!(json.contains(key), "missing node key {key}");
     }
 
-    // Coordinate metadata is emitted once per snapshot, not per node: the
-    // coordinate-space key `"coord"` must not appear inside any node object.
     assert_eq!(
         json.matches("\"coord\"").count(),
         1,
         "coordinate space must be declared once per snapshot (R14.1 / schema §1)"
     );
 
-    // The state object always carries all five keys (docs/schema.md §4).
     let first_state_start = json.find("\"s\":{").expect("a state object");
     let rest = &json[first_state_start..];
     let state_end = rest.find('}').expect("state object closes");
@@ -175,26 +153,20 @@ fn r14_1_output_is_minified_with_short_keys() {
     }
 }
 
-/// R14.2 — Flat array with an id graph. Not nested subtrees.
 #[test]
 fn r14_2_nodes_are_a_flat_id_graph() {
     let tree = encode_sample();
 
-    // One entry per node, no duplication of subtree content.
     assert_eq!(
         tree.nodes.len(),
         6,
         "6 nodes: window + toolbar + pane + 3 leaves"
     );
 
-    // No node nests another node: a `WireNode` has no `children` of nodes, only
-    // an id list. Round-tripping through the flat type proves the shape.
     let json = to_json(&tree).unwrap();
     let parsed: UITreeNode = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed.nodes.len(), tree.nodes.len());
 
-    // Every child reference resolves to a node that exists in `nodes` (the id
-    // graph is closed), and no child is listed by a non-parent.
     let ids: Vec<NodeId> = tree.nodes.iter().map(|n| n.id.clone()).collect();
     for node in &tree.nodes {
         for child in &node.children {
@@ -205,10 +177,8 @@ fn r14_2_nodes_are_a_flat_id_graph() {
         }
     }
 
-    // The declared root resolves too.
     assert!(ids.contains(&tree.root), "root id must exist in `nodes`");
 
-    // The two buttons are children of the toolbar, referenced by id, not inlined.
     let toolbar = tree
         .nodes
         .iter()
@@ -221,14 +191,6 @@ fn r14_2_nodes_are_a_flat_id_graph() {
     }
 }
 
-/// R14.3 — A pruned tree serializes under 100 KB on a typical desktop.
-///
-/// Measured cost is ~200 bytes/node, dominated by the 16-hex content hash on
-/// every `NodeId` (~19 chars/id, paid twice: once as `i`, once in a parent's
-/// `k`). A realistic *pruned* desktop sits near 500 actionable nodes, which is
-/// where this ceiling bites (~100 KB). The fixture is sized to that, not to an
-/// unbounded raw walk: an unpruned tree is never shipped (R7.1), and a bigger
-/// tree blowing the budget is a pruning-scope signal, not an encoder defect.
 #[test]
 fn r14_3_typical_tree_is_under_100kb() {
     const N: usize = 500;
@@ -267,8 +229,6 @@ fn r14_3_typical_tree_is_under_100kb() {
     );
 }
 
-/// The wire payload round-trips: deserializing the JSON reconstitutes the exact
-/// same `UITreeNode`. Diffing (R15) and any consumer depend on this.
 #[test]
 fn r14_round_trip_is_lossless() {
     let tree = encode_sample();
@@ -277,11 +237,9 @@ fn r14_round_trip_is_lossless() {
     assert_eq!(parsed, tree);
 }
 
-/// Encoding reports a typed error (R5.1) when addressing was skipped, rather
-/// than silently emitting a payload with a missing id.
 #[test]
 fn r14_missing_id_is_a_typed_error() {
-    let root = sample_addressed_tree(); // deliberately NOT addressed
+    let root = sample_addressed_tree();
     let result = encode_tree(&root, 1, sample_coord(), zero_report());
     assert!(
         matches!(result, Err(EncodeError::MissingNodeId)),

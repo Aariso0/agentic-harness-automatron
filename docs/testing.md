@@ -314,4 +314,4 @@ token; tool arguments arrive as a JSON string; tool messages carry
 No action tools on the daemon's read-only `UiRequest` channel. Mutations are
 gateway tools (`ui.act`) routed through `ui-action` and the gate. No daemon
 spawning from the adapter, no model-chosen walk budget. See
-`modules/ui-introspection/mcp.md` and `docs/decisions.md` D1.
+`modules/ui-introspection/mcp.md` and `docs/decisions/` D1.

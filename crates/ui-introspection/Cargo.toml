@@ -10,14 +10,6 @@ license.workspace = true
 [lints]
 workspace = true
 
-# ─────────────────────────────────────────────────────────────────────────────
-# No I/O. The facade added by the finalizer is pure orchestration over the
-# stage crates: no transport, no socket, no CLI, no filesystem.
-#
-# The one layering exception is `backend-trait`: the facade must be generic over
-# a backend. backend-trait is a types-only leaf (it depends on the error leaf),
-# not an I/O crate. See docs/decisions.md.
-# ─────────────────────────────────────────────────────────────────────────────
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -13,44 +13,31 @@
 use serde::{Deserialize, Serialize};
 use ui_introspection::{DoctorReport, FindResult, IntrospectionError, UITreeNode};
 
-/// Default `find_element` limit, matching `docs/protocol.md` §4.
 pub fn default_limit() -> usize {
     50
 }
 
-/// A model-facing request. Wire shape: `{"method": "...", ...}`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum UiRequest {
-    /// Full or scoped tree snapshot.
     GetUiTree {
-        /// Structural path from a previous snapshot; absent means the desktop.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         root_id: Option<String>,
-        /// Whether to walk children of collapsed containers.
         #[serde(default)]
         include_collapsed: bool,
     },
-    /// Targeted selector lookup.
     FindElement {
-        /// Selector string (see `docs/protocol.md` §5).
         query: String,
-        /// Maximum number of matches; omitted means 50.
         #[serde(default = "default_limit")]
         limit: usize,
-        /// Structural path from a previous snapshot; absent means the desktop.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         root_id: Option<String>,
     },
-    /// Drop the cached snapshot and advance the revision.
     Invalidate,
-    /// Report platform/backend prerequisites.
     Doctor,
-    /// Liveness check for the request/response channel.
     Ping,
 }
 
-/// The successful half of a request/response pair.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum UiResponse {
@@ -61,22 +48,16 @@ pub enum UiResponse {
     Pong,
 }
 
-/// The wire error shape from `docs/protocol.md` §6.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WireError {
-    /// Stable protocol code, e.g. `"InvalidQuery"`.
     pub code: String,
-    /// Human-readable description.
     pub message: String,
-    /// Hint only; the caller decides whether to retry.
     pub retryable: bool,
-    /// Optional structured detail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
 
 impl WireError {
-    /// Copies the stable code, message, and retry hint from a typed error.
     pub fn from_introspection(err: &IntrospectionError) -> Self {
         Self {
             code: err.code().to_string(),
@@ -86,7 +67,6 @@ impl WireError {
         }
     }
 
-    /// The accessibility layer is not reachable.
     pub fn backend_unavailable(detail: impl Into<String>) -> Self {
         Self {
             code: "BackendUnavailable".to_string(),
@@ -96,7 +76,6 @@ impl WireError {
         }
     }
 
-    /// A well-formed parameter carried a wrong value.
     pub fn invalid_argument(message: impl Into<String>) -> Self {
         Self {
             code: "InvalidArgument".to_string(),
@@ -106,7 +85,6 @@ impl WireError {
         }
     }
 
-    /// A bug on the daemon side.
     pub fn internal(message: impl Into<String>) -> Self {
         Self {
             code: "Internal".to_string(),
@@ -116,7 +94,6 @@ impl WireError {
         }
     }
 
-    /// No UI backend was selected for this daemon (`--ui-backend none`).
     pub fn no_backend() -> Self {
         Self::backend_unavailable(
             "no UI backend is configured; start the daemon with `--ui-backend fixture` \
@@ -124,7 +101,6 @@ impl WireError {
         )
     }
 
-    /// Builds an error from the v2 vocabulary in `docs/protocol.md` §19.
     pub fn coded(code: impl Into<String>, message: impl Into<String>, retryable: bool) -> Self {
         Self {
             code: code.into(),
@@ -134,8 +110,6 @@ impl WireError {
         }
     }
 
-    /// The tool is not in the live catalog (never registered, or its server
-    /// crashed and was removed).
     pub fn tool_not_found(name: &str) -> Self {
         Self::coded(
             "ToolNotFound",
@@ -144,7 +118,6 @@ impl WireError {
         )
     }
 
-    /// The server is known but cannot serve a call right now.
     pub fn server_unavailable(server: &str) -> Self {
         Self::coded(
             "ServerUnavailable",
@@ -153,7 +126,6 @@ impl WireError {
         )
     }
 
-    /// The user refused a mutation. The same call must not be retried.
     pub fn consent_denied(tool: &str) -> Self {
         Self::coded(
             "ConsentDenied",
@@ -162,12 +134,10 @@ impl WireError {
         )
     }
 
-    /// A kill or cancel aborted the call.
     pub fn cancelled() -> Self {
         Self::coded("Cancelled", "the call was cancelled", true)
     }
 
-    /// The call exceeded its deadline.
     pub fn timed_out(seconds: u64) -> Self {
         Self::coded(
             "Timeout",
@@ -177,33 +147,22 @@ impl WireError {
     }
 }
 
-/// Lifecycle phase of one tool call, for `docs/protocol.md` §16 `tool_event`.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolPhase {
-    /// The gateway accepted the call and is about to dispatch it.
     Started,
-    /// The call returned (successfully or with a typed tool-level error).
     Finished,
 }
 
-/// A tool-call lifecycle broadcast. Display data only: the UI must not derive
-/// consent from it, and the agent never sees it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ToolEvent {
-    /// The task that issued the call, when one is in flight.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_id: Option<String>,
-    /// Namespaced server id, e.g. `ui`.
     pub server: String,
-    /// Bare tool name on that server, e.g. `get_ui_tree`.
     pub tool: String,
-    /// Start or finish.
     pub phase: ToolPhase,
-    /// Present on the finished phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ok: Option<bool>,
-    /// Present when the finished call failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<WireError>,
 }
@@ -223,8 +182,6 @@ impl std::fmt::Display for WireError {
 impl std::error::Error for WireError {}
 
 #[cfg(test)]
-// `panic!` is how these tests fail; the workspace's clippy `panic` warn is for
-// production code.
 #[allow(clippy::panic)]
 mod tests {
     use super::*;

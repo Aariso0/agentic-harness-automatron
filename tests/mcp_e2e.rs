@@ -58,9 +58,6 @@ fn gate() -> FsPermissionGate {
     )
 }
 
-/// Waits until the daemon has bound its socket. The daemon reports bind
-/// failures by returning from its task, which the caller checks after the
-/// timeout.
 async fn wait_for_socket(path: &str) {
     for _ in 0..200 {
         if Path::new(path).exists() {
@@ -103,7 +100,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
 
     let client = ().serve(client_transport).await?;
 
-    // ── The tool surface the model sees ────────────────────────────────────
     let tools = client.list_tools(None).await?;
     let mut names: Vec<String> = tools
         .tools
@@ -116,7 +112,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
         vec!["doctor", "find_element", "get_ui_tree", "invalidate"]
     );
 
-    // ── get_ui_tree: the whole fixture, as structured content ─────────────
     let tree = client
         .call_tool(CallToolRequestParams::new("get_ui_tree"))
         .await?;
@@ -127,7 +122,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
     assert!(!nodes.is_empty());
     assert!(nodes.iter().any(|node| node["n"].as_str() == Some("Save")));
 
-    // ── find_element: targeted lookup, with a fresh revision ───────────────
     let mut arguments = serde_json::Map::new();
     arguments.insert(
         "query".to_string(),
@@ -141,7 +135,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
     assert_eq!(found["matched"].as_array().expect("matched").len(), 1);
     assert!(found["revision"].as_u64().expect("revision") > 0);
 
-    // ── A malformed selector is an error, not an empty success ────────────
     let mut bad = serde_json::Map::new();
     bad.insert(
         "query".to_string(),
@@ -155,7 +148,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
     assert_eq!(malformed["code"], "InvalidQuery");
     assert_eq!(malformed["retryable"], false);
 
-    // ── invalidate: advances the revision ─────────────────────────────────
     let invalidated = client
         .call_tool(CallToolRequestParams::new("invalidate"))
         .await?;
@@ -167,7 +159,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
             > 0
     );
 
-    // ── doctor: the backend answers ───────────────────────────────────────
     let doctor = client
         .call_tool(CallToolRequestParams::new("doctor"))
         .await?;
@@ -183,9 +174,6 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
     Ok(())
 }
 
-/// The daemon outlives its clients: the MCP server may disconnect between
-/// turns and a later call still works. This is the property that made the MCP
-/// server stateless and the daemon long-lived.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn daemon_still_answers_after_a_client_disconnects() -> TestResult {
     let socket = temp_socket_path();
@@ -202,7 +190,6 @@ async fn daemon_still_answers_after_a_client_disconnects() -> TestResult {
 
     wait_for_socket(&socket).await;
 
-    // First client: one call, then disconnect.
     let first = HarnessClient::new(socket.clone());
     let response = first
         .call(harness_ipc::UiRequest::Ping)
@@ -210,7 +197,6 @@ async fn daemon_still_answers_after_a_client_disconnects() -> TestResult {
         .expect("first client");
     assert_eq!(response, harness_ipc::UiResponse::Pong);
 
-    // Second client: the daemon kept its cache and revision counter.
     let second = HarnessClient::new(socket.clone());
     let response = second
         .call(harness_ipc::UiRequest::GetUiTree {

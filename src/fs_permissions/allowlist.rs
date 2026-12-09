@@ -5,12 +5,10 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
-/// File-name extensions that always denote credential material.
 const SECRET_SUFFIXES: &[&str] = &[
     "key", "pem", "p12", "pfx", "jks", "keystore", "ppk", "asc", "kdbx", "ovpn",
 ];
 
-/// Exact file names that always denote credential material.
 const SECRET_NAMES: &[&str] = &[
     ".netrc",
     "_netrc",
@@ -24,30 +22,14 @@ const SECRET_NAMES: &[&str] = &[
     "id_ed25519",
 ];
 
-/// Private-key basenames matched with any trailing suffix except `.pub`.
 const SECRET_KEY_BASENAMES: &[&str] = &["id_rsa"];
 
-/// Whether `target_path` names credential material itself.
-///
-/// This is the second half of the absolute policy floor (the first half being
-/// `rullama_permission::PolicyEngine`). It is deliberately **not**
-/// configurable: no entry in `config/permissions.json` can widen or narrow it,
-/// and no credential — however valid — releases it. Handing an agent a private
-/// key would defeat the Credential Gate entirely, because that key is the very
-/// thing the gate exists to protect.
-///
-/// Public counterparts are deliberately absent: `.pub` and `.crt` are
-/// publishable, so they stay reachable through the normal tiers.
 pub fn is_credential_material(target_path: &Path) -> bool {
     let Some(name) = target_path.file_name().and_then(|n| n.to_str()) else {
-        // No usable final component (e.g. `/`, `..`, or non-UTF-8): not a
-        // secret file name, so the normal tiers decide.
         return false;
     };
     let lower = name.to_ascii_lowercase();
 
-    // `.env` and `.env.*`. The engine already blocks these; repeated here so the
-    // floor cannot weaken if engine defaults ever change.
     if lower == ".env" || lower.starts_with(".env.") {
         return true;
     }
@@ -63,15 +45,12 @@ pub fn is_credential_material(target_path: &Path) -> bool {
         return true;
     }
 
-    // Suffix match on the final extension only, so `key` does not swallow
-    // `monkey.png` and `pem` does not swallow `readme.pem.md`.
     match lower.rsplit_once('.') {
         Some((_stem, ext)) => SECRET_SUFFIXES.contains(&ext),
         None => false,
     }
 }
 
-/// The type of filesystem operation being evaluated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PathOperation {
@@ -92,7 +71,6 @@ impl fmt::Display for PathOperation {
     }
 }
 
-/// Serializable configuration matching `config/permissions.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AllowListConfig {
     #[serde(default)]
@@ -113,11 +91,6 @@ pub struct AllowListConfig {
     pub can_delete: bool,
     #[serde(default = "default_true")]
     pub can_create_dirs: bool,
-    /// Master switch for the Credential Gate on `high_risk_paths` matches.
-    ///
-    /// When `false`, high-risk paths fall back to the Tier 1 General Consent Gate.
-    /// Matches against `denied_paths` always require a credential regardless of
-    /// this flag.
     #[serde(default = "default_true")]
     pub require_password_for_high_risk: bool,
 }
@@ -154,64 +127,38 @@ impl Default for AllowListConfig {
     }
 }
 
-/// A session-scoped unlock created by a successful Credential Gate validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CredentialGrant {
-    /// Exactly this file path was unlocked. Siblings stay locked.
     ExactFile,
-    /// This directory and everything beneath it was unlocked.
     DirectoryTree,
 }
 
-/// The result of an allowlist evaluation against a target path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AllowCheckResult {
-    /// Permitted by an in-scope allow pattern or by a session credential grant.
     Allowed,
-    /// ABSOLUTE deny: a filesystem capability is globally disabled.
-    ///
-    /// This is the only non-promptable outcome in this enum. It is never
-    /// overridable by a credential or by operator consent.
     Denied { reason: String },
-    /// Tier 2 — Credential Gate.
-    ///
-    /// The path matched `denied_paths` or `high_risk_paths` and therefore bypasses
-    /// the Tier 1 General Consent Gate. A valid credential from the secret manager
-    /// is required before access is granted.
     HighRisk {
-        /// The configured pattern that triggered the credential requirement.
         matched_pattern: String,
-        /// `true` when the match came from `denied_paths`, i.e. the credential is
-        /// being used to override an explicit deny-override rule for this session.
         overrode_deny: bool,
     },
-    /// Tier 1 — out of scope and unrestricted; requires general operator consent.
     OutOfScope,
 }
 
 impl AllowCheckResult {
-    /// Whether this result routes to the Tier 2 Credential Gate.
     pub fn needs_credential(&self) -> bool {
         matches!(self, AllowCheckResult::HighRisk { .. })
     }
 }
 
-/// Core AllowList policy structure wrapping `rullama_permission` capabilities.
 #[derive(Debug, Clone)]
 pub struct AllowList {
     pub capabilities: FilesystemCapabilities,
     pub high_risk_patterns: Vec<PathPattern>,
     config: AllowListConfig,
-    /// Session-only Credential Gate unlocks, keyed by the granted path.
-    ///
-    /// Deliberately NOT part of `AllowListConfig`, so it is never serialized back
-    /// into `config/permissions.json`. Factory config stays factory config; these
-    /// grants live and die with the process.
     credential_grants: HashMap<String, CredentialGrant>,
 }
 
 impl AllowList {
-    /// Create an `AllowList` from configuration.
     pub fn from_config(config: AllowListConfig) -> Self {
         let read_patterns: Vec<PathPattern> = config
             .read_paths
@@ -256,37 +203,19 @@ impl AllowList {
         }
     }
 
-    /// Load configuration from a JSON file.
     pub fn load_from_file(path: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let content = fs::read_to_string(path)?;
         let config: AllowListConfig = serde_json::from_str(&content)?;
         Ok(Self::from_config(config))
     }
 
-    /// Persist current configuration back to a JSON file.
-    ///
-    /// Session credential grants are intentionally excluded.
     pub fn save_to_file(&self, path: impl AsRef<Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let json = serde_json::to_string_pretty(&self.config)?;
         fs::write(path, json)?;
         Ok(())
     }
 
-    /// Check a target path and operation.
-    ///
-    /// Note: this covers tiers 1-5 only. The absolute floor (tier 0 — the
-    /// policy engine plus [`is_credential_material`]) is applied by
-    /// [`crate::FsPermissionGate::check_permission`], because it must precede
-    /// the credential-grant lookup below.
-    ///
-    /// Evaluation order (see `modules/fs-permission-gate.md` → Policy Enforcement Tiers):
-    /// 1. Capability kill-switch — absolute, never promptable.
-    /// 2. Session credential grant — honours a path already unlocked this session.
-    /// 3. `denied_paths` scan — routes to the Credential Gate as a deny-override.
-    /// 4. `high_risk_paths` scan — routes to the Credential Gate.
-    /// 5. Allowlist — in-scope grant, else `OutOfScope` for general consent.
     pub fn check_path(&self, target_path: &Path, op: PathOperation) -> AllowCheckResult {
-        // 1. Capability kill-switch (absolute).
         match op {
             PathOperation::Delete if !self.capabilities.can_delete => {
                 return AllowCheckResult::Denied {
@@ -303,20 +232,14 @@ impl AllowList {
 
         let normalized_paths = self.normalize_candidates(target_path);
 
-        // 2. Already unlocked by a valid credential earlier in this session.
-        //    Checked BEFORE the restricted scan: a grant is a cached
-        //    authorization, so re-prompting would make it useless.
         if self.matches_credential_grant(&normalized_paths) {
             return AllowCheckResult::Allowed;
         }
 
-        // 3 & 4. Restricted-path scan. `denied_paths` is scanned first so that a
-        // path matching both sets is classified as the stricter deny-override.
         if let Some(restricted) = self.scan_restricted(&normalized_paths) {
             return restricted;
         }
 
-        // 5. Allowlist check (Tier 1 in-scope).
         let mut allowed = false;
         for path_str in &normalized_paths {
             let patterns = match op {
@@ -344,7 +267,6 @@ impl AllowList {
         }
     }
 
-    /// Scan candidates against `denied_paths` then `high_risk_paths`.
     fn scan_restricted(&self, candidates: &[String]) -> Option<AllowCheckResult> {
         for path_str in candidates {
             for pattern in &self.capabilities.denied_paths {
@@ -371,10 +293,6 @@ impl AllowList {
         None
     }
 
-    /// Whether the path matches a `high_risk_paths` pattern specifically.
-    ///
-    /// Does not consider `denied_paths`; use [`AllowList::check_path`] for the
-    /// full tier decision.
     pub fn is_high_risk(&self, target_path: &Path) -> bool {
         let candidates = self.normalize_candidates(target_path);
         candidates
@@ -382,7 +300,6 @@ impl AllowList {
             .any(|path_str| self.high_risk_patterns.iter().any(|p| p.matches(path_str)))
     }
 
-    /// Whether the path matches a `denied_paths` pattern specifically.
     pub fn is_denied(&self, target_path: &Path) -> bool {
         let candidates = self.normalize_candidates(target_path);
         candidates
@@ -390,10 +307,6 @@ impl AllowList {
             .any(|path_str| self.capabilities.denied_paths.iter().any(|p| p.matches(path_str)))
     }
 
-    /// Record a session-scoped Credential Gate unlock.
-    ///
-    /// Scope rule: a file grant covers ONLY that exact file, never its parent
-    /// directory glob. A directory grant covers the directory and its subtree.
     pub fn grant_credential(&mut self, target_path: &Path) {
         let key = Self::grant_key(target_path);
         let kind = if target_path.is_dir() {
@@ -404,26 +317,19 @@ impl AllowList {
         self.credential_grants.insert(key, kind);
     }
 
-    /// Whether a session credential grant already covers this path.
     pub fn has_credential_grant(&self, target_path: &Path) -> bool {
         let candidates = self.normalize_candidates(target_path);
         self.matches_credential_grant(&candidates)
     }
 
-    /// Read-only view of the session credential grants.
     pub fn credential_grants(&self) -> &HashMap<String, CredentialGrant> {
         &self.credential_grants
     }
 
-    /// Drop every session credential grant (kill-switch / scope reset).
     pub fn clear_credential_grants(&mut self) {
         self.credential_grants.clear();
     }
 
-    /// Expand the allowed path set at runtime for this session.
-    ///
-    /// Only the Tier 1 General Consent Gate may call this. Credential Gate
-    /// grants must use [`AllowList::grant_credential`] instead.
     pub fn expand_allowed_path(&mut self, pattern_str: &str, op: PathOperation) {
         let pattern = PathPattern::new(pattern_str);
         match op {
@@ -442,7 +348,6 @@ impl AllowList {
         }
     }
 
-    /// Access the underlying configuration.
     pub fn config(&self) -> &AllowListConfig {
         &self.config
     }
@@ -476,7 +381,6 @@ impl AllowList {
         }
     }
 
-    /// Returns multiple candidate string representations of a path to support glob matching.
     fn normalize_candidates(&self, path: &Path) -> Vec<String> {
         let mut candidates = Vec::new();
 
@@ -485,7 +389,6 @@ impl AllowList {
             candidates.push(raw_str.clone());
         }
 
-        // Strip leading ./
         if let Some(stripped) = raw_str.strip_prefix("./") {
             let s = stripped.to_string();
             if !candidates.contains(&s) {
@@ -493,14 +396,12 @@ impl AllowList {
             }
         }
 
-        // Canonicalized if exists
         if let Ok(canonical) = path.canonicalize() {
             let canon_str = canonical.to_string_lossy().replace('\\', "/");
             if !candidates.contains(&canon_str) {
                 candidates.push(canon_str);
             }
         } else {
-            // Absolute path fallback
             if let Ok(current_dir) = std::env::current_dir() {
                 let abs = current_dir.join(path);
                 let abs_str = abs.to_string_lossy().replace('\\', "/");
@@ -527,7 +428,6 @@ mod tests {
         };
         let allowlist = AllowList::from_config(config);
 
-        // Even a high-risk path cannot be unlocked when the capability is off.
         let path = Path::new("/vault/keys.json");
         match allowlist.check_path(path, PathOperation::Delete) {
             AllowCheckResult::Denied { reason } => assert!(reason.contains("Deletion")),
@@ -547,13 +447,11 @@ mod tests {
 
         let allowlist = AllowList::from_config(config);
 
-        // In-scope allowed file
         assert_eq!(
             allowlist.check_path(Path::new("/project/src/main.rs"), PathOperation::Read),
             AllowCheckResult::Allowed
         );
 
-        // Deny match -> Credential Gate, flagged as a deny-override
         match allowlist.check_path(Path::new("/project/.git/config"), PathOperation::Read) {
             AllowCheckResult::HighRisk { overrode_deny, matched_pattern } => {
                 assert!(overrode_deny);
@@ -565,7 +463,6 @@ mod tests {
 
     #[test]
     fn test_deny_scanned_before_high_risk() {
-        // A path matching both sets must be classified as the stricter deny-override.
         let config = AllowListConfig {
             read_paths: vec![],
             write_paths: vec![],
@@ -593,13 +490,11 @@ mod tests {
 
         let allowlist = AllowList::from_config(config);
 
-        // Unrestricted out-of-scope -> Tier 1 General Consent Gate
         assert_eq!(
             allowlist.check_path(Path::new("/var/log/app.log"), PathOperation::Read),
             AllowCheckResult::OutOfScope
         );
 
-        // High-risk -> Tier 2 Credential Gate
         assert_eq!(
             allowlist.check_path(Path::new("/vault/master.key"), PathOperation::Read),
             AllowCheckResult::HighRisk {
@@ -621,7 +516,6 @@ mod tests {
 
         let allowlist = AllowList::from_config(config);
 
-        // In read_paths, but high-risk must win: Credential Gate first.
         assert_eq!(
             allowlist.check_path(Path::new("/vault/secret_keys.json"), PathOperation::Read),
             AllowCheckResult::HighRisk {
@@ -630,7 +524,6 @@ mod tests {
             }
         );
 
-        // Standard allowed file, no restricted match
         assert_eq!(
             allowlist.check_path(Path::new("/workspace/code.rs"), PathOperation::Read),
             AllowCheckResult::Allowed
@@ -649,13 +542,11 @@ mod tests {
 
         allowlist.grant_credential(Path::new("/secure/db.sqlite"));
 
-        // The granted file itself is now allowed...
         assert_eq!(
             allowlist.check_path(Path::new("/secure/db.sqlite"), PathOperation::Write),
             AllowCheckResult::Allowed
         );
 
-        // ...but its SIBLING must stay behind the Credential Gate.
         assert!(allowlist
             .check_path(Path::new("/secure/other.sqlite"), PathOperation::Write)
             .needs_credential());
@@ -671,7 +562,6 @@ mod tests {
             ..Default::default()
         });
 
-        // Path does not exist on disk, so grant it explicitly as a tree.
         allowlist
             .credential_grants
             .insert("/secure/inner".to_string(), CredentialGrant::DirectoryTree);
@@ -680,7 +570,6 @@ mod tests {
             allowlist.check_path(Path::new("/secure/inner/file.txt"), PathOperation::Read),
             AllowCheckResult::Allowed
         );
-        // Prefix must be a real path boundary, not a string prefix.
         assert!(allowlist
             .check_path(Path::new("/secure/innerother.txt"), PathOperation::Read)
             .needs_credential());

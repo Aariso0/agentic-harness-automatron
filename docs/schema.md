@@ -165,7 +165,7 @@ Children are referenced by id, not inlined. Two reasons, both load-bearing:
 1. **Size.** A pruned parent does not re-serialize its children, and no subtree
    is ever duplicated.
 2. **Diffability.** Diffing two snapshots becomes a set operation over ids
-   instead of a tree comparison. See `docs/decisions.md`.
+   instead of a tree comparison. See `docs/decisions/`.
 
 ---
 
@@ -234,7 +234,7 @@ UI and breaks the caller for no safety gain. The marking is the correct layer.
 
 > The exact marking scheme is **open question 5** and it affects whatever consumes
 > this crate — it is not settled here. `u` is a proposal. If a consumer disagrees,
-> change it deliberately and record the change in `docs/decisions.md`.
+> change it deliberately and record the change in `docs/decisions/`.
 
 ---
 
@@ -333,7 +333,7 @@ So the ceiling holds for a realistic **pruned** desktop (~500 actionable nodes)
 and is exceeded by a 1000-node tree. That is expected: a 1000-node *pruned* tree
 means pruning is not aggressive enough. It is a pruning bug, not a budget
 problem — raise the budget only with a measurement attached, and record it in
-`docs/decisions.md`. The R14.3 conformance test uses a 500-node fixture as the
+`docs/decisions/`. The R14.3 conformance test uses a 500-node fixture as the
 "typical desktop" and asserts the ceiling against it.
 
 ---

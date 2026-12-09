@@ -42,7 +42,6 @@ async fn test_allowed_path_decision() {
         None,
     );
 
-    // Reading allowed file
     let dec = gate
         .check_permission(Some("agent-1"), Path::new("/workspace/src/main.rs"), PathOperation::Read)
         .await;
@@ -63,7 +62,6 @@ async fn test_capability_kill_is_absolute() {
         ..Default::default()
     };
 
-    // Even a correct credential must not unlock a disabled capability.
     let gate = FsPermissionGate::new(
         AllowList::from_config(config),
         Arc::clone(&audit),
@@ -101,7 +99,6 @@ async fn test_deny_override_audit_classification() {
         ..Default::default()
     };
 
-    // No credential configured => the gate can never be satisfied.
     let gate = FsPermissionGate::new(
         AllowList::from_config(config),
         Arc::clone(&audit),
@@ -115,7 +112,6 @@ async fn test_deny_override_audit_classification() {
         .await;
     assert!(!dec.is_granted());
 
-    // A failed credential is a non-repudiable auth failure, not a plain deny.
     assert_eq!(
         audit.read_recent(1).unwrap()[0].outcome,
         DecisionOutcome::DeniedHighRiskAuthFailed
@@ -148,11 +144,9 @@ async fn test_async_consent_and_scope_expansion() {
         None,
     );
 
-    // Spawn task to simulate UI operator approval
     tokio::spawn(async move {
         if let Some((req, resp_tx)) = rx.recv().await {
             assert_eq!(req.path, PathBuf::from("/workspace/images/logo.png"));
-            // Tier 1 general consent: no credential challenge.
             assert!(!req.is_high_risk);
             assert!(!req.requires_password);
             let response = ConsentResponse {
@@ -171,7 +165,6 @@ async fn test_async_consent_and_scope_expansion() {
         .await;
     assert_eq!(dec, PermissionDecision::Granted);
 
-    // After session expansion, subsequent checks for this directory should be allowed immediately
     let dec2 = gate
         .check_permission(Some("agent-ui"), Path::new("/workspace/images/other.png"), PathOperation::Read)
         .await;
@@ -179,10 +172,6 @@ async fn test_async_consent_and_scope_expansion() {
 
     let _ = fs::remove_dir_all(dir);
 }
-
-// ---------------------------------------------------------------------------
-// Tier 2 — Credential Gate
-// ---------------------------------------------------------------------------
 
 #[tokio::test]
 async fn test_high_risk_bypasses_general_consent() {
@@ -210,7 +199,6 @@ async fn test_high_risk_bypasses_general_consent() {
 
     tokio::spawn(async move {
         if let Some((req, resp_tx)) = rx.recv().await {
-            // Credential Gate challenge, not a general Yes/No.
             assert!(req.is_high_risk);
             assert!(req.requires_password);
             let response = ConsentResponse {
@@ -224,10 +212,6 @@ async fn test_high_risk_bypasses_general_consent() {
         }
     });
 
-    // In read_paths, yet high-risk wins and demands a credential.
-    // NB: the name is deliberately NOT `*.key`/`*.pem` — those are credential
-    // material and die on the absolute floor before the Credential Gate is
-    // ever reached (see `floor_blocks_credential_material_*`).
     let dec = gate
         .check_permission(Some("agent-sec"), Path::new("/vault/archive.bin"), PathOperation::Read)
         .await;
@@ -262,7 +246,6 @@ async fn test_credential_gate_invalid_password_denies() {
         None,
     );
 
-    // Spawn UI handler sending wrong password
     tokio::spawn(async move {
         if let Some((req, resp_tx)) = rx.recv().await {
             assert!(req.is_high_risk);
@@ -301,7 +284,6 @@ async fn test_credential_gate_missing_password_denies() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
 
-    // Handler presents nothing at all.
     let gate = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
             read_paths: vec![],
@@ -353,8 +335,6 @@ async fn test_credential_grant_persists_for_session() {
         PermissionDecision::Granted
     );
 
-    // A handler that now presents nothing must not matter: the session grant
-    // already unlocked this exact path.
     let decoy = FsPermissionGate::new(
         gate.allowlist().read().await.clone(),
         Arc::clone(&audit),
@@ -368,7 +348,6 @@ async fn test_credential_grant_persists_for_session() {
         PermissionDecision::Granted
     );
 
-    // Exact-path scope: a sibling file stays behind the Credential Gate.
     let sibling = decoy
         .check_permission(Some("a"), Path::new("/secure/other.sqlite"), PathOperation::Read)
         .await;
@@ -385,9 +364,6 @@ async fn test_credential_overrides_denied_paths_for_session() {
     let config = AllowListConfig {
         read_paths: vec!["/workspace/**".into()],
         write_paths: vec!["/workspace/**".into()],
-        // Explicitly excluded, but the operator wants it for this session.
-        // Deliberately NOT `.env` or `*.key`: those are blocked absolutely at the
-        // rullama policy-engine layer and can never be credential-overridden.
         denied_paths: vec!["/workspace/private/**".into()],
         high_risk_paths: vec![],
         ..Default::default()
@@ -406,7 +382,6 @@ async fn test_credential_overrides_denied_paths_for_session() {
         .await;
     assert_eq!(dec, PermissionDecision::Granted);
 
-    // Recorded distinctly for non-repudiation.
     assert_eq!(
         audit.read_recent(1).unwrap()[0].outcome,
         DecisionOutcome::GrantedCredentialOverride
@@ -434,8 +409,6 @@ async fn test_engine_denied_path_is_never_credential_overridable() {
         None,
     );
 
-    // Blocked at the policy-engine layer: no credential can release it, and the
-    // General Consent Gate never gets a chance to widen it either.
     let dec = gate
         .check_permission(Some("a"), Path::new("/workspace/.env"), PathOperation::Read)
         .await;
@@ -459,7 +432,6 @@ async fn test_consent_channel_timeout_denies() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
 
-    // A channel whose receiver is dropped => nobody ever answers.
     let (tx, rx) = mpsc::channel::<(ConsentRequest, oneshot::Sender<ConsentResponse>)>(10);
     drop(rx);
 
@@ -501,7 +473,6 @@ async fn test_high_risk_master_switch_falls_back_to_general_consent() {
         write_paths: vec![],
         denied_paths: vec![],
         high_risk_paths: vec!["/secure/**".into()],
-        // High-risk degrades to a plain Yes/No prompt...
         require_password_for_high_risk: false,
         ..Default::default()
     };
@@ -518,7 +489,6 @@ async fn test_high_risk_master_switch_falls_back_to_general_consent() {
         .check_permission(Some("a"), Path::new("/secure/db.sqlite"), PathOperation::Read)
         .await;
     assert_eq!(dec, PermissionDecision::Granted);
-    // General consent, not a credential override.
     assert_eq!(
         audit.read_recent(1).unwrap()[0].outcome,
         DecisionOutcome::GrantedUserConsent
@@ -532,7 +502,6 @@ async fn test_deny_override_ignores_master_switch() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
 
-    // A deny match must ALWAYS demand a credential, even with the switch off.
     let config = AllowListConfig {
         read_paths: vec![],
         write_paths: vec![],
@@ -545,7 +514,6 @@ async fn test_deny_override_ignores_master_switch() {
     let gate = FsPermissionGate::new(
         AllowList::from_config(config),
         Arc::clone(&audit),
-        // Presents nothing => must fail.
         Arc::new(AutomatedConsentHandler::new(true, None)),
         vault("pw"),
         None,

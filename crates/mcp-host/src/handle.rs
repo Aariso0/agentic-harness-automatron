@@ -15,17 +15,12 @@ use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServerHandler, ServiceExt};
 use tokio::task::JoinHandle;
 
-/// One mounted server.
 #[derive(Clone)]
 pub enum ServerHandle {
-    /// A first-party `rmcp` server in this process, reached over a duplex pair.
     InProcess(InProcessServer),
 }
 
 impl ServerHandle {
-    /// Spawns `handler` as an `rmcp` server on a duplex pair and keeps the
-    /// client half. The pair is in memory: no socket, no serialization hop
-    /// outside the process.
     pub async fn mount_in_process<H>(handler: H) -> Result<Self, WireError>
     where
         H: ServerHandler,
@@ -53,38 +48,30 @@ impl ServerHandle {
         }))
     }
 
-    /// True once the transport closed or the service was cancelled.
     pub fn is_closed(&self) -> bool {
         match self {
             Self::InProcess(inner) => inner.service.is_closed(),
         }
     }
 
-    /// Every tool the server declares, in wire order.
     pub async fn tools(&self) -> Result<Vec<Tool>, WireError> {
         match self {
             Self::InProcess(inner) => inner.list_all_tools().await,
         }
     }
 
-    /// The client half, for dispatching a call.
     pub fn service(&self) -> &Arc<RunningService<RoleClient, ()>> {
         match self {
             Self::InProcess(inner) => &inner.service,
         }
     }
 
-    /// Stops the server side. Safe to call more than once.
     pub fn abort(&self) {
         match self {
             Self::InProcess(inner) => inner.abort(),
         }
     }
 
-    /// Cancels the in-flight service and stops the server task.
-    ///
-    /// Used by [`crate::McpHost::unmount`] and by the health sweep when a
-    /// transport has already closed.
     pub fn close(&self) {
         match self {
             Self::InProcess(inner) => {
@@ -95,7 +82,6 @@ impl ServerHandle {
     }
 }
 
-/// The pieces of an in-process mount.
 #[derive(Clone)]
 pub struct InProcessServer {
     service: Arc<RunningService<RoleClient, ()>>,
@@ -103,8 +89,6 @@ pub struct InProcessServer {
 }
 
 impl InProcessServer {
-    /// Pages through `tools/list` so a server with many tools is not truncated
-    /// at the first page.
     async fn list_all_tools(&self) -> Result<Vec<Tool>, WireError> {
         let mut tools = Vec::new();
         let mut cursor: Option<String> = None;

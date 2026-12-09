@@ -33,7 +33,6 @@
 //! The stubs are gone. [`Introspector`] is the facade over the whole pipeline;
 //! the daemon and MCP server call it rather than re-implementing stage glue.
 
-// Core pipeline modules
 pub mod api;
 pub mod cache;
 pub mod encode;
@@ -41,7 +40,6 @@ pub mod error;
 pub mod normalize;
 pub mod tree;
 
-// Clean re-exports of core types
 pub use api::{DoctorCheck, DoctorReport, ExtractOptions, FindResult, Introspector};
 pub use cache::{TreeCache, DEFAULT_TTL};
 pub use encode::{encode_tree, to_json, to_writer, EncodeError};

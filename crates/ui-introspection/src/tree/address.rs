@@ -13,7 +13,6 @@ use super::coords::Rect;
 use super::node::{AddressableNode, NodeState, TreeNode};
 use crate::normalize::Role;
 
-/// Errors encountered while parsing addresses or node identifiers.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AddressError {
     #[error("empty node ID")]
@@ -30,24 +29,20 @@ pub enum AddressError {
     InvalidNodeIdFormat(String),
 }
 
-/// 0-indexed child indices from the tree root (e.g., `"0.3.1.7"`).
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct StructuralPath {
     indices: Vec<usize>,
 }
 
 impl StructuralPath {
-    /// Creates a structural path from a slice or vector of indices.
     pub fn new(indices: Vec<usize>) -> Self {
         Self { indices }
     }
 
-    /// Returns the root structural path (`"0"`).
     pub fn root() -> Self {
         Self { indices: vec![0] }
     }
 
-    /// Derives a child path at the given 0-based child index.
     pub fn child(&self, index: usize) -> Self {
         let mut child_indices = self.indices.clone();
         child_indices.push(index);
@@ -56,7 +51,6 @@ impl StructuralPath {
         }
     }
 
-    /// Returns the parent path, or `None` if this path has only a root segment or is empty.
     pub fn parent(&self) -> Option<Self> {
         if self.indices.len() <= 1 {
             None
@@ -69,17 +63,14 @@ impl StructuralPath {
         }
     }
 
-    /// Returns the depth in the tree (root is depth 0).
     pub fn depth(&self) -> usize {
         self.indices.len().saturating_sub(1)
     }
 
-    /// Returns a slice over the structural path indices.
     pub fn indices(&self) -> &[usize] {
         &self.indices
     }
 
-    /// Returns `true` if this is the root node path (`"0"`).
     pub fn is_root(&self) -> bool {
         self.indices.as_slice() == [0]
     }
@@ -137,14 +128,10 @@ impl<'de> Deserialize<'de> for StructuralPath {
     }
 }
 
-/// Content hash computed via `DefaultHasher` over `(Role, Name, Bounds, State)`.
-///
-/// Distinguishes siblings at the same structural position after a mutation.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ContentHash(pub u64);
 
 impl ContentHash {
-    /// Computes the content hash from its constituent element attributes.
     pub fn compute(
         role: Role,
         name: Option<&str>,
@@ -159,7 +146,6 @@ impl ContentHash {
         Self(hasher.finish())
     }
 
-    /// Computes the content hash directly from an [`AddressableNode`].
     pub fn compute_from_node<N: AddressableNode + ?Sized>(node: &N) -> Self {
         Self::compute(node.role(), node.name(), node.bounds(), &node.state())
     }
@@ -206,10 +192,6 @@ impl<'de> Deserialize<'de> for ContentHash {
     }
 }
 
-/// Synthesized node identifier matching `docs/schema.md` §6.
-///
-/// Formatted on the wire as `"path"` (e.g. `"0.3.1.7"`) or `"path@hash"`
-/// (e.g. `"0.3.1.7@f9a2c1"`).
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct NodeId {
     path: StructuralPath,
@@ -217,12 +199,10 @@ pub struct NodeId {
 }
 
 impl NodeId {
-    /// Creates a composite `NodeId`.
     pub fn new(path: StructuralPath, content_hash: Option<ContentHash>) -> Self {
         Self { path, content_hash }
     }
 
-    /// Creates a `NodeId` with an attached content hash.
     pub fn with_hash(path: StructuralPath, content_hash: ContentHash) -> Self {
         Self {
             path,
@@ -230,7 +210,6 @@ impl NodeId {
         }
     }
 
-    /// Creates a path-only `NodeId`.
     pub fn path_only(path: StructuralPath) -> Self {
         Self {
             path,
@@ -238,22 +217,18 @@ impl NodeId {
         }
     }
 
-    /// Creates a root `NodeId` (`"0"`).
     pub fn root() -> Self {
         Self::path_only(StructuralPath::root())
     }
 
-    /// Returns the structural path.
     pub fn path(&self) -> &StructuralPath {
         &self.path
     }
 
-    /// Returns the content hash, if present.
     pub fn content_hash(&self) -> Option<ContentHash> {
         self.content_hash
     }
 
-    /// Sets or replaces the content hash.
     pub fn with_content_hash(mut self, hash: ContentHash) -> Self {
         self.content_hash = Some(hash);
         self
@@ -316,10 +291,6 @@ impl<'de> Deserialize<'de> for NodeId {
     }
 }
 
-/// Verifies whether a live node matches an expected `NodeId` checkpoint.
-///
-/// If `expected` includes a content hash, computes the current content hash of `node`
-/// and asserts that they match. Returns `true` if `expected` has no content hash.
 pub fn verify_checkpoint(expected: &NodeId, node: &dyn AddressableNode) -> bool {
     match expected.content_hash() {
         Some(expected_hash) => {
@@ -330,17 +301,14 @@ pub fn verify_checkpoint(expected: &NodeId, node: &dyn AddressableNode) -> bool 
     }
 }
 
-/// Pre-pruning address synthesis logic and checkpoint verification.
 pub struct Addresser;
 
 impl Addresser {
-    /// Assigns a `NodeId` to an individual node at the specified path.
     pub fn assign_id(path: &StructuralPath, node: &dyn AddressableNode) -> NodeId {
         let hash = ContentHash::compute_from_node(node);
         NodeId::with_hash(path.clone(), hash)
     }
 
-    /// Traverses an `AddressableNode` tree pre-pruning and returns all synthesized `(NodeId, StructuralPath)` pairs.
     pub fn synthesize(root: &dyn AddressableNode) -> Vec<(NodeId, StructuralPath)> {
         let mut results = Vec::new();
         let root_path = StructuralPath::root();
@@ -365,7 +333,6 @@ impl Addresser {
         }
     }
 
-    /// Recursively traverses a mutable `TreeNode` hierarchy and assigns synthesized `NodeId`s pre-pruning.
     pub fn assign_ids_to_tree(root: &mut TreeNode) {
         let root_path = StructuralPath::root();
         Self::assign_ids_recursive(root, &root_path);
@@ -381,20 +348,16 @@ impl Addresser {
         }
     }
 
-    /// Verifies whether a live node matches an expected `NodeId` checkpoint.
     pub fn verify_checkpoint(expected: &NodeId, node: &dyn AddressableNode) -> bool {
         verify_checkpoint(expected, node)
     }
 
-    /// Performs a targeted checkpoint verification in a tree by resolving the path
-    /// from `root` and checking the target node.
     pub fn verify_checkpoint_in_tree(expected: &NodeId, root: &dyn AddressableNode) -> bool {
         let indices = expected.path().indices();
         if indices.is_empty() {
             return false;
         }
 
-        // Structural paths start with root index 0
         if indices[0] != 0 {
             return false;
         }
@@ -437,7 +400,6 @@ mod tests {
         let node_id_hashed = NodeId::with_hash(path, hash);
         assert_eq!(node_id_hashed.to_string(), "0.3.1.7@0000000000f9a2c1");
 
-        // Parse short hex as well
         let parsed: NodeId = "0.3.1.7@f9a2c1".parse().unwrap();
         assert_eq!(parsed.content_hash(), Some(ContentHash(0xf9a2c1)));
         assert_eq!(parsed.path().to_string(), "0.3.1.7");
@@ -464,7 +426,6 @@ mod tests {
             Addresser::assign_id(&StructuralPath::from_str("0.1").unwrap(), &initial_node);
         assert!(verify_checkpoint(&initial_id, &initial_node));
 
-        // Mutate node name
         let mut mutated_node = initial_node.clone();
         mutated_node.name = Some("Cancel".to_string());
         assert!(!verify_checkpoint(&initial_id, &mutated_node));

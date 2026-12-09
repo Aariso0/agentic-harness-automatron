@@ -20,28 +20,18 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-/// How long one tool call waits for the daemon. A UI walk is milliseconds on a
-/// healthy backend; this bound turns "the daemon is wedged" into a typed,
-/// retryable error instead of a hung model turn.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The default endpoint, matching `automatron-harness`.
 #[cfg(unix)]
 pub fn default_endpoint() -> String {
     "/tmp/automatron-harness.sock".to_string()
 }
 
-/// The default endpoint, matching `automatron-harness`.
 #[cfg(windows)]
 pub fn default_endpoint() -> String {
     r"\\.\pipe\automatron-harness".to_string()
 }
 
-/// A client of the harness daemon's request/response channel.
-///
-/// One connection per call: the MCP server is stateless and must survive a
-/// daemon restart. The cost is one local socket connect, far below the cost of
-/// a walk.
 #[derive(Debug, Clone)]
 pub struct HarnessClient {
     endpoint: String,
@@ -49,8 +39,6 @@ pub struct HarnessClient {
 }
 
 impl HarnessClient {
-    /// Creates a client for an explicit endpoint (a Unix socket path or a
-    /// Windows named-pipe name).
     pub fn new(endpoint: impl Into<String>) -> Self {
         Self {
             endpoint: endpoint.into(),
@@ -58,20 +46,16 @@ impl HarnessClient {
         }
     }
 
-    /// Creates a client from `AUTOMATRON_HARNESS_SOCKET`, falling back to the
-    /// daemon's default endpoint.
     pub fn from_env() -> Self {
         let endpoint =
             std::env::var("AUTOMATRON_HARNESS_SOCKET").unwrap_or_else(|_| default_endpoint());
         Self::new(endpoint)
     }
 
-    /// The endpoint this client connects to.
     pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
 
-    /// Sends one request and awaits the matching response.
     pub async fn call(&self, request: UiRequest) -> Result<UiResponse, WireError> {
         match tokio::time::timeout(REQUEST_TIMEOUT, self.call_inner(request)).await {
             Ok(result) => result,
@@ -141,9 +125,6 @@ impl HarnessClient {
                 Err(_) => continue,
             };
 
-            // Broadcasts (state changes, consent prompts, tool events) do not
-            // carry our id, so they are skipped rather than mistaken for the
-            // answer.
             if value.get("id").and_then(Value::as_str) != Some(id.as_str()) {
                 continue;
             }
@@ -172,34 +153,23 @@ impl HarnessClient {
     }
 }
 
-/// Parameters for `get_ui_tree`.
-///
-/// A narrow projection of the facade's options: the model may scope the walk,
-/// but it must not choose the tree budget — the harness owns that bound.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct GetUiTreeParams {
-    /// Structural id from a previous snapshot. Omit for the whole desktop.
     #[serde(default)]
     pub root_id: Option<String>,
-    /// Include children of collapsed menus/trees. Defaults to false.
     #[serde(default)]
     pub include_collapsed: Option<bool>,
 }
 
-/// Parameters for `find_element`.
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct FindElementParams {
-    /// Selector, e.g. `button[name='Save']` or `window > group button`.
     pub query: String,
-    /// Maximum number of matches. Defaults to 50; 0 means unlimited.
     #[serde(default)]
     pub limit: Option<usize>,
-    /// Structural id from a previous snapshot to scope the search.
     #[serde(default)]
     pub root_id: Option<String>,
 }
 
-/// The MCP tool server.
 #[derive(Clone)]
 pub struct AutomatronMcp {
     client: HarnessClient,
@@ -207,7 +177,6 @@ pub struct AutomatronMcp {
 }
 
 impl AutomatronMcp {
-    /// Builds the server over a daemon client.
     pub fn new(client: HarnessClient) -> Self {
         Self {
             client,
@@ -215,7 +184,6 @@ impl AutomatronMcp {
         }
     }
 
-    /// The daemon client (used by tests).
     pub fn client(&self) -> &HarnessClient {
         &self.client
     }
@@ -223,7 +191,6 @@ impl AutomatronMcp {
 
 #[tool_router]
 impl AutomatronMcp {
-    /// Returns the current UI tree as a flat, id-addressed snapshot.
     #[tool(
         name = "get_ui_tree",
         description = "Return a structured snapshot of the current desktop UI: every visible \
@@ -243,7 +210,6 @@ impl AutomatronMcp {
         }
     }
 
-    /// Finds elements matching a selector and returns them with their ancestors.
     #[tool(
         name = "find_element",
         description = "Find UI elements by role, id, and accessible name, e.g. \
@@ -269,7 +235,6 @@ impl AutomatronMcp {
         }
     }
 
-    /// Drops the cached snapshot, forcing the next read to walk the live tree.
     #[tool(
         name = "invalidate",
         description = "Invalidate the cached UI snapshot and return the new revision. Call this \
@@ -285,7 +250,6 @@ impl AutomatronMcp {
         }
     }
 
-    /// Reports platform and backend prerequisites.
     #[tool(
         name = "doctor",
         description = "Report whether the accessibility layer and the selected backend are \
@@ -303,7 +267,6 @@ impl AutomatronMcp {
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for AutomatronMcp {}
 
-/// Wraps a successful payload as MCP structured content.
 fn structured<T: serde::Serialize>(value: &T) -> CallToolResult {
     match serde_json::to_value(value) {
         Ok(value) => CallToolResult::structured(value),
@@ -315,8 +278,6 @@ fn structured<T: serde::Serialize>(value: &T) -> CallToolResult {
     }
 }
 
-/// A typed failure is never an empty result: the model sees `isError` plus the
-/// protocol error body.
 fn error_result(error: &WireError) -> CallToolResult {
     match serde_json::to_value(error) {
         Ok(value) => CallToolResult::structured_error(value),
@@ -328,7 +289,6 @@ fn error_result(error: &WireError) -> CallToolResult {
     }
 }
 
-/// A daemon response for a different tool is a wiring bug, not a client error.
 fn unexpected(tool: &str, response: &UiResponse) -> CallToolResult {
     error_result(&WireError::internal(format!(
         "daemon returned an unexpected response for `{tool}`: {response:?}"

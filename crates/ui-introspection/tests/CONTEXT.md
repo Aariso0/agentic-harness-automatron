@@ -41,7 +41,7 @@ Unit tests belong beside the code they cover, not here.
    test names the requirement it broke without anyone looking it up.
 5. **A removed or weakened assertion is a finding, not a fix.** If a test is
    wrong, fix the test and record why in
-   [`docs/decisions.md`](../../../docs/decisions.md).
+   [`docs/decisions/`](../../../docs/decisions/).
 
 ---
 

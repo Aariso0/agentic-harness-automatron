@@ -15,7 +15,7 @@ Tracks tree revisions to detect and report staleness.
 (`TreeCache`). Tests: unit tests in-file + conformance
 [`r11_caching.rs`](../../crates/ui-introspection/tests/conformance/r11_caching.rs)
 (R11.1–R11.5). Specs: [`docs/requirements.md`](../../docs/requirements.md) R11,
-[`docs/decisions.md`](../../docs/decisions.md) D8 (status: *proposed* — TTL is a guess).
+[`docs/decisions/`](../../docs/decisions/) D8 (status: *proposed* — TTL is a guess).
 
 ## Exact Stack
 - `std::sync::RwLock` (Standard Library)

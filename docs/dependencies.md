@@ -79,16 +79,17 @@ and the distinction matters more here than it looks.
 
 | Crate | Version | Licence | Audit status | Notes |
 |---|---|---|---|---|
-| `serde` | `=1.0.x` | MIT **OR** Apache-2.0 | ☐ audit at pin time | The dual field is a genuine either/or, not "MIT". |
-| `serde_json` | `=1.0.x` | MIT **OR** Apache-2.0 | ☐ audit at pin time | |
-| `thiserror` | `2.0` → resolves `2.0.21` | MIT **OR** Apache-2.0 | ☐ audit at pin time | Workspace pin is `2.0`. `backend-trait` / `backend-fixture` still declare `thiserror = "1.0"` locally (resolves `1.0.69`) — a **1→2 migration is a separate open follow-up**. |
-| `atspi` | `"0.30"` → resolves `0.30.0` | **Apache-2.0 OR MIT** | ✅ **audited 2026-10-02** | 0.x — carries a caret where policy wants `=`. See below. |
-| `tokio` | `"1"` → resolves `1.53.1` | MIT | ✅ **audited 2026-10-02** | 1.x — caret is acceptable. MSRV 1.71. |
-| `xa11y` | `=0.15.1` | MIT | ☐ **pending engine gate** | ⚠️ Only if the gate adopts it. `default-features = false`. |
+| `serde` | `"1.0"` → resolves `1.0.229` | MIT **OR** Apache-2.0 | ☐ audit at pin time | The dual field is a genuine either/or, not "MIT". |
+| `serde_json` | `"1.0"` → resolves `1.0.151` | MIT **OR** Apache-2.0 | ☐ audit at pin time | |
+| `thiserror` | `"1.0"` → resolves `1.0.69` | MIT **OR** Apache-2.0 | ☐ audit at pin time | Held at `1.0.x` as a measured pin (D26). `rmcp` pulls `2.0.21` transitively; both majors coexist by design. |
+| `atspi` | `"=0.30.0"` → resolves `0.30.0` | **Apache-2.0 OR MIT** | ✅ **audited 2026-10-02** | Exact pin, as policy requires for 0.x. See below. |
+| `tokio` | `"1.36"` → resolves `1.53.1` | MIT | ✅ **audited 2026-10-02** | 1.x — caret is acceptable. MSRV 1.71. |
+| `xa11y` | `=0.15.1` | MIT | ☐ **pending engine gate** | ⚠️ Not a dependency. The manifest pin applies only if the gate adopts it. `default-features = false`. |
 
-**Nothing is pinned to a specific patch yet.** The table records the policy; the
-concrete pins get filled at first `cargo build` and the table updated in the same
-commit. Pinning a patch version that has never been audited is theatre.
+**Pins that exist:** `rmcp =3.6.0`, `atspi =0.30.0`, and `xa11y =0.15.1` if the
+engine gate adopts it. Other direct dependencies use a caret within their major
+series, as §1 permits. Resolved versions are read from `Cargo.lock` and are
+restated only in [`stack.md`](stack.md).
 
 ### Full resolved tree — audited 2026-12-09
 
@@ -224,12 +225,12 @@ was still worth measuring — "widely assumed" is exactly the reasoning §1 forb
 
 **Concentration note, same shape as `xa11y`'s:** a 0.x crate with a single
 maintainer ecosystem. That is a reason to pin exactly and re-audit on every bump,
-not a reason to reject it. Pinning is currently outstanding.
+not a reason to reject it. The manifest now pins it exactly.
 
 **Adoption conditions:**
 
-1. Pin with `=0.30.0`. Outstanding — the manifest still carries `version = "0.30"`.
-2. Decide `default-features`. Outstanding.
+1. Pin with `=0.30.0`. Done — `crates/backend-linux/Cargo.toml` carries `=0.30.0`.
+2. Decide `default-features`. Done — enabled explicitly in the manifest.
 3. Re-audit the licence at whatever version a bump lands on, tree included.
 4. §2 (distribution model) is recorded: source-available and commercial under
    SACL 1.0 — no further licence-model blocker from this crate's side.

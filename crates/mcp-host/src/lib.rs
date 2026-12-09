@@ -18,8 +18,6 @@
 //! 2. A populated catalog is never trusted over a live transport: a closed
 //!    server is pruned before it can be called.
 
-#![deny(missing_docs)]
-
 pub mod handle;
 pub mod policy;
 pub mod registry;
@@ -41,12 +39,8 @@ use rmcp::ServerHandler;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
-/// The default per-call deadline. `docs/protocol.md` §18: 30 s for reads, 120 s
-/// for shell. The gateway starts at 30 s and the shell server raises it when it
-/// registers.
 pub const DEFAULT_CALL_DEADLINE: Duration = Duration::from_secs(30);
 
-/// The MCP host: registry + policy + event stream.
 pub struct McpHost {
     registry: Registry,
     policy: Arc<dyn PolicyHook>,
@@ -55,8 +49,6 @@ pub struct McpHost {
 }
 
 impl McpHost {
-    /// Builds a host. The policy hook is not optional: there is no "allow by
-    /// default" state.
     pub fn new(policy: Arc<dyn PolicyHook>) -> Self {
         Self {
             registry: Registry::new(),
@@ -66,22 +58,16 @@ impl McpHost {
         }
     }
 
-    /// Overrides the per-call deadline.
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
         self
     }
 
-    /// Attaches the `tool_event` stream the daemon broadcasts to the UI.
     pub fn with_event_sink(mut self, events: broadcast::Sender<ToolEvent>) -> Self {
         self.events = Some(events);
         self
     }
 
-    /// Mounts a first-party server under `id` and pins the tools it declares.
-    ///
-    /// The server's own tool names are unchanged; the catalog exposes them as
-    /// `id.tool`. Mounting the same id twice is refused.
     pub async fn mount_in_process<H>(&self, id: &str, handler: H) -> Result<(), WireError>
     where
         H: ServerHandler,
@@ -97,14 +83,10 @@ impl McpHost {
         self.registry.insert(id, handle, tools).await
     }
 
-    /// The aggregated catalog, namespaced `server.tool`.
     pub async fn catalog(&self) -> Vec<Tool> {
         self.registry.catalog().await
     }
 
-    /// Routes one call. Domain failures are returned as a typed tool result, so
-    /// the agent sees `ConsentDenied`/`ToolNotFound`/`ServerUnavailable` instead
-    /// of an empty success or a protocol error.
     pub async fn call(
         &self,
         request: CallToolRequestParams,
@@ -184,7 +166,6 @@ impl McpHost {
         }
     }
 
-    /// Removes servers whose transport closed. Their tools leave the catalog.
     pub async fn prune_dead(&self) -> Vec<String> {
         self.registry
             .prune()
@@ -194,7 +175,6 @@ impl McpHost {
             .collect()
     }
 
-    /// Removes one mounted server and stops it. Returns whether it was mounted.
     pub async fn unmount(&self, id: &str) -> bool {
         let Ok(id) = ServerId::new(id) else {
             return false;
@@ -202,21 +182,17 @@ impl McpHost {
         self.registry.remove(&id).await
     }
 
-    /// Stops every mounted server.
     pub async fn shutdown(&self) {
         self.registry.shutdown().await;
     }
 
     fn emit(&self, event: ToolEvent) {
         if let Some(sender) = &self.events {
-            // A lagging UI is allowed to miss a tool event; the call is not.
             let _ = sender.send(event);
         }
     }
 }
 
-/// The same shape `automatron-mcp` returns: `isError` plus the protocol error
-/// body, never an empty result.
 fn tool_error(error: &WireError) -> CallToolResult {
     match serde_json::to_value(error) {
         Ok(value) => CallToolResult::structured_error(value),

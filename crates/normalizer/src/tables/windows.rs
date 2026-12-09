@@ -2,10 +2,8 @@
 
 use ui_introspection_role::Role;
 
-/// Maps a Windows UIA ControlType name or constant to a canonical `Role`.
 pub fn map_windows_role(role: &str) -> Option<Role> {
     let clean = role.trim();
-    // Allow matching both "UIA_ButtonControlTypeId" and "Button" or control type numbers
     let stripped = clean
         .strip_prefix("UIA_")
         .unwrap_or(clean)

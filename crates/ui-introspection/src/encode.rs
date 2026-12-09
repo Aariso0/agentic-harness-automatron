@@ -43,32 +43,15 @@ use thiserror::Error;
 use crate::tree::node::TreeNode;
 use crate::tree::{CoordSpace, NodeId, UITreeNode, WalkReport, WireNode};
 
-/// Errors produced while encoding an addressed tree into the wire payload.
-///
-/// Per R5.1 a failure is a **typed error**, never an empty or partial result.
 #[derive(Debug, Error)]
 pub enum EncodeError {
-    /// A node reached the encoder without a synthesized [`NodeId`].
-    ///
-    /// Addressing is a precondition (R6.1) and must run before encoding; this
-    /// error means the caller skipped it rather than that the tree was empty.
     #[error("node has no synthesized NodeId; run Addresser::assign_ids_to_tree first")]
     MissingNodeId,
 
-    /// The underlying `serde_json` serializer failed.
     #[error("failed to serialize UITreeNode: {0}")]
     Serialize(#[from] JsonError),
 }
 
-/// Converts an addressed [`TreeNode`] hierarchy into the flat wire payload.
-///
-/// `root` must already carry synthesized ids (see
-/// [`Addresser::assign_ids_to_tree`](crate::Addresser::assign_ids_to_tree)); its
-/// `children` are flattened into `nodes` and referenced by [`NodeId`]. Returns
-/// [`EncodeError::MissingNodeId`] if any visited node is unaddressed.
-///
-/// `coord`, `revision`, and `report` are passed through verbatim — the encoder
-/// never invents a coordinate space (R12.2) or a revision (R11.1).
 pub fn encode_tree(
     root: &TreeNode,
     revision: u64,
@@ -87,23 +70,14 @@ pub fn encode_tree(
     })
 }
 
-/// Serializes a wire payload to minified JSON (R14.1: no whitespace).
 pub fn to_json(tree: &UITreeNode) -> Result<String, EncodeError> {
     Ok(serde_json::to_string(tree)?)
 }
 
-/// Serializes a wire payload as minified JSON to any writer.
-///
-/// This is the seam the IPC shell (`ui-introspection-server`) will use so it
-/// never has to build an intermediate `String`.
 pub fn to_writer<W: std::io::Write>(writer: W, tree: &UITreeNode) -> Result<(), EncodeError> {
     Ok(serde_json::to_writer(writer, tree)?)
 }
 
-/// Depth-first flatten: a node is emitted, then its children.
-///
-/// Order within `nodes` is not significant to the schema (references are by id),
-/// but a stable, depth-first order keeps payloads diff-friendly (R15.2).
 fn flatten(node: &TreeNode, out: &mut Vec<WireNode>) -> Result<(), EncodeError> {
     let id = node.id.clone().ok_or(EncodeError::MissingNodeId)?;
 

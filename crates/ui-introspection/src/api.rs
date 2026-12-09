@@ -34,46 +34,30 @@ use crate::tree::node::{NodeState, TreeNode, UITreeNode, WalkReport, WireNode};
 
 pub use tree_walker::TreeBudget;
 
-/// Options for one tree extraction.
 #[derive(Debug, Clone, Default)]
 pub struct ExtractOptions {
-    /// `None` means the desktop root. `Some` scopes the walk to that subtree.
-    ///
-    /// The id is a structural path from a previous snapshot. The returned tree
-    /// is rooted at the requested node, so its own ids start at `0` again.
     pub root_id: Option<NodeId>,
 
-    /// Include children of collapsed containers. Default `false` (R8.2).
     pub include_collapsed: bool,
 
-    /// Hard bound for this walk.
     pub budget: TreeBudget,
 }
 
 impl ExtractOptions {
-    /// True when this is the exact default snapshot, the only shape the cache
-    /// stores. Scoped or filtered walks must never poison the whole-tree entry.
     fn is_cacheable(&self) -> bool {
         self.root_id.is_none() && !self.include_collapsed && self.budget == TreeBudget::default()
     }
 }
 
-/// Result of `find_element`, matching `docs/protocol.md` §`find_element`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FindResult {
-    /// Monotonic revision of this observation.
     pub revision: u64,
-    /// Coordinate space for the returned nodes.
     pub coord: CoordSpace,
-    /// Matched nodes **and their ancestor chain**.
     pub nodes: Vec<WireNode>,
-    /// The ids of the matched nodes (a subset of `nodes`).
     pub matched: Vec<NodeId>,
-    /// Walk diagnostic report.
     pub report: WalkReport,
 }
 
-/// One line of the `doctor` report.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DoctorCheck {
     pub name: String,
@@ -81,20 +65,12 @@ pub struct DoctorCheck {
     pub detail: String,
 }
 
-/// Result of `doctor`, matching `docs/protocol.md` §`doctor`.
-///
-/// `ok` is `true` when the diagnostic **ran**, not when every check passed.
-/// The individual [`DoctorCheck::ok`] values carry the verdict.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DoctorReport {
     pub ok: bool,
     pub checks: Vec<DoctorCheck>,
 }
 
-/// The finalizer facade over one backend.
-///
-/// Cheap to keep alive for the process lifetime: the cache is the only mutable
-/// state and the backend is held by value.
 pub struct Introspector<B: UiBackend> {
     backend: B,
     backend_name: String,
@@ -103,7 +79,6 @@ pub struct Introspector<B: UiBackend> {
 }
 
 impl<B: UiBackend> Introspector<B> {
-    /// Builds an introspector over `backend`.
     pub fn new(backend: B, backend_name: impl Into<String>) -> Self {
         Self {
             backend,
@@ -113,38 +88,28 @@ impl<B: UiBackend> Introspector<B> {
         }
     }
 
-    /// Overrides the cache (useful for a deterministic TTL in tests).
     pub fn with_cache(mut self, cache: TreeCache) -> Self {
         self.cache = cache;
         self
     }
 
-    /// Overrides the platform role tables (useful in tests on one host).
     pub fn with_platform(mut self, platform: Platform) -> Self {
         self.platform = platform;
         self
     }
 
-    /// The backend this facade reads.
     pub fn backend(&self) -> &B {
         &self.backend
     }
 
-    /// The human-readable backend name reported by `doctor`.
     pub fn backend_name(&self) -> &str {
         &self.backend_name
     }
 
-    /// The current revision counter without performing a walk.
     pub fn revision(&self) -> u64 {
         self.cache.revision()
     }
 
-    /// `get_ui_tree`: a full or scoped snapshot.
-    ///
-    /// The default whole-tree snapshot is cached. A scoped or filtered walk is
-    /// **not** cached (it must not poison the default entry) but still advances
-    /// the revision, so its response is never mistaken for the cached tree.
     pub fn get_ui_tree(
         &self,
         options: &ExtractOptions,
@@ -163,13 +128,6 @@ impl<B: UiBackend> Introspector<B> {
         }
     }
 
-    /// `find_element`: parse a selector and return matches plus ancestors.
-    ///
-    /// An empty `nodes`/`matched` pair is a legitimate success: the query was
-    /// valid and matched nothing. A syntax error is [`IntrospectionError::InvalidQuery`].
-    ///
-    /// `limit == 0` means unlimited; the protocol default (50) is applied by the
-    /// transport layer.
     pub fn find_element(
         &self,
         query: &str,
@@ -180,7 +138,6 @@ impl<B: UiBackend> Introspector<B> {
         self.find_element_scoped(query, limit, include_collapsed, budget, None)
     }
 
-    /// `find_element` scoped to a subtree rooted at `scope`.
     pub fn find_element_scoped(
         &self,
         query: &str,
@@ -215,8 +172,6 @@ impl<B: UiBackend> Introspector<B> {
             )));
         }
 
-        // A find is a fresh observation even though it is not cached: advance
-        // the revision before building the response.
         let revision = self.cache.tick();
 
         let mut matched_indices = Self::evaluate_selector(&walked.arena, &selector);
@@ -237,16 +192,12 @@ impl<B: UiBackend> Introspector<B> {
 
         let paths = Self::paths_for_arena(&walked.arena);
 
-        // Matches and every ancestor in the raw tree.
         let mut emitted_raw: BTreeSet<usize> = BTreeSet::new();
         for &index in &matched_indices {
             emitted_raw.insert(index);
             emitted_raw.extend(walked.arena.ancestors(index));
         }
 
-        // Ancestors that the pruner would hoist away are removed from the
-        // payload, but they still participated in selector matching above.
-        // Matches themselves are always emitted, even if their role is noise.
         let mut emitted: BTreeSet<usize> = BTreeSet::new();
         for &index in &emitted_raw {
             let data = &walked.arena.get(index).expect("index from arena").data;
@@ -318,12 +269,10 @@ impl<B: UiBackend> Introspector<B> {
         })
     }
 
-    /// `invalidate`: drop the cached snapshot and return the new revision.
     pub fn invalidate(&self) -> u64 {
         self.cache.invalidate()
     }
 
-    /// `doctor`: report what the facade can reach.
     pub fn doctor(&self) -> DoctorReport {
         let mut checks = Vec::new();
 
@@ -368,10 +317,6 @@ impl<B: UiBackend> Introspector<B> {
         DoctorReport { ok: true, checks }
     }
 
-    // -----------------------------------------------------------------------
-    // Internals
-    // -----------------------------------------------------------------------
-
     fn extract(
         &self,
         options: &ExtractOptions,
@@ -387,8 +332,6 @@ impl<B: UiBackend> Introspector<B> {
         }
 
         let mut root = Self::tree_from_arena(&walked.arena, 0)?;
-        // R6.1/R6.3: address the full normalized tree before pruning so ids do
-        // not depend on what the pruner removes.
         Addresser::assign_ids_to_tree(&mut root);
 
         let mut pruned_by_filter = 0usize;
@@ -424,9 +367,6 @@ impl<B: UiBackend> Introspector<B> {
         }
     }
 
-    /// Resolves a structural path from a previous snapshot to a backend id.
-    ///
-    /// Uses the same bounded walk the snapshot used, so the path space matches.
     fn resolve_path(
         &self,
         target: &NodeId,
@@ -478,7 +418,6 @@ impl<B: UiBackend> Introspector<B> {
         )))
     }
 
-    /// One bounded walk into a normalized arena.
     fn walk(
         &self,
         start_id: &str,
@@ -563,7 +502,6 @@ impl<B: UiBackend> Introspector<B> {
                 child.children = kept_grandchildren;
                 kept.push(child);
             } else {
-                // Hoist: dropping a layout container never drops its actions.
                 *pruned += 1;
                 kept.extend(kept_grandchildren);
             }
@@ -633,7 +571,6 @@ impl<B: UiBackend> Introspector<B> {
         )
     }
 
-    /// Structural path for every arena index, in walk order.
     fn paths_for_arena(arena: &NodeArena<NormalizedNode>) -> HashMap<usize, StructuralPath> {
         let mut paths = HashMap::with_capacity(arena.len());
         if arena.is_empty() {
@@ -725,7 +662,6 @@ impl<B: UiBackend> Introspector<B> {
         query.matches_parts(&data.id, data.role.as_str(), data.name.as_deref())
     }
 
-    /// Direct emitted children, descending through pruned containers.
     fn kept_children(
         arena: &NodeArena<NormalizedNode>,
         index: usize,
@@ -763,7 +699,6 @@ struct Walked {
     stats: WalkStats,
 }
 
-/// A convenience constructor for the default cache TTL.
 pub fn default_cache() -> TreeCache {
     TreeCache::with_ttl(Duration::from_millis(50))
 }
@@ -841,7 +776,6 @@ mod tests {
         assert!(scoped.root.to_string().starts_with("0@"));
         assert!(names(&scoped).iter().any(|n| n == "Save"));
 
-        // The default entry is still the original snapshot and is still served.
         let again = introspector
             .get_ui_tree(&ExtractOptions::default())
             .unwrap();
@@ -877,7 +811,6 @@ mod tests {
             .expect("match present");
         assert_eq!(save.name.as_deref(), Some("Save"));
 
-        // The ancestor chain includes the window and the desktop root.
         let roles: Vec<_> = result.nodes.iter().map(|n| n.role).collect();
         assert!(roles.contains(&crate::Role::Window));
         assert!(roles.contains(&crate::Role::Application));

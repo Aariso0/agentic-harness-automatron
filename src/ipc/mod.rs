@@ -26,8 +26,6 @@ use tokio::net::UnixListener;
 /// not reading, and dropping old events is better than stalling the daemon.
 const BROADCAST_CAPACITY: usize = 256;
 
-/// Shared daemon state. One of each: gate, pending consents, termination flag,
-/// broadcast hub, and UI service (with its one cache and revision counter).
 struct IpcState {
     gate: Arc<FsPermissionGate>,
     pending_consents: Arc<Mutex<HashMap<String, oneshot::Sender<ConsentResponse>>>>,
@@ -57,8 +55,6 @@ pub async fn run_ipc_server(
     let (hub, _) = broadcast::channel(BROADCAST_CAPACITY);
     let pending_consents = Arc::new(Mutex::new(HashMap::new()));
 
-    // One forwarder for the whole daemon: a consent request must reach the Qt
-    // UI (whichever connection that is) and any client may answer it.
     IpcDispatcher::start_consent_forwarder(hub.clone(), consent_rx, Arc::clone(&pending_consents));
 
     let state = Arc::new(IpcState {
@@ -235,9 +231,6 @@ where
 
         match serde_json::from_str::<UiMessage>(trimmed) {
             Ok(UiMessage::Request { id, request }) => {
-                // Tool calls run off the read loop: one slow backend call (or
-                // one waiting on operator consent) must not block pings,
-                // consent answers, or a second client on this connection.
                 let writer = pipe_writer.clone();
                 let service = Arc::clone(&state.service);
                 tokio::spawn(async move {

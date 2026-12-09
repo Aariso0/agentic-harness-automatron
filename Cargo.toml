@@ -9,11 +9,6 @@ description = "Agentic Desktop Automation Harness: permission gate, IPC daemon, 
 resolver = "2"
 members = ["crates/*"]
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Shared metadata. Every moved crate inherits from here — do not duplicate
-# versions. The root package stays the daemon/security package; product modules
-# live under crates/.
-# ─────────────────────────────────────────────────────────────────────────────
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
@@ -22,17 +17,6 @@ publish = false
 authors = ["Automatron"]
 license = "LicenseRef-SACL-1.0"
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Shared dependencies.
-#
-# ^ is acceptable for 1.x: a minor bump is deliberate and visible. It is NOT
-# acceptable for 0.x, where ^ is a breaking-change trap; pin those with `=`.
-#
-# `thiserror` stays on 1.0 to match the harness's measured security baseline.
-# rmcp itself pulls thiserror 2 internally; that is a dependency tree fact, not
-# a reason to migrate the direct dependency. `rmcp` is pinned exactly because it
-# is the model-facing transport contract, not an implementation detail.
-# ─────────────────────────────────────────────────────────────────────────────
 [workspace.dependencies]
 ui-introspection        = { path = "crates/ui-introspection" }
 ui-introspection-role   = { path = "crates/ui-introspection-role" }
@@ -55,17 +39,13 @@ thiserror  = "1.0"
 tokio      = { version = "1.36", features = ["full"] }
 tokio-util = "0.7"
 tracing    = "0.1"
-# The daemon installs the subscriber; `mcp-host` only emits events. Default
-# writer is `stdout`, which is the UI's wire, so `main` pins it to `stderr`.
 tracing-subscriber = "0.3"
 rmcp       = { version = "=3.6.0", features = ["server", "macros", "transport-io"] }
 
 [workspace.lints.rust]
-# A crate whose whole job is reporting must not quietly swallow a failure.
 unused_must_use = "deny"
 
 [workspace.lints.clippy]
-# These have all fired on real "clever" code that made the crate worse.
 needless_pass_by_value   = "deny"
 todo                     = "warn"
 unwrap_used              = "warn"
@@ -90,8 +70,6 @@ automatron-mcp = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
-# In-process end-to-end proof: a real rmcp client calls the real tool server,
-# which forwards to a real daemon over a real Unix socket.
 rmcp = { workspace = true, features = ["client"] }
 
 [[bin]]

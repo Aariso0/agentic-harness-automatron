@@ -286,7 +286,7 @@ actions against disabled or unchecked elements. Every OS-reported property is
 
 > **Never delete or weaken a test to make the suite pass.** A removed assertion
 > is a finding, not a fix. If a test is wrong, fix the test and record why in
-> `docs/decisions.md`.
+> `docs/decisions/`.
 
 ---
 

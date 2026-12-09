@@ -2,10 +2,8 @@
 
 use ui_introspection_role::Role;
 
-/// Maps a macOS AXRole string to a canonical `Role`.
 pub fn map_macos_role(role: &str) -> Option<Role> {
     let clean = role.trim();
-    // Allow matching both "AXButton" and "Button"
     let normalized = clean
         .strip_prefix("AX")
         .unwrap_or(clean)

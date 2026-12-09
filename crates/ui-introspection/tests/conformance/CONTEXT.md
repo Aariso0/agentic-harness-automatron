@@ -100,7 +100,7 @@ Three habits:
 > **Never delete or weaken a test to make the suite pass.**
 
 A removed assertion is a finding, not a fix. If a test is wrong, **fix the test**
-and record why in [`docs/decisions.md`](../../../../docs/decisions.md).
+and record why in [`docs/decisions/`](../../../../docs/decisions/).
 
 The same applies to a requirement: if one turns out to be wrong, change the
 requirement and note it. Do not leave the code and the spec disagreeing quietly.

@@ -3,35 +3,25 @@ use atspi::{AccessibilityConnection, ObjectRefOwned};
 use serde::Serialize;
 use std::collections::HashSet;
 
-/// Owned representation of one AT-SPI accessible object.
 #[derive(Debug, Serialize)]
 pub struct UiNode {
-    /// D-Bus service name of the object, when available.
     pub bus_name: String,
 
-    /// D-Bus object path.
     pub object_path: String,
 
-    /// Accessible role, e.g. "push button", "frame", "entry".
     pub role: Option<String>,
 
-    /// Accessible name.
     pub name: Option<String>,
 
-    /// Accessible description.
     pub description: Option<String>,
 
-    /// Current AT-SPI states.
     pub states: Vec<String>,
 
-    /// Number of children reported by the Accessible interface.
     pub child_count: Option<i32>,
 
-    /// Recursively discovered accessible children.
     pub children: Vec<UiNode>,
 }
 
-/// A top-level application plus its accessible object tree.
 #[derive(Debug, Serialize)]
 pub struct ApplicationTree {
     pub bus_name: String,
@@ -102,15 +92,12 @@ pub async fn build_tree(root: AccessibleProxy<'_>) -> UiNode {
 
     let mut first_children = root.get_children().await.unwrap_or_default();
 
-    // Keep the root itself in the result.
     let root_node = metadata(&root).await;
 
     let mut stack = vec![Frame {
         node: root_node,
         remaining_children: std::mem::take(&mut first_children),
     }];
-    // Some applications expose the same accessible object through more than
-    // one child reference. Keep the dump finite and avoid repeating subtrees.
     let mut visited = HashSet::new();
     visited.insert((
         stack[0].node.bus_name.clone(),
@@ -147,7 +134,6 @@ pub async fn build_tree(root: AccessibleProxy<'_>) -> UiNode {
     unreachable!("root frame must eventually be completed")
 }
 
-/// Enumerate every top-level application registered on the AT-SPI bus.
 pub async fn dump_applications(connection: &AccessibilityConnection) -> Vec<ApplicationTree> {
     let registry = match connection.root_accessible_on_registry().await {
         Ok(registry) => registry,

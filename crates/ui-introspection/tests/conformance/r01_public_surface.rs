@@ -27,7 +27,6 @@ fn introspector() -> Introspector<backend_fixture::FixtureBackend> {
         .with_cache(TreeCache::with_ttl(std::time::Duration::from_secs(60)))
 }
 
-/// Recursively collects `.rs` sources under `dir`.
 fn rust_sources(dir: &Path, out: &mut Vec<String>) {
     let entries = fs::read_dir(dir).expect("read source directory");
     for entry in entries {
@@ -40,7 +39,6 @@ fn rust_sources(dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Every `pub fn` name in the crate's non-test source.
 fn public_fn_names(source: &str) -> Vec<String> {
     source
         .lines()
@@ -70,7 +68,6 @@ fn r1_1_get_ui_tree_round_trips_against_the_fixture() {
     assert_eq!(tree.report.emitted, tree.nodes.len());
     assert!(!tree.nodes.is_empty());
 
-    // The root is a real node and every child reference resolves.
     let ids: Vec<_> = tree.nodes.iter().map(|node| node.id.clone()).collect();
     assert!(ids.contains(&tree.root));
     for node in &tree.nodes {
@@ -82,7 +79,6 @@ fn r1_1_get_ui_tree_round_trips_against_the_fixture() {
         }
     }
 
-    // The payload is the documented wire shape, not a lossy projection.
     let json = serde_json::to_string(&*tree).expect("serialize");
     let round_trip: UITreeNode = serde_json::from_str(&json).expect("deserialize");
     assert_eq!(round_trip.root, tree.root);
@@ -148,8 +144,6 @@ fn r1_3_the_public_surface_has_no_mutating_verbs() {
     names.sort();
     names.dedup();
 
-    // Positive control: the two read verbs and the two lifecycle helpers are
-    // actually in the scanned surface. A rename that empties the scan fails.
     for expected in ["get_ui_tree", "find_element", "invalidate", "doctor"] {
         assert!(
             names.iter().any(|name| name == expected),
@@ -157,8 +151,6 @@ fn r1_3_the_public_surface_has_no_mutating_verbs() {
         );
     }
 
-    // Screen/OS mutation verbs. Read-path accessors (`checked`, `selected`,
-    // builders such as `with_content_hash`) are deliberately not here.
     let forbidden = [
         "click",
         "double_click",

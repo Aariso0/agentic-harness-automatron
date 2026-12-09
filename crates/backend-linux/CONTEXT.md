@@ -31,7 +31,7 @@ registry root → recurse into each application's accessible tree → print or w
 the whole thing as JSON.
 
 It reads only. There is no code path here that mutates anything on screen — see
-[D1](../../docs/decisions.md) for why that is structural, not a convention.
+[D1](../../docs/decisions/) for why that is structural, not a convention.
 
 ---
 
@@ -100,7 +100,7 @@ everywhere CI runs.
 The answer already exists in this project and is not optional: the
 `fixture-backend` feature in
 [`crates/ui-introspection`](../ui-introspection/CONTEXT.md) builds synthetic trees
-headlessly ([D10](../../docs/decisions.md)). When this crate's traversal moves
+headlessly ([D10](../../docs/decisions/)). When this crate's traversal moves
 behind the core's `UiBackend` trait, the walk logic becomes testable against that
 fixture with no display. Until then, the honest status is: manual verification
 only.
@@ -125,7 +125,7 @@ is the spike that proved AT-SPI2 can be driven directly. Concretely:
 **The swallowed-error problem is the important row.** `tree.rs` discards every
 AT-SPI failure with `.ok()` and `unwrap_or_default()`. That is acceptable for a
 dump tool and **unacceptable** for the crate that implements
-[D7](../../docs/decisions.md) ("a typed error is never an empty result") — a
+[D7](../../docs/decisions/) ("a typed error is never an empty result") — a
 node whose properties failed to read is currently indistinguishable from a node
 with no properties. Fix it when the `UiBackend` impl is written, not before.
 
@@ -165,7 +165,7 @@ Each is a one-line change with a buildable verification.
 1. **Inherit versions from the workspace**, as the other three crates do:
    `version.workspace`, `edition.workspace`, `rust-version.workspace`, and
    `serde` / `serde_json` as `{ workspace = true }`.
-2. **Pin `atspi` with `=`.** It is 0.x; [D12](../../docs/decisions.md) requires
+2. **Pin `atspi` with `=`.** It is 0.x; [D12](../../docs/decisions/) requires
    exact pins. Note precisely what the caret currently allows: `version = "0.30"`
    means `>=0.30.0, <0.31.0`, so it cannot cross a breaking minor bump — it can
    still float to any `0.30.x` patch, whose licence must be re-read before taking
@@ -189,6 +189,6 @@ Each is a one-line change with a buildable verification.
 | Module card | [`modules/ui-introspection/backend-linux.md`](../../modules/ui-introspection/backend-linux.md) |
 | Prototype usage notes | [`README.md`](README.md) |
 | Dependency audit | [`docs/dependencies.md`](../../docs/dependencies.md) |
-| Decisions | [`docs/decisions.md`](../../docs/decisions.md) |
+| Decisions | [`docs/decisions/`](../../docs/decisions/) |
 | Engine gate (unresolved) | [`docs/engine-gate.md`](../../docs/engine-gate.md) |
 | Core crate contract | [`crates/ui-introspection/CONTEXT.md`](../ui-introspection/CONTEXT.md) |

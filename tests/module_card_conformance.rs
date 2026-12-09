@@ -20,7 +20,6 @@ use tokio::sync::{mpsc, oneshot};
 
 const OPERATOR_PASSWORD: &str = "op-password-1";
 
-/// Workspace-local scratch dir for audit sinks (never `/tmp`).
 fn scratch_dir(tag: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("target")
@@ -41,7 +40,6 @@ fn vault() -> Arc<dyn SecretManager> {
     Arc::new(PasswordVault::new(Some(OPERATOR_PASSWORD.to_string())))
 }
 
-/// Dummy operator: auto-approves and presents the correct password.
 fn approving_handler() -> Arc<AutomatedConsentHandler> {
     Arc::new(AutomatedConsentHandler::new(true, Some(OPERATOR_PASSWORD.to_string())))
 }
@@ -50,18 +48,11 @@ fn last_outcome(audit: &AuditLoggerSync) -> DecisionOutcome {
     audit.read_recent(1).expect("read audit")[0].outcome
 }
 
-// ===========================================================================
-// Tier Resolution Order — the card's 7-row table
-// ===========================================================================
-
-/// Row 1: the absolute floor — policy engine + credential material — is absolute.
 #[tokio::test]
 async fn row1_engine_floor_is_absolute() {
     let (_d, audit) = audit_sink("row1");
     let gate = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
-            // Deliberately allow everything the floor will block, to prove the
-            // floor — not the allowlist — is what denies.
             read_paths: vec!["/workspace/**".into(), "/vault/**".into()],
             write_paths: vec!["/workspace/**".into()],
             denied_paths: vec![],
@@ -74,9 +65,6 @@ async fn row1_engine_floor_is_absolute() {
         None,
     );
 
-    // Engine keyword rules, credential-material suffixes and names, the
-    // "secret in path" rule (which reports `DenyWithMessage`, not `Deny`), and
-    // a private key that would otherwise be high-risk.
     for path in [
         "/workspace/.env",
         "/workspace/.env.production",
@@ -97,8 +85,6 @@ async fn row1_engine_floor_is_absolute() {
     }
 }
 
-/// Public counterparts must stay reachable — the floor is not a blanket ban on
-/// every file that could plausibly be a certificate.
 #[tokio::test]
 async fn row1_floor_does_not_block_public_material() {
     let (_d, audit) = audit_sink("row1-public");
@@ -132,7 +118,6 @@ async fn row1_floor_does_not_block_public_material() {
     }
 }
 
-/// `is_credential_material` is a pure, non-configurable predicate.
 #[test]
 fn floor_predicate_is_name_based_and_total() {
     use fs_permission_gate::is_credential_material as m;
@@ -163,7 +148,6 @@ fn floor_predicate_is_name_based_and_total() {
     }
 }
 
-/// Row 2: the capability kill-switch is absolute, even with a valid credential.
 #[tokio::test]
 async fn row2_capability_kill_is_absolute() {
     let (_d, audit) = audit_sink("row2");
@@ -189,8 +173,6 @@ async fn row2_capability_kill_is_absolute() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::DeniedCapabilityDisabled);
 }
 
-/// Rows 3 -> 4: a session grant is honoured before the restricted scan re-fires.
-/// This is also Build Note #6.
 #[tokio::test]
 async fn row3_session_grant_precedes_restricted_scan() {
     let (_d, audit) = audit_sink("row3");
@@ -214,8 +196,6 @@ async fn row3_session_grant_precedes_restricted_scan() {
         PermissionDecision::Granted
     );
 
-    // Second access: the handler could not answer again, yet it still grants.
-    // If the restricted scan ran first, this would re-prompt and fail.
     let deaf = FsPermissionGate::new(
         gate.allowlist().read().await.clone(),
         Arc::clone(&audit),
@@ -230,7 +210,6 @@ async fn row3_session_grant_precedes_restricted_scan() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedAllowed);
 }
 
-/// Row 4: a `denied_paths` match is classified `overrode_deny: true`.
 #[tokio::test]
 async fn row4_denied_scan_routes_to_credential_gate() {
     let (_d, audit) = audit_sink("row4");
@@ -253,7 +232,6 @@ async fn row4_denied_scan_routes_to_credential_gate() {
     let _ = audit;
 }
 
-/// Row 5: a `high_risk_paths` match is classified `overrode_deny: false`.
 #[tokio::test]
 async fn row5_high_risk_scan_routes_to_credential_gate() {
     let allowlist = AllowList::from_config(AllowListConfig {
@@ -264,7 +242,6 @@ async fn row5_high_risk_scan_routes_to_credential_gate() {
         ..Default::default()
     });
 
-    // Present in read_paths, yet high-risk wins.
     match allowlist.check_path(Path::new("/vault/master.key"), PathOperation::Read) {
         fs_permission_gate::AllowCheckResult::HighRisk { overrode_deny, matched_pattern } => {
             assert!(!overrode_deny);
@@ -274,7 +251,6 @@ async fn row5_high_risk_scan_routes_to_credential_gate() {
     }
 }
 
-/// Row 6: an in-scope, unrestricted path grants immediately with no prompt.
 #[tokio::test]
 async fn row6_allowlist_match_grants() {
     let (_d, audit) = audit_sink("row6");
@@ -287,7 +263,6 @@ async fn row6_allowlist_match_grants() {
             ..Default::default()
         }),
         Arc::clone(&audit),
-        // A rejecting handler proves no prompt happened.
         Arc::new(AutomatedConsentHandler::new(false, None)),
         vault(),
         None,
@@ -301,7 +276,6 @@ async fn row6_allowlist_match_grants() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedAllowed);
 }
 
-/// Row 7: anything else routes to the General Consent Gate.
 #[tokio::test]
 async fn row7_out_of_scope_routes_to_general_consent() {
     let (_d, audit) = audit_sink("row7");
@@ -327,11 +301,6 @@ async fn row7_out_of_scope_routes_to_general_consent() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedUserConsent);
 }
 
-// ===========================================================================
-// Credential Gate Semantics
-// ===========================================================================
-
-/// "Password only. A Credential Gate challenge is not a Yes/No."
 #[tokio::test]
 async fn semantics_password_only_no_yes_no_path() {
     let (_d, audit) = audit_sink("pwonly");
@@ -353,7 +322,6 @@ async fn semantics_password_only_no_yes_no_path() {
         None,
     );
 
-    // Operator clicks "Yes" but supplies no credential -> still denied.
     tokio::spawn(async move {
         if let Some((req, resp_tx)) = rx.recv().await {
             assert!(req.is_high_risk, "must be flagged high risk");
@@ -376,7 +344,6 @@ async fn semantics_password_only_no_yes_no_path() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::DeniedHighRiskAuthFailed);
 }
 
-/// "Session-scoped, exact-path." A file grant must not unlock siblings.
 #[tokio::test]
 async fn semantics_grant_is_exact_path_only() {
     let (_d, audit) = audit_sink("exact");
@@ -400,7 +367,6 @@ async fn semantics_grant_is_exact_path_only() {
         PermissionDecision::Granted
     );
 
-    // Sibling stays locked: a deaf handler proves it re-prompts.
     let deaf = FsPermissionGate::new(
         gate.allowlist().read().await.clone(),
         Arc::clone(&audit),
@@ -414,7 +380,6 @@ async fn semantics_grant_is_exact_path_only() {
     assert!(!sibling.is_granted(), "sibling file must stay locked");
 }
 
-/// "never serialized into config/permissions.json"
 #[tokio::test]
 async fn semantics_grants_are_never_persisted() {
     let (_d, audit) = audit_sink("persist");
@@ -442,7 +407,6 @@ async fn semantics_grants_are_never_persisted() {
     assert!(!json.contains("keys.json"), "grant leaked into config JSON: {}", json);
 }
 
-/// "Non-repudiation." Releasing a deny gets its own audit outcome.
 #[tokio::test]
 async fn semantics_non_repudiation_distinct_outcomes() {
     let (_d, audit) = audit_sink("nonrep");
@@ -467,7 +431,6 @@ async fn semantics_non_repudiation_distinct_outcomes() {
     );
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedCredentialOverride);
 
-    // A plain high-risk grant uses the ordinary consent outcome instead.
     let other = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
             read_paths: vec![],
@@ -488,16 +451,10 @@ async fn semantics_non_repudiation_distinct_outcomes() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedUserConsent);
 }
 
-// ===========================================================================
-// Configuration table
-// ===========================================================================
-
-/// `require_password_for_high_risk` gates only `high_risk_paths`.
 #[tokio::test]
 async fn config_master_switch_downgrades_high_risk_only() {
     let (_d, audit) = audit_sink("switch-hr");
 
-    // Switch off: high risk -> General Consent Gate.
     let high_risk = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
             read_paths: vec![],
@@ -508,7 +465,6 @@ async fn config_master_switch_downgrades_high_risk_only() {
             ..Default::default()
         }),
         Arc::clone(&audit),
-        // Presents no credential; must not be needed.
         Arc::new(AutomatedConsentHandler::new(true, None)),
         vault(),
         None,
@@ -520,7 +476,6 @@ async fn config_master_switch_downgrades_high_risk_only() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedUserConsent);
 }
 
-/// `denied_paths` demands a credential *regardless* of the master switch.
 #[tokio::test]
 async fn config_deny_override_ignores_master_switch() {
     let (_d, audit) = audit_sink("switch-deny");
@@ -546,11 +501,6 @@ async fn config_deny_override_ignores_master_switch() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::DeniedHighRiskAuthFailed);
 }
 
-// ===========================================================================
-// Build Notes
-// ===========================================================================
-
-/// Build Note #2: never emit the invalid file-as-directory glob.
 #[tokio::test]
 async fn note2_scope_expansion_never_emits_file_glob() {
     let (_d, audit) = audit_sink("note2");
@@ -601,7 +551,6 @@ async fn note2_scope_expansion_never_emits_file_glob() {
         read_paths
     );
 
-    // And the sibling really is reachable via the parent glob.
     assert_eq!(
         gate.check_permission(Some("a"), Path::new("/workspace/images/other.png"), PathOperation::Read)
             .await,
@@ -609,7 +558,6 @@ async fn note2_scope_expansion_never_emits_file_glob() {
     );
 }
 
-/// Build Note #3: `credential` in a filename is engine-blocked.
 #[tokio::test]
 async fn note3_credential_keyword_is_engine_blocked() {
     let (_d, audit) = audit_sink("note3");
@@ -633,7 +581,6 @@ async fn note3_credential_keyword_is_engine_blocked() {
     assert!(!dec.is_granted());
     assert_eq!(last_outcome(&audit), DecisionOutcome::DeniedByPolicy);
 
-    // The neutral name the card recommends does work.
     assert_eq!(
         gate.check_permission(Some("a"), Path::new("/workspace/settings.json"), PathOperation::Read)
             .await,
@@ -641,16 +588,10 @@ async fn note3_credential_keyword_is_engine_blocked() {
     );
 }
 
-/// Build Note #7: the guard allows an intentional high-risk downgrade but still
-/// refuses to let a `denied_paths` match through the General Consent Gate.
 #[tokio::test]
 async fn note7_guard_allows_downgrade_but_blocks_deny_escape() {
     let (_d, audit) = audit_sink("note7");
 
-    // High-risk + switch off must reach general consent (already covered by
-    // config_master_switch_downgrades_high_risk_only). Here we assert the gate's
-    // internal guard cannot be tripped by a deny match: even a handler that
-    // reports "approved" must not release a deny without a credential.
     let gate = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
             read_paths: vec!["/workspace/**".into()],
@@ -661,7 +602,6 @@ async fn note7_guard_allows_downgrade_but_blocks_deny_escape() {
             ..Default::default()
         }),
         Arc::clone(&audit),
-        // Approves, but presents no credential.
         Arc::new(AutomatedConsentHandler::new(true, None)),
         vault(),
         None,
@@ -673,12 +613,6 @@ async fn note7_guard_allows_downgrade_but_blocks_deny_escape() {
     assert!(!dec.is_granted(), "deny must not be released without a credential");
 }
 
-// ===========================================================================
-// The real shipped config/permissions.json
-// ===========================================================================
-
-/// The "Known consequence" note, verified against the actual shipped config:
-/// `/etc/**` sits in `denied_paths` and is therefore credential-releasable.
 #[tokio::test]
 async fn shipped_config_etc_is_credential_releasable() {
     let (_d, audit) = audit_sink("shipped");
@@ -695,7 +629,6 @@ async fn shipped_config_etc_is_credential_releasable() {
         None,
     );
 
-    // Deny-override release -> the distinct override outcome.
     assert_eq!(
         gate.check_permission(Some("a"), Path::new("/etc/hosts"), PathOperation::Read).await,
         PermissionDecision::Granted
@@ -703,7 +636,6 @@ async fn shipped_config_etc_is_credential_releasable() {
     assert_eq!(last_outcome(&audit), DecisionOutcome::GrantedCredentialOverride);
 }
 
-/// The same shipped config, but the policy engine's absolute floor still holds.
 #[tokio::test]
 async fn shipped_config_engine_floor_still_absolute() {
     let (_d, audit) = audit_sink("shipped-floor");
@@ -727,9 +659,6 @@ async fn shipped_config_engine_floor_still_absolute() {
     }
 }
 
-/// Regression: the engine reports its "secret in path" rule as
-/// `DenyWithMessage`, not `Deny`. Matching only `Deny` let those paths through
-/// the floor with no prompt and an `allowed` audit outcome.
 #[tokio::test]
 async fn regression_deny_with_message_is_a_denial() {
     let (_d, audit) = audit_sink("regress-denywithmessage");
@@ -760,7 +689,6 @@ async fn regression_deny_with_message_is_a_denial() {
     }
 }
 
-/// Setup Sequence item 4: boot the gate from the real config on disk.
 #[tokio::test]
 async fn shipped_config_boots_via_from_default_config() {
     let dir = scratch_dir("boot");
@@ -770,23 +698,15 @@ async fn shipped_config_boots_via_from_default_config() {
     let gate = FsPermissionGate::from_default_config(approving_handler(), vault())
         .expect("from_default_config must load the shipped config");
 
-    // In-scope project file grants with no prompt.
     let in_scope = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
     assert!(gate.check_permission(Some("a"), &in_scope, PathOperation::Read).await.is_granted());
 
-    // The vault prefix the card names is credential-gated. Deliberately not a
-    // `*.key`/`*.pem` name: those never reach the Credential Gate at all.
     assert!(gate
         .check_permission(Some("a"), Path::new("/vault/archive.bin"), PathOperation::Read)
         .await
         .is_granted());
 }
 
-// ===========================================================================
-// SecretManager behaviour
-// ===========================================================================
-
-/// Longest-prefix wins, and a prefix must land on a real path boundary.
 #[tokio::test]
 async fn secret_manager_longest_prefix_wins() {
     let v = PasswordVault::new(Some("default-pw".into()))
@@ -796,19 +716,15 @@ async fn secret_manager_longest_prefix_wins() {
     assert!(!v.validate_credential(Path::new("/vault/private/keys.json"), Some("default-pw")));
     assert!(v.validate_credential(Path::new("/vault/public.json"), Some("default-pw")));
 
-    // "/vault/private-backup" must not match the "/vault/private" rule.
     assert!(v.validate_credential(Path::new("/vault/private-backup/x.json"), Some("default-pw")));
 
-    // Empty / whitespace credentials never pass.
     assert!(!v.validate_credential(Path::new("/vault/public.json"), None));
     assert!(!v.validate_credential(Path::new("/vault/public.json"), Some("  ")));
 
-    // A vault with no password denies everything.
     let empty = PasswordVault::new(None);
     assert!(!empty.validate_credential(Path::new("/vault/public.json"), Some("anything")));
 }
 
-/// A consent channel that never gets an answer times out and denies.
 #[tokio::test]
 async fn consent_bridge_times_out() {
     let (_d, audit) = audit_sink("timeout");

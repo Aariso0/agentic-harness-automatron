@@ -24,23 +24,6 @@ impl FixtureBackend {
     }
 }
 
-/// A deterministic tree used by the daemon and the end-to-end tests.
-///
-/// Shape (deliberately small, but it exercises every stage):
-///
-/// ```text
-/// application "Demo Desktop"
-/// └─ window "Demo Window"
-///    ├─ pane (unnamed)              <- pruned, children hoisted
-///    │  ├─ button "Save"
-///    │  ├─ text_field "Search"
-///    │  ├─ checkbox "Remember me"   (checked=false)
-///    │  ├─ static_text "Welcome"
-///    │  └─ image ""                 (degenerate bounds, off-screen)
-///    ├─ tree "Files" (collapsed)    <- children excluded by default
-///    │  └─ tree_item "report.txt"
-///    └─ button "Cancel" (disabled)
-/// ```
 pub fn demo_tree() -> FixtureBackend {
     let backend = FixtureBackend::new("root");
 
@@ -144,8 +127,6 @@ pub fn demo_tree() -> FixtureBackend {
     backend
 }
 
-// --- THE NEWTYPE PATTERN FIX ---
-// We wrap the foreign `Arc` in a local struct so we can implement the trait!
 #[derive(Clone)]
 pub struct NodeHandle(pub Arc<RwLock<FixtureNode>>);
 
@@ -186,17 +167,15 @@ impl UiNode for NodeHandle {
         self.0.read().unwrap().visible
     }
 }
-// -------------------------------
 
 impl UiBackend for FixtureBackend {
-    // We now yield our clean Handle instead of the raw Arc
     type Node = NodeHandle;
 
     fn get_node(&self, id: &str) -> Result<Self::Node, NodeError> {
         let map = self.nodes.read().unwrap();
         map.get(id)
             .cloned()
-            .map(NodeHandle) // Wrap the Arc inside the handle
+            .map(NodeHandle)
             .ok_or(NodeError::StaleNode)
     }
 
@@ -206,7 +185,6 @@ impl UiBackend for FixtureBackend {
 
     fn get_child_ids(&self, id: &str) -> Result<Vec<String>, NodeError> {
         let node = self.get_node(id)?;
-        // .0 accesses the raw Arc inside our NodeHandle wrapper
         let readable = node.0.read().unwrap();
 
         let child_ids = readable

@@ -7,10 +7,6 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
-/// Unified, platform-neutral accessibility role.
-///
-/// Contains exactly 35 closed-vocabulary roles defined in `docs/schema.md` §3.
-/// `Generic` represents an unrecognized or neutral role and is never dropped.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -53,7 +49,6 @@ pub enum Role {
 }
 
 impl Role {
-    /// Returns the canonical snake_case string representation for the wire format.
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Button => "button",
@@ -101,7 +96,6 @@ impl fmt::Display for Role {
     }
 }
 
-/// Error returned when a role name does not match any recognized string.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("unknown role '{0}'")]
 pub struct UnknownRoleError(pub String);

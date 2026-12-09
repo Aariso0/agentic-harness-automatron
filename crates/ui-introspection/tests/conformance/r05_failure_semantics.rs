@@ -23,21 +23,14 @@
 
 use ui_introspection::IntrospectionError;
 
-/// R5.1 — a failure is a typed error, never an empty result.
-///
-/// `Result<Vec<T>, IntrospectionError>` distinguishes the two: `Ok(vec![])` is
-/// "nothing there"; `Err(_)` is "extraction failed". This test pins that the
-/// error type is a real, non-empty, matchable value.
 #[test]
 fn r5_1_failure_is_a_typed_error_not_an_empty_result() {
-    // An empty success is representable and is NOT an error.
     let empty_success: Result<Vec<u32>, IntrospectionError> = Ok(vec![]);
     assert!(
         empty_success.is_ok(),
         "an empty result is a success, not a failure"
     );
 
-    // A failure is a distinct, populated value.
     let failure: Result<Vec<u32>, IntrospectionError> =
         Err(IntrospectionError::BackendUnavailable("no bus".to_string()));
     let err = failure.expect_err("must be an error");
@@ -45,11 +38,8 @@ fn r5_1_failure_is_a_typed_error_not_an_empty_result() {
     assert_eq!(err.code(), "BackendUnavailable");
 }
 
-/// R5.1 — every protocol §6 code is a distinct variant with the documented
-/// `retryable` value, so a caller can branch on the exact failure.
 #[test]
 fn r5_1_every_code_maps_to_one_variant_with_documented_retryability() {
-    // (variant, wire code, retryable) — mirrors docs/protocol.md §6.
     let cases: Vec<(IntrospectionError, &str, bool)> = vec![
         (
             IntrospectionError::BackendUnavailable(String::new()),
@@ -106,8 +96,6 @@ fn r5_1_every_code_maps_to_one_variant_with_documented_retryability() {
     assert_eq!(codes.len(), 9, "nine protocol error codes expected");
 }
 
-/// R5.2 — a vanished node has its own variant, so the walker can skip-and-count
-/// (per R5.2) rather than losing the rest of the tree.
 #[test]
 fn r5_2_vanished_node_has_a_dedicated_variant() {
     let err = IntrospectionError::ElementStale("0.3.1".to_string());
@@ -118,9 +106,6 @@ fn r5_2_vanished_node_has_a_dedicated_variant() {
     );
 }
 
-/// R9.4 — an invalid selector is a typed `InvalidQuery` carrying its span,
-/// never a silent empty match. Asserted here because it is an error-system
-/// contract; selector *parsing* is exercised by R9.
 #[test]
 fn r9_4_invalid_query_carries_its_detail() {
     let err = IntrospectionError::InvalidQuery {
@@ -142,8 +127,6 @@ fn r9_4_invalid_query_carries_its_detail() {
     }
 }
 
-/// R5.1 (D7) — the core's own, more specific errors roll up into the shared
-/// vocabulary with their detail preserved, so nothing is lost at the boundary.
 #[test]
 fn r5_1_core_errors_roll_up_without_losing_detail() {
     use ui_introspection::AddressError;

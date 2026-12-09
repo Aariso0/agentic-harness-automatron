@@ -59,13 +59,10 @@ pub enum UiMessage {
 pub enum HarnessMessage {
     /// Synchronizes the 5-state machine (Idle, Listening, Thinking, Executing, Terminated).
     StateChange { state: String },
-    /// Streaming token/chunk of AI response.
     ResponseChunk { chunk: String },
-    /// End of current AI response.
     ResponseComplete,
     /// Chat transcript message bubble update.
     Transcript { sender: String, text: String },
-    /// Tool execution lifecycle notification.
     ToolEvent {
         event_kind: String, // "started", "completed", "failed"
         tool_name: String,
@@ -88,16 +85,13 @@ pub enum HarnessMessage {
     },
     /// Error message to display in UI.
     Error { message: String },
-    /// Response to keep-alive ping.
     Pong {
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
     /// Successful response to a [`UiMessage::Request`].
     Response { id: String, result: UiResponse },
-    /// Failed response to a [`UiMessage::Request`].
     ResponseError { id: String, error: WireError },
-    /// Confirms the session has terminated cleanly.
     SessionTerminated { reason: String },
 }
 

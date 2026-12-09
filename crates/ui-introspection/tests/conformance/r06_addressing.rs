@@ -17,13 +17,6 @@ use std::str::FromStr;
 use ui_introspection::*;
 
 fn build_sample_unpruned_tree() -> TreeNode {
-    // Root window (0)
-    // ├── Toolbar (0.0)
-    // │   ├── Button "Back" (0.0.0)
-    // │   └── Button "Forward" (0.0.1)
-    // └── Main Pane (0.1)
-    //     └── Redundant Container (0.1.0)
-    //         └── Button "Submit" (0.1.0.0)
     let back_btn = TreeNode::new(
         Role::Button,
         Some("Back".to_string()),
@@ -95,13 +88,11 @@ fn build_sample_unpruned_tree() -> TreeNode {
     )
 }
 
-/// R6.1: Every node has a NodeId assigned before pruning.
 #[test]
 fn r6_1_every_node_has_id_assigned_before_pruning() {
     let mut tree = build_sample_unpruned_tree();
     Addresser::assign_ids_to_tree(&mut tree);
 
-    // Assert that root and all descendants recursively received a NodeId
     fn assert_all_have_id(node: &TreeNode) {
         assert!(
             node.id.is_some(),
@@ -118,7 +109,6 @@ fn r6_1_every_node_has_id_assigned_before_pruning() {
     assert_eq!(tree.id.as_ref().unwrap().path().to_string(), "0");
 }
 
-/// R6.2: Ids are stable across walks of an unchanged tree.
 #[test]
 fn r6_2_ids_are_stable_across_walks_of_unchanged_tree() {
     let mut tree1 = build_sample_unpruned_tree();
@@ -140,14 +130,11 @@ fn r6_2_ids_are_stable_across_walks_of_unchanged_tree() {
     }
 }
 
-/// R6.3: Pruning never shifts an id. An ancestor being hoisted does not renumber its descendants.
 #[test]
 fn r6_3_pruning_does_not_shift_descendant_ids() {
     let mut tree = build_sample_unpruned_tree();
     Addresser::assign_ids_to_tree(&mut tree);
 
-    // Target: "Submit" button inside the redundant container:
-    // Path: 0 (Window) -> 1 (Pane) -> 0 (Container) -> 0 (Submit) => "0.1.0.0"
     let pane = &tree.children[1];
     let container = &pane.children[0];
     let submit_btn_before_pruning = &container.children[0];
@@ -155,22 +142,17 @@ fn r6_3_pruning_does_not_shift_descendant_ids() {
 
     assert_eq!(original_id.path().to_string(), "0.1.0.0");
 
-    // Simulate pruning: hoisting the child out of the redundant container directly into Pane
-    // (Container is eliminated, submit_btn becomes direct child of pane)
     let hoisted_submit_btn = submit_btn_before_pruning.clone();
 
-    // The assigned NodeId MUST remain preserved unchanged
     assert_eq!(
         hoisted_submit_btn.id,
         Some(original_id.clone()),
         "Hoisting a parent container must not renumber or shift the child NodeId"
     );
 
-    // Verify checkpoint lookup against the hoisted node still passes
     assert!(verify_checkpoint(&original_id, &hoisted_submit_btn));
 }
 
-/// R6.4: A NodeId is sufficient to scope a checkpoint verification.
 #[test]
 fn r6_4_node_id_scopes_targeted_checkpoint_lookup() {
     let mut tree = build_sample_unpruned_tree();
@@ -180,13 +162,11 @@ fn r6_4_node_id_scopes_targeted_checkpoint_lookup() {
     let forward_id = forward_btn.id.clone().unwrap();
     assert_eq!(forward_id.path().to_string(), "0.0.1");
 
-    // Checkpoint lookup from root verifies the node is present and unaltered
     assert!(
         Addresser::verify_checkpoint_in_tree(&forward_id, &tree),
         "Targeted checkpoint lookup must find the node at path and match its content hash"
     );
 
-    // If an invalid path is queried, it returns false
     let non_existent_id = NodeId::with_hash(
         StructuralPath::from_str("0.9.9").unwrap(),
         ContentHash(0x123456),
@@ -197,8 +177,6 @@ fn r6_4_node_id_scopes_targeted_checkpoint_lookup() {
     ));
 }
 
-/// R6.5: Ids are not guaranteed stable across tree mutations.
-/// Structural paths shift when nodes are inserted. Documented limitation.
 #[test]
 fn r6_5_mutation_shifts_structural_paths_and_content_hash_detects_sibling_replacement() {
     let mut initial_tree = build_sample_unpruned_tree();
@@ -206,7 +184,6 @@ fn r6_5_mutation_shifts_structural_paths_and_content_hash_detects_sibling_replac
 
     let forward_id = initial_tree.children[0].children[1].id.clone().unwrap();
 
-    // Scenario A: Inserting a new button at index 0 under toolbar shifts "Forward" from 0.0.1 to 0.0.2
     let mut mutated_tree = build_sample_unpruned_tree();
     let home_btn = TreeNode::new(
         Role::Button,
@@ -220,8 +197,6 @@ fn r6_5_mutation_shifts_structural_paths_and_content_hash_detects_sibling_replac
     mutated_tree.children[0].children.insert(0, home_btn);
     Addresser::assign_ids_to_tree(&mut mutated_tree);
 
-    // At path 0.0.1, the node is now "Back", not "Forward".
-    // Content hash MUST detect that 0.0.1 is no longer the expected "Forward" button!
     assert!(
         !Addresser::verify_checkpoint_in_tree(&forward_id, &mutated_tree),
         "Content hash must detect that the element at 0.0.1 changed into a different button"

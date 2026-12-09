@@ -16,16 +16,11 @@ use ui_introspection::{ExtractOptions, Introspector, NodeId, TreeBudget};
 
 pub use harness_ipc::{default_limit, UiRequest, UiResponse, WireError};
 
-/// The daemon's UI-introspection service.
-///
-/// Holds the one [`Introspector`] (and therefore the one cache and revision
-/// counter) for the process. Cheap to clone behind an `Arc`.
 pub struct UiService {
     inner: Option<Arc<Introspector<BoxedBackend>>>,
 }
 
 impl UiService {
-    /// Wraps a concrete backend behind the object-safe boundary.
     pub fn with_backend<B>(backend: B, name: impl Into<String>) -> Self
     where
         B: UiBackend + Send + Sync + 'static,
@@ -38,18 +33,14 @@ impl UiService {
         }
     }
 
-    /// A service with no backend: every call fails with `BackendUnavailable`.
     pub fn disabled() -> Self {
         Self { inner: None }
     }
 
-    /// Whether a backend is configured.
     pub fn is_enabled(&self) -> bool {
         self.inner.is_some()
     }
 
-    /// Handles one request. Every failure is a typed [`WireError`]; an empty
-    /// successful result stays distinguishable from a failure.
     pub fn handle(&self, request: UiRequest) -> Result<UiResponse, WireError> {
         let Some(introspector) = &self.inner else {
             return Err(WireError::no_backend());

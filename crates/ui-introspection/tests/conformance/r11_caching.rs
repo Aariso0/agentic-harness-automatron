@@ -19,7 +19,6 @@ use std::time::Duration;
 
 use ui_introspection::*;
 
-/// Builds a minimal valid snapshot. The cache never inspects contents.
 fn sample_tree() -> UITreeNode {
     UITreeNode {
         revision: 0,
@@ -53,7 +52,6 @@ fn sample_tree() -> UITreeNode {
     }
 }
 
-/// Counter-wrapped fetch so tests can observe walk calls.
 fn counting_fetch(calls: &'static AtomicUsize) -> impl Fn() -> Result<UITreeNode, ()> {
     move || {
         calls.fetch_add(1, Ordering::Relaxed);
@@ -61,10 +59,9 @@ fn counting_fetch(calls: &'static AtomicUsize) -> impl Fn() -> Result<UITreeNode
     }
 }
 
-/// R11.1: Every response carries a monotonically increasing `revision`.
 #[test]
 fn r11_1_every_response_carries_monotonically_increasing_revision() {
-    let cache = TreeCache::with_ttl(Duration::ZERO); // force a walk every call
+    let cache = TreeCache::with_ttl(Duration::ZERO);
     let mut previous = cache.revision();
 
     for _ in 0..5 {
@@ -78,13 +75,10 @@ fn r11_1_every_response_carries_monotonically_increasing_revision() {
         previous = response.revision;
     }
 
-    // An explicit invalidation also moves the counter (it is a state change
-    // the next response must be distinguishable from).
     let after_invalidate = cache.invalidate();
     assert!(after_invalidate > previous);
 }
 
-/// R11.2: A caller can always determine whether what it holds is current.
 #[test]
 fn r11_2_caller_can_determine_currency_of_held_snapshot() {
     let cache = TreeCache::new();
@@ -97,14 +91,12 @@ fn r11_2_caller_can_determine_currency_of_held_snapshot() {
         "a just-fetched snapshot must report as current"
     );
 
-    // An action happens (input layer invalidates).
     cache.invalidate();
     assert!(
         !cache.is_current(held.revision),
         "after an action the held revision must report stale"
     );
 
-    // A refresh produces a new response; the old one stays stale.
     let fresh = cache
         .get_or_try_fetch(|| Ok::<_, ()>(sample_tree()))
         .unwrap();
@@ -112,21 +104,17 @@ fn r11_2_caller_can_determine_currency_of_held_snapshot() {
     assert!(!cache.is_current(held.revision));
 }
 
-/// R11.3: The cache is explicitly invalidated by the input layer after every action.
 #[test]
 fn r11_3_explicit_invalidation_forces_fresh_walk_despite_ttl() {
     static CALLS: AtomicUsize = AtomicUsize::new(0);
-    let cache = TreeCache::new(); // 50 ms TTL; the whole test runs inside it
+    let cache = TreeCache::new();
 
     let before = cache.get_or_try_fetch(counting_fetch(&CALLS)).unwrap();
     assert_eq!(CALLS.load(Ordering::Relaxed), 1);
 
-    // Duplicate call inside the TTL collapses into a hit — no walk.
     let _ = cache.get_or_try_fetch(counting_fetch(&CALLS)).unwrap();
     assert_eq!(CALLS.load(Ordering::Relaxed), 1, "within TTL this is a hit");
 
-    // The action layer invalidates: the very next call must walk again,
-    // even though the TTL has not elapsed.
     let new_revision = cache.invalidate();
     let after = cache.get_or_try_fetch(counting_fetch(&CALLS)).unwrap();
     assert_eq!(
@@ -139,14 +127,10 @@ fn r11_3_explicit_invalidation_forces_fresh_walk_despite_ttl() {
     assert!(!cache.is_current(before.revision));
 }
 
-/// R11.4: The TTL is short (~50 ms) and is a fallback, not the refresh mechanism.
 #[test]
 fn r11_4_ttl_is_short_fallback_not_refresh_mechanism() {
-    // The default is the documented short window.
     assert_eq!(DEFAULT_TTL, Duration::from_millis(50));
 
-    // Even with a generous TTL, explicit invalidation drives the refresh —
-    // the TTL is never load-bearing for correctness.
     static CALLS: AtomicUsize = AtomicUsize::new(0);
     let cache = TreeCache::with_ttl(Duration::from_secs(3600));
     let _ = cache.get_or_try_fetch(counting_fetch(&CALLS)).unwrap();
@@ -161,7 +145,6 @@ fn r11_4_ttl_is_short_fallback_not_refresh_mechanism() {
         "action-driven invalidation, not TTL expiry, triggers the walk"
     );
 
-    // And the TTL does eventually expire on its own — it is a real fallback.
     static EXPIRING_CALLS: AtomicUsize = AtomicUsize::new(0);
     let short = TreeCache::with_ttl(Duration::from_millis(10));
     let _ = short
@@ -178,25 +161,20 @@ fn r11_4_ttl_is_short_fallback_not_refresh_mechanism() {
     );
 }
 
-/// R11.5: Errors are never cached. A failure is not a result.
 #[test]
 fn r11_5_errors_are_never_cached() {
     let cache = TreeCache::new();
     let revision_before = cache.revision();
 
-    // A failed walk propagates as a typed error, not an empty result.
     let failed = cache.get_or_try_fetch(|| Err::<UITreeNode, _>("BackendUnavailable"));
     assert_eq!(failed, Err("BackendUnavailable"));
 
-    // The failure changed nothing: no entry, no revision bump.
     assert_eq!(
         cache.revision(),
         revision_before,
         "a failed walk must not bump the revision"
     );
 
-    // The very next call walks again and succeeds — the failure did not
-    // occupy the cache for the duration of the TTL.
     let ok = cache
         .get_or_try_fetch(|| Ok::<_, ()>(sample_tree()))
         .unwrap();

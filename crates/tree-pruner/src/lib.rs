@@ -10,24 +10,13 @@
 
 use backend_trait::UiNode;
 
-/// The single pruning rule, shared by the streaming adapter and the finalizer.
-///
-/// Keeping the predicate here means the finalizer never invents its own rule:
-/// it only decides *when* to apply it and how to hoist children.
-///
-/// Geometry is deliberately **not** part of this predicate. Degenerate bounds
-/// are an off-screen policy owned by the bounded walker, because that is where
-/// the caller's explicit `max_off_screen` allowance lives.
 pub fn should_keep(role: &str, name: Option<&str>) -> bool {
     let role = role.to_lowercase();
 
-    // Structural junk.
     if role == "filler" || role == "unknown" {
         return false;
     }
 
-    // Generic layout containers are noise unless they carry a real accessible
-    // name (a named pane may be a sidebar or a landmark).
     let unnamed = name.map(|n| n.trim().is_empty()).unwrap_or(true);
     if unnamed
         && matches!(
@@ -41,8 +30,6 @@ pub fn should_keep(role: &str, name: Option<&str>) -> bool {
     true
 }
 
-/// An iterator adapter that filters out useless layout nodes
-/// to save LLM context window tokens.
 pub struct TreePruner<I> {
     iter: I,
 }
@@ -53,8 +40,6 @@ impl<I> TreePruner<I> {
     }
 }
 
-// We implement Iterator for TreePruner, but ONLY if the inner iterator (I)
-// yields items (N) that implement our UiNode trait.
 impl<I, N> Iterator for TreePruner<I>
 where
     I: Iterator<Item = N>,
@@ -63,7 +48,6 @@ where
     type Item = N;
 
     fn next(&mut self) -> Option<Self::Item> {
-        // Keep pulling from the inner iterator (the walker) until we find a good node.
         self.iter
             .by_ref()
             .find(|node| should_keep(&node.role(), node.name().as_deref()))

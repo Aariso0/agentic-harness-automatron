@@ -27,15 +27,8 @@ use std::time::{Duration, Instant};
 
 use crate::tree::UITreeNode;
 
-/// Default freshness window.
-///
-/// Long enough to collapse duplicate calls inside a single agent turn, short
-/// enough that a human-speed UI change (a menu opening) is observed almost
-/// instantly. **This value is a guess** — see D8 and README open question 2.
-/// It is tunable via `TreeCache::with_ttl`.
 pub const DEFAULT_TTL: Duration = Duration::from_millis(50);
 
-/// A cached snapshot and the instant it entered the cache.
 struct Entry {
     tree: Arc<UITreeNode>,
     stored_at: Instant,
@@ -47,12 +40,6 @@ impl Entry {
     }
 }
 
-/// Revision-stamped freshness window for UI snapshots.
-///
-/// Concurrent readers (many `find_element` calls) share one snapshot via
-/// [`Arc`]; the writer (the walker) takes exclusive access only to store.
-/// The walk itself always runs **outside** the lock — a slow backend must not
-/// block readers that are about to miss anyway.
 pub struct TreeCache {
     inner: RwLock<Option<Entry>>,
     revision: AtomicU64,
@@ -66,16 +53,10 @@ impl Default for TreeCache {
 }
 
 impl TreeCache {
-    /// Creates a cache with [`DEFAULT_TTL`] (50 ms).
     pub fn new() -> Self {
         Self::with_ttl(DEFAULT_TTL)
     }
 
-    /// Creates a cache with an explicit TTL, for tuning against measured OS
-    /// latency (blueprint: "the TTL is configurable via the server's config").
-    ///
-    /// `Duration::ZERO` disables retention entirely: every call walks. Useful
-    /// as a deterministic mode in tests.
     pub fn with_ttl(ttl: Duration) -> Self {
         Self {
             inner: RwLock::new(None),
@@ -84,18 +65,6 @@ impl TreeCache {
         }
     }
 
-    /// Returns the cached snapshot if one exists and is within the TTL,
-    /// otherwise runs `fetch` and stores its successful result.
-    ///
-    /// - **Hit:** the cached snapshot is returned; `fetch` is not called.
-    /// - **Miss:** `fetch` runs. On `Ok`, the revision is bumped, stamped into
-    ///   `tree.revision`, and the snapshot is stored before it is returned.
-    /// - **Error:** returned untouched. **Nothing is stored and the revision
-    ///   does not move** — errors are never cached (R11.5).
-    ///
-    /// The revision belongs to the *cache*; the walker's own value for
-    /// `tree.revision` is overwritten here so the payload and the counter can
-    /// never disagree.
     pub fn get_or_try_fetch<F, E>(&self, fetch: F) -> Result<Arc<UITreeNode>, E>
     where
         F: FnOnce() -> Result<UITreeNode, E>,
@@ -104,13 +73,9 @@ impl TreeCache {
             return Ok(hit);
         }
 
-        // Walk outside the lock. On error the `?` returns before any lock is
-        // taken — structurally incapable of caching the failure.
         let mut tree = fetch()?;
 
         let mut guard = self.write();
-        // Bump before publishing: a concurrent `revision()` observer must
-        // never see a stored snapshot older than the counter.
         let revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
         tree.revision = revision;
         let tree = Arc::new(tree);
@@ -123,14 +88,6 @@ impl TreeCache {
         Ok(tree)
     }
 
-    /// Drops the cached snapshot and bumps the revision — the explicit
-    /// invalidation the input layer performs after every action (R11.3).
-    ///
-    /// Returns the new revision, matching `docs/protocol.md` §`invalidate`
-    /// (`{"revision": 42}` — the current revision, now uncached).
-    ///
-    /// The revision is bumped *before* the entry is cleared so an outside
-    /// observer never sees "revision unchanged" after invalidation began.
     pub fn invalidate(&self) -> u64 {
         let mut guard = self.write();
         let revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
@@ -138,38 +95,22 @@ impl TreeCache {
         revision
     }
 
-    /// The current revision counter (R11.1).
-    ///
-    /// Bumps on every successfully stored walk and every explicit
-    /// invalidation; never on an error.
     pub fn revision(&self) -> u64 {
         self.revision.load(Ordering::Acquire)
     }
 
-    /// Advances the revision without storing a snapshot.
-    ///
-    /// Used for a scoped or filtered walk that is deliberately not cached: the
-    /// response still has a monotonically increasing revision (R11.1), but it
-    /// cannot poison the default whole-tree cache.
     pub fn tick(&self) -> u64 {
         self.revision.fetch_add(1, Ordering::AcqRel) + 1
     }
 
-    /// Whether `held` still names the newest known revision (R11.2).
-    ///
-    /// A caller that stored `tree.revision` from a previous response calls
-    /// this to detect staleness: `false` after any action (`invalidate`) or
-    /// any newer walk.
     pub fn is_current(&self, held: u64) -> bool {
         held == self.revision()
     }
 
-    /// The configured TTL. (Introspection for diagnostics/tests.)
     pub fn ttl(&self) -> Duration {
         self.ttl
     }
 
-    /// Snapshot if present and fresh; `None` otherwise.
     fn fresh_hit(&self) -> Option<Arc<UITreeNode>> {
         let guard = self.read();
         guard
@@ -178,11 +119,6 @@ impl TreeCache {
             .map(|entry| Arc::clone(&entry.tree))
     }
 
-    // A poisoned lock means some thread panicked mid-critical-section. The
-    // worst consistent outcome here is one redundant walk or one dropped
-    // snapshot — never corrupt data — so the poison is tolerated rather than
-    // propagated (and `into_inner` keeps us clear of the workspace's
-    // `unwrap_used` lint).
     fn read(&self) -> RwLockReadGuard<'_, Option<Entry>> {
         self.inner.read().unwrap_or_else(PoisonError::into_inner)
     }
@@ -199,8 +135,6 @@ mod tests {
     use crate::tree::{CoordSpace, DisplayRect, NodeId, Origin, Rect, WalkReport, WireNode};
     use std::sync::atomic::AtomicUsize;
 
-    /// Minimal valid snapshot for cache tests — the cache never inspects
-    /// contents, only freshness and revision.
     fn sample_tree() -> UITreeNode {
         UITreeNode {
             revision: 0,
@@ -283,7 +217,7 @@ mod tests {
 
     #[test]
     fn invalidate_forces_fresh_walk_inside_ttl() {
-        let cache = TreeCache::new(); // 50 ms TTL — we are well inside it
+        let cache = TreeCache::new();
         let calls = AtomicUsize::new(0);
         let fetch = || {
             calls.fetch_add(1, Ordering::Relaxed);
@@ -313,7 +247,6 @@ mod tests {
         let cache = TreeCache::new();
         let revision_before = cache.revision();
 
-        // First call fails: error propagates, nothing changes.
         let result = cache.get_or_try_fetch(|| Err("backend unavailable"));
         assert_eq!(result, Err("backend unavailable"));
         assert_eq!(
@@ -322,8 +255,6 @@ mod tests {
             "a failed walk must not bump the revision"
         );
 
-        // Second call succeeds immediately — the failure did not occupy the
-        // cache for the duration of the TTL.
         let ok = cache
             .get_or_try_fetch(|| Ok::<_, ()>(sample_tree()))
             .unwrap();

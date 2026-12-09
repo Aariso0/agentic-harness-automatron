@@ -33,9 +33,6 @@ impl IpcDispatcher {
         )
     }
 
-    /// Builds a dispatcher that shares the daemon's termination flag with every
-    /// other client. A kill switch pressed in the Qt UI stops the MCP client's
-    /// requests too; state has one owner.
     pub fn with_shared_state(
         writer: PipeWriter,
         gate: Arc<FsPermissionGate>,
@@ -242,9 +239,6 @@ impl IpcDispatcher {
             }
 
             UiMessage::Request { id, .. } => {
-                // Requests are intercepted by `serve_client`, which owns the
-                // request/response envelope and the UI service. Reaching this
-                // dispatcher is a wiring bug, not a client error.
                 return Err(format!(
                     "request {id} reached the UI dispatcher; it must be handled by the request loop"
                 )
@@ -261,7 +255,6 @@ impl IpcDispatcher {
         &self,
         text: String,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // 1. Transition to Thinking
         self.writer
             .send_message(&HarnessMessage::StateChange {
                 state: "Thinking".to_string(),

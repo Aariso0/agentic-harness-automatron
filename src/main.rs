@@ -13,8 +13,6 @@ use mcp_host::{AllowListPolicy, McpHost};
 
 const OPERATOR_PASSWORD: &str = "secret123";
 
-/// `$XDG_RUNTIME_DIR/automatron/mcp.sock`, falling back to `/tmp` when the
-/// variable is unset (matching where the control socket already lives).
 fn default_mcp_socket() -> PathBuf {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
@@ -31,11 +29,6 @@ fn vault() -> Arc<dyn SecretManager> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // The connector reports through `tracing`. Without a subscriber those
-    // events are dropped, and a gateway that fails silently is the one bug this
-    // daemon must not have. `stderr` only: `stdout` carries the UI's wire.
-    // WARN is the floor because `mcp-host` only emits warnings and errors, and
-    // `rmcp` logs every handshake at INFO — which is noise, not evidence.
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_max_level(tracing_subscriber::filter::LevelFilter::WARN)
@@ -99,7 +92,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let audit = Arc::new(AuditLoggerSync::new(&audit_path)?);
 
-    // Create a channel bridging FsPermissionGate and the IPC consent forwarder
     let (consent_tx, consent_rx) = mpsc::channel(32);
     let consent_bridge = ChannelConsentBridge::with_secret_manager(
         consent_tx,
@@ -115,10 +107,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Some(config_path),
     );
 
-    // ── The connector ─────────────────────────────────────────────────────
-    // Every enabled first-party server is mounted in this process and exposed
-    // to the agent as one MCP endpoint, `server.tool`. The allowlist starts
-    // read-only and grows as each module lands; anything absent is denied.
     #[cfg(unix)]
     let gateway = if ui_backend == "none" {
         eprintln!("[Harness] UI backend disabled; no MCP servers to mount.");
@@ -143,8 +131,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Some((host, gateway))
     };
 
-    // Run the IPC server. It serves the Qt UI and the MCP server concurrently
-    // and outlives both: clients disconnect, the daemon stays up.
     fs_permission_gate::ipc::run_ipc_server(&pipe_name, Arc::new(gate), consent_rx, ui_service)
         .await?;
 

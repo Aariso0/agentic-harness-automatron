@@ -14,7 +14,6 @@ pub mod budget;
 
 pub use budget::{BoundedWalker, Cutoff, SkippedNode, TreeBudget, WalkEvent, WalkItem, WalkStats};
 
-/// A Depth-First Search (DFS) iterator over any UI backend.
 pub struct DfsWalker<'a, B: UiBackend> {
     backend: &'a B,
     stack: Vec<String>,
@@ -22,7 +21,6 @@ pub struct DfsWalker<'a, B: UiBackend> {
 }
 
 impl<'a, B: UiBackend> DfsWalker<'a, B> {
-    /// Initializes the walker starting from a specific node ID (usually the root).
     pub fn new(backend: &'a B, start_node_id: String) -> Self {
         Self {
             backend,
@@ -32,26 +30,21 @@ impl<'a, B: UiBackend> DfsWalker<'a, B> {
     }
 }
 
-/// The Iterator implementation for DfsWalker.
-/// It yields nodes of type B::Node as it traverses the tree depth-first.
 impl<'a, B: UiBackend> Iterator for DfsWalker<'a, B> {
     type Item = B::Node;
 
     fn next(&mut self) -> Option<Self::Item> {
         while let Some(current_id) = self.stack.pop() {
-            // Skip nodes we've already visited to avoid cycles.
             if self.visited.contains(&current_id) {
                 continue;
             }
             self.visited.insert(current_id.clone());
 
-            // Try to fetch the node data. If it's stale, we skip it and continue.
             let node = match self.backend.get_node(&current_id) {
                 Ok(n) => n,
-                Err(_) => continue, // Node disappeared; skip and keep walking.
+                Err(_) => continue,
             };
 
-            // Push children in reverse so they are yielded in original order.
             if let Ok(children) = self.backend.get_child_ids(&current_id) {
                 for child_id in children.into_iter().rev() {
                     if !self.visited.contains(&child_id) {
@@ -60,7 +53,6 @@ impl<'a, B: UiBackend> Iterator for DfsWalker<'a, B> {
                 }
             }
 
-            // A leaf yields the node after checking for children.
             return Some(node);
         }
         None

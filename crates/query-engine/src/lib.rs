@@ -8,51 +8,38 @@
 
 use backend_trait::UiNode;
 
-/// Represents a structured search query that the AI can execute against the UI tree.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Query {
-    /// Matches exactly the node's unique ID.
     IdEquals(String),
 
-    /// Matches the UI role (e.g., "button", "window", "text_field").
     RoleEquals(String),
 
-    /// Matches if the node's name equals the given string exactly.
     NameEquals(String),
 
-    /// Matches if the node's name contains the given substring (case-insensitive).
     NameContains(String),
 
-    /// Matches if the node's name starts with the given prefix (case-insensitive).
     NameStartsWith(String),
 
-    /// Matches if the node's name ends with the given suffix (case-insensitive).
     NameEndsWith(String),
 
-    /// A logical AND operator combining two sub-queries.
     And(Box<Query>, Box<Query>),
 
-    /// A logical OR operator combining two sub-queries.
     Or(Box<Query>, Box<Query>),
 }
 
 impl Query {
-    /// A helper method to easily chain AND conditions without writing `Box::new()` manually.
     pub fn and(self, other: Query) -> Self {
         Query::And(Box::new(self), Box::new(other))
     }
 
-    /// A helper method to easily chain OR conditions.
     pub fn or(self, other: Query) -> Self {
         Query::Or(Box::new(self), Box::new(other))
     }
 
-    /// Evaluates this query against any OS node that implements `UiNode`.
     pub fn matches<N: UiNode>(&self, node: &N) -> bool {
         self.matches_parts(&node.id(), &node.role(), node.name().as_deref())
     }
 
-    /// Evaluates this query against detached parts.
     pub fn matches_parts(&self, id: &str, role: &str, name: Option<&str>) -> bool {
         match self {
             Query::IdEquals(target) => id == target,
@@ -77,34 +64,24 @@ impl Query {
     }
 }
 
-/// Normalizes a role spelling so `text field`, `text-field`, and `text_field`
-/// are the same query token. The normalized wire vocabulary is snake_case.
 fn normalize_role(role: &str) -> String {
     role.trim().to_lowercase().replace([' ', '-'], "_")
 }
 
-/// How one compound selector relates to the previous one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Combinator {
-    /// `a > b` — direct child.
     Child,
-    /// `a b` — any descendant.
     Descendant,
 }
 
-/// A compiled selector: a chain of compound queries plus an optional `:nth`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Selector {
-    /// One compound per step, left to right.
     pub steps: Vec<Query>,
-    /// Relation between `steps[i]` and `steps[i+1]`; length is `steps.len() - 1`.
     pub relations: Vec<Combinator>,
-    /// 1-indexed final-match selection (`button:nth(2)`).
     pub nth: Option<usize>,
 }
 
 impl Selector {
-    /// True when `index` should be reported after applying `:nth`.
     pub fn accepts_index(&self, index: usize) -> bool {
         match self.nth {
             Some(n) => index + 1 == n,
@@ -113,12 +90,9 @@ impl Selector {
     }
 }
 
-/// A syntax error with the source span and a display excerpt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
-    /// `[offset, length]` into the query string.
     pub span: [u32; 2],
-    /// A short excerpt for display.
     pub near: String,
 }
 
@@ -136,20 +110,6 @@ impl std::fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-/// Parses a CSS-like selector into a [`Selector`].
-///
-/// Supported forms:
-///
-/// ```text
-/// button
-/// button[name='OK']
-/// text_field[name^='Search']
-/// text_field[name*='email']
-/// text_field[name$='Login']
-/// group > button
-/// window button
-/// button:nth(2)
-/// ```
 pub fn parse(input: &str) -> Result<Selector, ParseError> {
     let mut parser = Parser::new(input);
     let selector = parser.parse_selector()?;
@@ -271,7 +231,6 @@ impl<'a> Parser<'a> {
         let mut query: Option<Query> = None;
         let mut saw_any = false;
 
-        // Optional leading role (or `*`).
         if let Some(ch) = self.peek() {
             if ch == '*' {
                 self.bump();
@@ -283,9 +242,6 @@ impl<'a> Parser<'a> {
             }
         }
 
-        // Zero or more attribute predicates. Trailing whitespace is left for
-        // the selector parser: `window button` is a descendant chain, not a
-        // compound that happens to have a space before its attributes.
         loop {
             let before = self.pos;
             self.skip_ws();
@@ -301,7 +257,6 @@ impl<'a> Parser<'a> {
             saw_any = true;
         }
 
-        // Optional :nth(n).
         let mut nth = None;
         let before_nth = self.pos;
         self.skip_ws();
@@ -337,7 +292,6 @@ impl<'a> Parser<'a> {
             nth = Some(n);
             saw_any = true;
         } else {
-            // Leave trailing whitespace for the selector parser.
             self.pos = before_nth;
         }
 
@@ -524,9 +478,6 @@ mod tests {
 
     #[test]
     fn role_spelling_is_normalized() {
-        // "text field" is two compounds by the grammar, so this is a descendant
-        // chain rather than a single role. The normalized spelling is what
-        // matters for the hyphen/underscore forms:
         let compounds = parse("text field").unwrap();
         assert_eq!(compounds.steps.len(), 2);
 

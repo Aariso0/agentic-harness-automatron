@@ -22,10 +22,6 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
-// ---------------------------------------------------------------------------
-// A real MCP server used as the mounted fixture.
-// ---------------------------------------------------------------------------
-
 #[derive(Clone)]
 struct DemoTools;
 
@@ -86,11 +82,6 @@ impl ServerHandler for DemoTools {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Policies used by the tests.
-// ---------------------------------------------------------------------------
-
-/// Denies every call with a fixed code, to prove the hook runs before dispatch.
 struct DenyEverything;
 
 impl PolicyHook for DenyEverything {
@@ -121,10 +112,6 @@ fn code(result: &CallToolResult) -> String {
         .unwrap()
         .to_string()
 }
-
-// ---------------------------------------------------------------------------
-// Namespace and routing.
-// ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn catalog_is_namespaced_and_routes_to_the_owning_server() {
@@ -160,10 +147,6 @@ async fn a_tool_level_error_is_passed_through() {
     assert_eq!(code(&result), "Internal");
 }
 
-// ---------------------------------------------------------------------------
-// The gate.
-// ---------------------------------------------------------------------------
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_denied_call_is_typed_and_never_reaches_the_server() {
     let host = host(Arc::new(DenyEverything));
@@ -189,26 +172,19 @@ async fn a_tool_outside_the_allowlist_is_refused() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Address space.
-// ---------------------------------------------------------------------------
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unknown_tool_is_tool_not_found() {
     let host = host(Arc::new(allowlisted()));
     host.mount_in_process("demo", DemoTools).await.unwrap();
 
-    // No dot: not a valid aggregated name.
     assert_eq!(
         code(&host.call(CallToolRequestParams::new("echo"), None).await),
         "ToolNotFound"
     );
-    // Known server, unknown tool.
     assert_eq!(
         code(&host.call(demo_call("missing"), None).await),
         "ToolNotFound"
     );
-    // Unknown server.
     assert_eq!(
         code(
             &host
@@ -260,10 +236,6 @@ fn tool_keys_are_strictly_two_halves() {
     assert!(ServerId::new("Ui").is_err());
 }
 
-// ---------------------------------------------------------------------------
-// Deadline and cancellation.
-// ---------------------------------------------------------------------------
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_call_past_its_deadline_is_a_typed_timeout() {
     let host =
@@ -287,10 +259,6 @@ async fn a_cancelled_call_returns_cancelled() {
     assert_eq!(code(&result), "Cancelled");
 }
 
-// ---------------------------------------------------------------------------
-// Events.
-// ---------------------------------------------------------------------------
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_call_emits_started_and_finished_events() {
     let (events, mut seen) = tokio::sync::broadcast::channel(8);
@@ -308,10 +276,6 @@ async fn every_call_emits_started_and_finished_events() {
     assert_eq!(finished.phase, ToolPhase::Finished);
     assert_eq!(finished.ok, Some(true));
 }
-
-// ---------------------------------------------------------------------------
-// The real endpoint.
-// ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_mcp_client_uses_the_gateway_over_the_unix_socket() {
@@ -350,7 +314,6 @@ async fn an_mcp_client_uses_the_gateway_over_the_unix_socket() {
         "the socket"
     );
 
-    // A second bind on a live socket must refuse to steal it.
     let err = match serve_gateway(Arc::clone(&host), &socket) {
         Ok(_) => panic!("a second gateway stole a live socket"),
         Err(err) => err,

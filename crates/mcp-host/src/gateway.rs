@@ -20,15 +20,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::McpHost;
 
-/// The `ServerHandler` half of the gateway. One instance per connection is
-/// cheap; the registry lives in the shared [`McpHost`].
 #[derive(Clone)]
 pub struct Gateway {
     host: Arc<McpHost>,
 }
 
 impl Gateway {
-    /// Wraps a host as a servable `rmcp` server.
     pub fn new(host: Arc<McpHost>) -> Self {
         Self { host }
     }
@@ -65,8 +62,6 @@ impl ServerHandler for Gateway {
     }
 }
 
-/// A bound gateway socket. Dropping it stops the accept loop and unlinks the
-/// socket file.
 pub struct GatewayServer {
     path: PathBuf,
     shutdown: CancellationToken,
@@ -74,12 +69,10 @@ pub struct GatewayServer {
 }
 
 impl GatewayServer {
-    /// The socket clients connect to.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// Stops accepting, drops every connection task, and removes the socket.
     pub async fn shutdown(self) {
         self.shutdown.cancel();
         self.task.abort();
@@ -95,13 +88,6 @@ impl Drop for GatewayServer {
     }
 }
 
-/// Binds `$XDG_RUNTIME_DIR/automatron/mcp.sock` (or an explicit path) and serves
-/// the aggregated catalog over newline-delimited JSON-RPC.
-///
-/// The socket is mode `0600` and its directory `0700`: filesystem permissions
-/// are the only authentication. An existing socket that still answers means
-/// another harness owns it; a socket that does not answer is assumed stale and
-/// removed.
 pub fn serve_gateway(
     host: Arc<McpHost>,
     socket_path: impl AsRef<Path>,
@@ -126,7 +112,6 @@ pub fn serve_gateway(
             ))
         }
         Err(_) => {
-            // No listener: a crash left the path behind. Bind replaces it.
             let _ = std::fs::remove_file(&path);
         }
     }

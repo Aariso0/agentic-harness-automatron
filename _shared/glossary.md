@@ -3,7 +3,7 @@
 The words this blueprint uses with a specific meaning. When a card, a
 requirement, or the wire schema uses one of these, it means the definition
 here — not the everyday sense. Full decisions live in
-[`docs/decisions.md`](../docs/decisions.md); this file only fixes vocabulary.
+[`docs/decisions/`](../docs/decisions/); this file only fixes vocabulary.
 
 ## The three processes
 

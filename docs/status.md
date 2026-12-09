@@ -1,0 +1,76 @@
+# Status
+
+The verified state of the tree and the work that remains open. This page is
+updated when the state changes; it is not a change log. Chronology is in
+[`history.md`](history.md), and the contracts are in
+[`README.md`](README.md).
+
+---
+
+## What exists
+
+| Layer | State |
+|---|---|
+| Permission gate and daemon (`src/`) | Built. Filesystem decisions, audit append, IPC request/response, session grants |
+| IPC transport (`src/ipc/`) | Built. Multi-client daemon with typed envelopes and request ids |
+| UI introspection pipeline (`crates/`) | Built. Facade, walker, arena, normalizer, pruner, query engine, encoder, cache |
+| Fixture backend | Built. Deterministic records for tests |
+| Linux AT-SPI2 backend | Prototype. Reports a diagnostic shape; does not implement `UiBackend` yet |
+| MCP server (`crates/mcp`) | Built. `rmcp` stdio server, stateless client of the daemon |
+| MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
+| Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
+| Agent desktop (`ui/`) | Built as a CMake/Qt 6 target |
+| Packaging | Not built. deb/rpm is the recorded target |
+
+`cargo test --workspace --all-targets` reported 185 passed and 0 failed on
+2026-12-09. The previous recorded result was 173 passed on 2026-11-03. Re-run
+the suite before relying on the number for a release.
+
+---
+
+## Open work
+
+1. Implement `UiBackend` for `crates/backend-linux` and make it selectable.
+2. Write the remaining conformance tests: R2, R3, R4, R7–R10, R12, R13,
+   R15–R18.
+3. Give `session-lifecycle` an explicit `start_session` and a shutdown
+   primitive.
+4. Fix `InvalidQuery` rendering so it shows a plain span instead of a Rust
+   `Debug` value.
+5. Mount the filesystem permission gate behind the gateway's policy hook.
+6. Mount the gateway's UI server on the in-process tree to remove the extra IPC
+   hop.
+7. Attach the tool-event feed to the UI.
+8. Decide the shell authorization path and the mapping from a refusal to an MCP
+   error code.
+9. Build the file, shell, memory, voice, and system-utility MCP servers.
+10. Build the packaging target (deb/rpm).
+
+---
+
+## Open questions
+
+These are unresolved and make the documents that depend on them provisional.
+
+| # | Question | Documents affected |
+|---|---|---|
+| 1 | Which extraction engine? | [`schema.md`](schema.md) §6 (`NodeId` shape), [`dependencies.md`](dependencies.md) §4 |
+| 2 | Latency budget per call | Root README performance table |
+| 3 | Hidden versus collapsed elements | [`schema.md`](schema.md) §5 (`v` field semantics) |
+| 4 | Change subscriptions | [`protocol.md`](protocol.md) — no subscription method yet |
+| 5 | Untrusted-content marking | [`schema.md`](schema.md) §7 — the `u` field is a proposal |
+| 6 | Chromium and Electron coverage | [`requirements.md`](requirements.md) R3.4 assumes it holds |
+| 7 | Sensitive values in snapshots | [D14](decisions/0014-untrusted-text-includes-secrets.md) — proposed |
+
+---
+
+## Known side effects
+
+- Test runs append to the real `audit/audit.log`, because the audit path is not
+  redirected in tests.
+- `cargo fmt --all -- --check` reports pre-existing differences. Formatting is
+  advisory in CI; `cargo test --workspace --all-targets --locked` is the
+  blocking gate.
+- The absolute permission floor is measured against `rullama-permission`
+  0.12.0. Do not bump it without re-measuring. See
+  [D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).

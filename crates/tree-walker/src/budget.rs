@@ -14,17 +14,11 @@ use std::time::{Duration, Instant};
 
 use backend_trait::{UiBackend, UiNode};
 
-/// A hard bound on one walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TreeBudget {
-    /// Maximum number of nodes emitted.
     pub max_nodes: usize,
-    /// Maximum depth from the start node (start = 0).
     pub max_depth: usize,
-    /// Wall-clock deadline measured from the start of the walk.
     pub deadline: Duration,
-    /// How many nodes with degenerate (zero/negative-area) bounds may still be
-    /// emitted. The default `0` drops them.
     pub max_off_screen: usize,
 }
 
@@ -40,7 +34,6 @@ impl Default for TreeBudget {
 }
 
 impl TreeBudget {
-    /// Rejects budgets that cannot describe a useful walk.
     pub fn validate(&self) -> Result<(), String> {
         if self.max_nodes == 0 {
             return Err("max_nodes must be greater than zero".to_string());
@@ -52,7 +45,6 @@ impl TreeBudget {
     }
 }
 
-/// Why a walk stopped early.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cutoff {
     MaxNodes,
@@ -70,39 +62,31 @@ impl Cutoff {
     }
 }
 
-/// One successfully read node plus its position in the walk.
 #[derive(Debug, Clone)]
 pub struct WalkItem<N> {
     pub node: N,
-    /// Backend id of the nearest emitted ancestor, if any.
     pub parent: Option<String>,
     pub depth: usize,
 }
 
-/// A read failure that the walk counted and moved past.
 #[derive(Debug, Clone)]
 pub struct SkippedNode {
     pub id: String,
     pub depth: usize,
 }
 
-/// One step of a bounded walk.
 #[derive(Debug, Clone)]
 pub enum WalkEvent<N> {
     Node(WalkItem<N>),
     Skipped(SkippedNode),
 }
 
-/// Counters describing a completed (or cut-off) walk.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WalkStats {
     pub visited: usize,
     pub emitted: usize,
-    /// Nodes that could not be read and were counted rather than dropped.
     pub skipped: usize,
-    /// Nodes removed by the pruner (or by the off-screen policy).
     pub pruned: usize,
-    /// Collapsed containers whose children were deliberately not walked.
     pub collapsed: usize,
     pub truncated: bool,
     pub cutoff: Option<Cutoff>,
@@ -115,7 +99,6 @@ struct Frame {
     depth: usize,
 }
 
-/// A bounded DFS iterator. Yields [`WalkEvent`]s, including counted failures.
 pub struct BoundedWalker<'a, B: UiBackend> {
     backend: &'a B,
     stack: Vec<Frame>,
@@ -152,7 +135,6 @@ impl<'a, B: UiBackend> BoundedWalker<'a, B> {
         }
     }
 
-    /// The counters so far. Elapsed time is computed at call time.
     pub fn stats(&self) -> WalkStats {
         let mut stats = self.stats.clone();
         stats.elapsed_ms = self.start.elapsed().as_millis() as u64;
@@ -165,7 +147,6 @@ impl<'a, B: UiBackend> BoundedWalker<'a, B> {
     }
 
     fn push_children(&mut self, ids: Vec<String>, parent: Option<&str>, depth: usize) {
-        // Reverse so the stack pops in original child order.
         for id in ids.into_iter().rev() {
             self.stack.push(Frame {
                 id,
@@ -199,7 +180,6 @@ impl<B: UiBackend> Iterator for BoundedWalker<'_, B> {
                 }
             };
 
-            // Cycle detection / duplicate edge: visit each backend id once.
             if !self.visited.insert(frame.id.clone()) {
                 continue;
             }
@@ -222,9 +202,6 @@ impl<B: UiBackend> Iterator for BoundedWalker<'_, B> {
                 }
             };
 
-            // Degenerate bounds are screen geometry noise. The policy is an
-            // explicit allowance, not a silent drop: `max_off_screen` nodes may
-            // survive, the rest are counted as pruned and hoisted.
             let degenerate = node
                 .bounds()
                 .map(|b| b[2] <= 0.0 || b[3] <= 0.0)
@@ -249,9 +226,6 @@ impl<B: UiBackend> Iterator for BoundedWalker<'_, B> {
                 return None;
             }
 
-            // A collapsed container is emitted, but its children are not walked.
-            // The event count keeps this visible in the report instead of
-            // pretending the subtree was empty.
             let collapsed = !self.include_collapsed && node.expanded() == Some(false);
             let child_ids = if collapsed {
                 self.stats.collapsed += 1;
@@ -311,7 +285,6 @@ mod tests {
                 names.push(item.node.name().unwrap_or_default());
             }
         }
-        // The collapsed "Files" container is emitted; "report.txt" is not.
         assert!(names.iter().any(|n| n == "Files"));
         assert!(!names.iter().any(|n| n == "report.txt"));
         assert_eq!(walker.stats().collapsed, 1);
@@ -331,8 +304,6 @@ mod tests {
                 names.push(item.node.name().unwrap_or_default());
             }
         }
-        // Depth 0 = root, depth 1 = window. The window's children are at depth
-        // 2 and are cut, but the walk itself completes.
         assert!(names.iter().any(|n| n == "Demo Window"));
         assert!(!names.iter().any(|n| n == "Save"));
         assert_eq!(names.len(), 2);
@@ -342,7 +313,6 @@ mod tests {
     fn stale_child_is_counted_not_silently_dropped() {
         let backend = FixtureBackend::new("root");
         let mut root = FixtureNode::new("root", "application", None, None);
-        // Register a child id that does not exist.
         root.add_child(FixtureNode::new("ghost", "button", None, None));
         backend.add_node(std::sync::Arc::new(std::sync::RwLock::new(root)));
 

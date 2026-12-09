@@ -26,7 +26,6 @@ fn test_alloc_and_parent_child_indexing() {
         .unwrap();
     assert_eq!(gc_idx, 3);
 
-    // Verify lengths and lookups
     assert_eq!(arena.len(), 4);
     assert_eq!(arena.children_of(root_idx).unwrap(), &[1, 2]);
     assert_eq!(arena.children_of(child1_idx).unwrap(), &[3]);
@@ -35,16 +34,13 @@ fn test_alloc_and_parent_child_indexing() {
     assert_eq!(arena.parent_of(gc_idx).unwrap(), Some(1));
     assert_eq!(arena.parent_of(root_idx).unwrap(), None);
 
-    // Key lookup
     let found = arena.get_by_key("/org/a11y/btn1").unwrap();
     assert_eq!(found.id, child2_idx);
     assert_eq!(found.data.role, "push button");
 
-    // Preorder traversal
     let dfs = arena.dfs_preorder(root_idx).unwrap();
     assert_eq!(dfs, vec![0, 1, 3, 2]);
 
-    // Ancestor chain
     let ancestors: Vec<usize> = arena.ancestors(gc_idx).collect();
     assert_eq!(ancestors, vec![1, 0]);
 }
@@ -73,7 +69,6 @@ fn test_cycle_detection_guard() {
     let n1 = arena.alloc("1", "child", Some(n0)).unwrap();
     let n2 = arena.alloc("2", "grandchild", Some(n1)).unwrap();
 
-    // Attempt to make n0 a child of n2 (would create cycle: n0 -> n1 -> n2 -> n0)
     let res = arena.add_child(n2, n0);
     assert_eq!(res, Err(ArenaError::CycleDetected(n0)));
 }

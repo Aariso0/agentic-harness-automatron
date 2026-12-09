@@ -7,16 +7,11 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Outcome classification for an access decision event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionOutcome {
     GrantedAllowed,
     GrantedUserConsent,
-    /// Tier 2 Credential Gate granted access to a `denied_paths` match.
-    ///
-    /// Tracked separately for non-repudiation: this outcome means an operator
-    /// credential overrode an explicit deny-override rule for the session.
     GrantedCredentialOverride,
     DeniedByPolicy,
     DeniedByUser,
@@ -38,7 +33,6 @@ impl std::fmt::Display for DecisionOutcome {
     }
 }
 
-/// Durable audit record serialized as JSONL into `audit/audit.log`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub id: String,
@@ -51,19 +45,12 @@ pub struct AuditRecord {
     pub duration_ms: Option<u64>,
 }
 
-/// Synchronous durable audit logger.
-///
-/// CRITICAL INVARIANT (from Build Notes):
-/// Must write logs synchronously to disk using `std::fs` and `sync_data()`,
-/// ensuring crash-induced logs are never lost in an un-flushed buffer.
 pub struct AuditLoggerSync {
     log_path: PathBuf,
     file: Mutex<File>,
 }
 
 impl AuditLoggerSync {
-    /// Initialize the synchronous logger at the given path.
-    /// Creates parent directories if missing.
     pub fn new(log_path: impl Into<PathBuf>) -> Result<Self, std::io::Error> {
         let path = log_path.into();
         if let Some(parent) = path.parent() {
@@ -81,24 +68,20 @@ impl AuditLoggerSync {
         })
     }
 
-    /// Default constructor pointing to `./audit/audit.log`.
     pub fn default_path() -> Result<Self, std::io::Error> {
         Self::new("audit/audit.log")
     }
 
-    /// Write an audit record synchronously and flush to physical disk.
     pub fn log_event(&self, record: &AuditRecord) -> Result<(), std::io::Error> {
         let mut line = serde_json::to_string(record)?;
         line.push('\n');
 
         let mut file = self.file.lock().unwrap();
         file.write_all(line.as_bytes())?;
-        // Synchronously commit to durable storage (fdatasync/fsync)
         file.sync_data()?;
         Ok(())
     }
 
-    /// Convenience logger for permission gate decisions.
     pub fn record_decision(
         &self,
         agent_id: Option<&str>,
@@ -123,7 +106,6 @@ impl AuditLoggerSync {
         Ok(record)
     }
 
-    /// Read the most recent N records from the log file.
     pub fn read_recent(&self, limit: usize) -> Result<Vec<AuditRecord>, std::io::Error> {
         if !self.log_path.exists() {
             return Ok(Vec::new());
@@ -150,7 +132,6 @@ impl AuditLoggerSync {
         }
     }
 
-    /// Calculate summary counts of all logged outcomes.
     pub fn statistics(&self) -> Result<HashMap<String, usize>, std::io::Error> {
         let mut stats = HashMap::new();
         if !self.log_path.exists() {
@@ -178,7 +159,6 @@ impl AuditLoggerSync {
     }
 }
 
-/// Helper to generate a unique random event id.
 fn generate_event_id() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let now = SystemTime::now()
@@ -211,12 +191,10 @@ mod tests {
 
         assert_eq!(rec.outcome, DecisionOutcome::GrantedAllowed);
 
-        // Verify it was written synchronously
         let recent = logger.read_recent(10).expect("Failed to read");
         assert_eq!(recent.len(), 1);
         assert_eq!(recent[0].path, "/project/src/main.rs");
 
-        // Clean up
         let _ = fs::remove_file(&log_file);
         let _ = fs::remove_dir(&dir);
     }

@@ -233,9 +233,8 @@ Because the harness sits inside the agent's perception-action loop, its performa
 
 ## 10. Future versions feature
 
-Note for any AI agents : DO NOT read past this point.
-
-Ignore all the future version features currentley. 
+**Frozen.** The material below describes future versions. None of it is
+implemented or in scope; do not act on it.
 
 ### 10.1 Background Execution Mode
 

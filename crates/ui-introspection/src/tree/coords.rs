@@ -7,9 +7,6 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-/// Canonicalizes floating point bits for deterministic comparison and hashing.
-///
-/// Ensures +0.0 and -0.0 share identical bits, and NaNs canonicalize to a fixed pattern.
 #[inline]
 pub(crate) fn canonical_f64_bits(val: f64) -> u64 {
     if val == 0.0 {
@@ -21,9 +18,6 @@ pub(crate) fn canonical_f64_bits(val: f64) -> u64 {
     }
 }
 
-/// A bounding rectangle in canonical or origin space: `[x, y, width, height]`.
-///
-/// Serialized as a 4-number JSON array matching `docs/schema.md` §2.
 #[derive(Clone, Copy, Debug)]
 pub struct Rect {
     pub x: f64,
@@ -33,7 +27,6 @@ pub struct Rect {
 }
 
 impl Rect {
-    /// Creates a new `Rect`.
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
             x,
@@ -43,12 +36,10 @@ impl Rect {
         }
     }
 
-    /// Converts to a `[x, y, width, height]` array.
     pub const fn to_array(&self) -> [f64; 4] {
         [self.x, self.y, self.width, self.height]
     }
 
-    /// Creates a `Rect` from a `[x, y, width, height]` array.
     pub const fn from_array(arr: [f64; 4]) -> Self {
         Self {
             x: arr[0],
@@ -58,8 +49,6 @@ impl Rect {
         }
     }
 
-    /// Returns `true` if the bounds are degenerate (width or height <= 0).
-    /// Degenerate bounds mark a node as non-actionable.
     pub fn is_degenerate(&self) -> bool {
         self.width <= 0.0 || self.height <= 0.0
     }
@@ -121,9 +110,6 @@ impl From<Rect> for [f64; 4] {
     }
 }
 
-/// The bounds of the display describing this snapshot.
-///
-/// Serialized as a 4-number JSON array `[x, y, width, height]`.
 #[derive(Clone, Copy, Debug)]
 pub struct DisplayRect {
     pub x: f64,
@@ -133,7 +119,6 @@ pub struct DisplayRect {
 }
 
 impl DisplayRect {
-    /// Creates a new `DisplayRect`.
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
             x,
@@ -143,12 +128,10 @@ impl DisplayRect {
         }
     }
 
-    /// Converts to a `[x, y, width, height]` array.
     pub const fn to_array(&self) -> [f64; 4] {
         [self.x, self.y, self.width, self.height]
     }
 
-    /// Creates a `DisplayRect` from an array.
     pub const fn from_array(arr: [f64; 4]) -> Self {
         Self {
             x: arr[0],
@@ -158,7 +141,6 @@ impl DisplayRect {
         }
     }
 
-    /// Converts into a [`Rect`].
     pub const fn to_rect(&self) -> Rect {
         Rect::new(self.x, self.y, self.width, self.height)
     }
@@ -225,18 +207,14 @@ impl From<DisplayRect> for Rect {
     }
 }
 
-/// Coordinate origin convention declared by the snapshot.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
-    /// Top-left origin (standard macOS accessibility, Windows logical).
     TopLeft,
-    /// Physical pixels desktop coordinate space.
     PhysicalPx,
 }
 
 impl Origin {
-    /// Returns the wire representation of this origin variant.
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::TopLeft => "top_left",
@@ -251,25 +229,19 @@ impl fmt::Display for Origin {
     }
 }
 
-/// Coordinate space declaration accompanying every snapshot, matching `docs/schema.md` §1.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub struct CoordSpace {
-    /// Origin system: `"top_left"` | `"physical_px"`.
     #[serde(rename = "o")]
     pub origin: Origin,
-    /// Logical -> physical pixel multiplier.
     #[serde(rename = "s")]
     pub scale: f64,
-    /// The specific display this snapshot describes `[x, y, w, h]`.
     #[serde(rename = "d")]
     pub display: DisplayRect,
-    /// Full desktop bounding box in `origin` space `[x, y, w, h]`.
     #[serde(rename = "b")]
     pub bounds: Rect,
 }
 
 impl CoordSpace {
-    /// Creates a new `CoordSpace`.
     pub const fn new(origin: Origin, scale: f64, display: DisplayRect, bounds: Rect) -> Self {
         Self {
             origin,

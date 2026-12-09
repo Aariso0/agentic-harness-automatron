@@ -1,0 +1,239 @@
+# Project History
+
+A chronological record of durable project events. The source tree, tests,
+manifests, and Git remain the evidence for current behaviour; this page records
+what changed and why, not how the code works today.
+
+The project previously kept working notes in a private, untracked folder. Those
+notes were consolidated into this page and the relevant decision records on
+2026-12-09, and the folder was removed. Dates below are the dates recorded in
+the source notes (local time, UTC+05:30) unless stated otherwise.
+
+---
+
+## 2026-09-30 — Sensitive values in snapshots raised
+
+[D14](decisions/0014-untrusted-text-includes-secrets.md) was raised: a snapshot
+is a durable copy of whatever was on screen, and marking content as untrusted
+does not address how sensitive it is. The decision remains proposed.
+
+---
+
+## 2026-10-19 — Initial audit, cache, and distribution model
+
+- An onboarding audit found three documentation/code disagreements: the
+  `thiserror` version split, a stale pointer to a non-existent fixture feature,
+  and a trait sketch in the decision log that predated the implemented trait.
+  The implemented trait was treated as authoritative.
+- The revision-stamped tree cache and its five conformance tests were added
+  ([D8](decisions/0008-revision-stamped-cache-50-ms-explicit-invalidation.md)).
+  The 50 ms TTL remained an unmeasured starting point.
+- The distribution model was recorded as commercial and closed source. This was
+  later replaced by [D21](decisions/0021-source-available-commercial-license-sacl-1-0.md).
+- Documentation was updated to remove the "distribution model unknown" blocker
+  and treat permissive-only dependency licensing as policy.
+
+---
+
+## 2026-10-20 — CI, encoder, errors, and the finalizer contract
+
+- The CMake CI workflow was repaired: Qt 6 is installed per platform, and the
+  test step no longer fails when no CTest tests are declared.
+- A Rust CI workflow was added with `cargo test --all-targets --locked` as the
+  blocking gate. Formatting and lint checks were advisory because the repository
+  was not clean under either.
+- The encoder was implemented and the schema document was corrected to match
+  the real payload: full 16-hex content hashes in every `NodeId`, floating-point
+  bounds, and a measured size of about 200 bytes per node. The generator claim
+  was withdrawn until a generator exists.
+- The five `NodeState` keys were fixed as always-present, superseding the older
+  "selective state emission" blueprint. See
+  [D24](decisions/0024-encoder-emits-all-nodestate-keys.md).
+- `IntrospectionError` moved into the shared leaf crate
+  `ui-introspection-error`. See
+  [D23](decisions/0023-introspectionerror-lives-in-a-shared-leaf-crate.md).
+- The finalizer module card was added to own the public entry point
+  (`get_ui_tree` / `find_element`) that the stage cards did not own.
+
+---
+
+## 2026-10-22 — MCP stack, Linux prototype, and private notes
+
+- The model-facing transport changed from a hand-rolled JSON-RPC server to the
+  official `rmcp` Rust SDK, pinned exactly at `3.6.0`. See
+  [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md).
+- The AT-SPI2 prototype was verified on Arch Linux against a live session. The
+  working sequence depends on `org.a11y.Status.IsEnabled` on the session bus,
+  not on the `toolkit-accessibility` setting alone. The prototype emits a
+  diagnostic shape, not the product wire schema.
+- Working notes, root instruction files, and the agent-facing files were kept
+  untracked and ignored. The earlier attempt to track and then scrub them was
+  rejected in favour of never committing them.
+
+---
+
+## 2026-10-23 — The ui-introspection pipeline dissolved into the harness
+
+The separate `ui-introspection-module` repository was dissolved into this
+workspace: the code, wire types, daemon transport, and MCP server became part
+of the workspace, and no folder named `ui-introspection-module` remained. See
+[D25](decisions/0025-harness-absorbs-the-ui-introspection-pipeline.md).
+
+What landed:
+
+- A Cargo workspace rooted at the `fs-permission-gate` package with
+  `members = ["crates/*"]`.
+- The pipeline crates, backend seam, fixture backend, Linux prototype, shared
+  wire types, MCP server, and aggregated gateway.
+- A multi-client daemon that outlives its clients, with request/response ids.
+- An end-to-end MCP test using a real daemon socket and a real `rmcp` client.
+- The four-layer testing guide in [`testing.md`](testing.md).
+
+Verification at the time: `cargo test --workspace --all-targets` reported 173
+passed and 0 failed.
+
+---
+
+## 2026-10-24 — Module grouping and scoped search
+
+- The seventeen UI-introspection cards were grouped under
+  `modules/ui-introspection/`, with a folder contract.
+- `find_element` gained an optional `root_id` scope across the wire type, the
+  daemon, the facade, and the MCP parameter struct. A scoped query returned two
+  matches in the live daemon check.
+- A review of the coordinate contract confirmed that the payload carries bounds
+  but no precomputed click point; the caller computes the centre.
+
+---
+
+## 2026-11-03 — Host/agent split and verification
+
+- The workspace was re-verified: 173 workspace tests passed, Clippy reported no
+  errors, and formatting still reported pre-existing differences.
+- The Rust CI gate was found to run the root package only; `--workspace` was
+  later added. The CMake CI continues to exercise only the Qt side.
+- A privacy review found that the root instruction files and several documents
+  pointed at private working-note paths. Those references were rewritten into
+  plain project terms without rewriting Git history.
+- Four product decisions were recorded:
+  - [D17](decisions/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md):
+    the harness hosts MCP servers and a separate reasoning process is the
+    client.
+  - [D18](decisions/0018-two-model-tiers-a-local-closed-candidate-grounder-and-a-byo-key-planner.md):
+    a local closed-candidate grounder plus a bring-your-own-key planner.
+  - [D19](decisions/0019-linux-first-an-isolated-agent-desktop-plus-explicit-takeover-shipped-as-deb-rpm.md):
+    Linux first, with an isolated desktop and explicit takeover.
+  - [D20](decisions/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md):
+    reads run free; every mutation prompts with its exact target.
+- A phased build plan for the host, Linux backend, candidate engine, gateway,
+  sandbox, reasoning process, local model, agent desktop, voice, packaging, and
+  security review was written. The first gate is five stop/go spikes before
+  product code.
+
+---
+
+## 2026-11-04 — MCP gateway connector
+
+- `crates/mcp-host` was built: a registry and aggregated gateway exposing the
+  enabled servers behind one socket. The live proof listed the four UI tools,
+  routed `get_ui_tree` through the gateway, returned a typed error for an
+  unknown tool, detected a second daemon on the same socket, replaced a stale
+  socket left by a killed daemon, and removed both sockets on `SIGINT`.
+- The gateway used an allow-list policy for the four read-only tools. The
+  filesystem permission gate was not yet mounted behind the policy hook.
+- `ServerHandle::Child`, health checks, restart/quarantine, and the tool-event
+  feed into the UI were deliberately left unbuilt because the dependencies or
+  server crates did not exist.
+- The root instruction files were recorded as byte-identical twins.
+- Publishing policy for instruction files was fixed: only the repository-root
+  instruction files stay private; an instruction file inside a subfolder is
+  ordinary project documentation. This does not change the rule that working
+  notes stay out of the public tree.
+
+---
+
+## 2026-11-05 — File and command execution contract
+
+A review of the file-command-execution card found that the card's output line
+placed a permission error inside the success payload, which contradicts D7. The
+recommended contract was:
+
+- `PermissionDecision` stays the shipped input type; a `Granted` value must not
+  be accepted from a caller because it authorises nothing in particular.
+- `ExecutionResult` should carry `status`, capped `stdout` and `stderr`,
+  `exit_code: Option<i32>`, `duration_ms`, `truncated`, and `spill_path`.
+- A refused permission and a failed spawn are typed errors. A non-zero exit and
+  a timeout are results, not errors.
+- Truncation must never be silent: `truncated` implies a readable spill file.
+- The shell path needs either a tool-level permission check or a gateway policy
+  hook; a path check cannot authorise an arbitrary command line.
+
+The advice was recorded, not implemented.
+
+---
+
+## 2026-12-09 — Source-available licence and documentation consolidation
+
+- The project relicensed under the Automatron Source-Available Commercial
+  License 1.0 (`LicenseRef-SACL-1.0`). See
+  [D21](decisions/0021-source-available-commercial-license-sacl-1-0.md).
+- `THIRD_PARTY_LICENSES/` was added with per-crate notices for 182 resolved
+  Rust crates, the Python dependencies, and the Qt 6 option. Recorded exceptions
+  are MPL-2.0 for `option-ext` and the LGPL-3.0/GPL-3.0/commercial choice for
+  Qt.
+- Documentation was rebuilt around this directory: the monolithic decision log
+  was split into numbered records, the stack list was consolidated in
+  [`stack.md`](stack.md), and the private working notes were summarized here and
+  removed.
+
+---
+
+## Verification baseline
+
+These are the last recorded full-suite results, from 2026-11-03 unless stated
+otherwise. They are historical evidence, not a promise about the current tree.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace --all-targets` | 173 passed, 0 failed |
+| `cargo test --all-targets --locked` (root package only) | 69 passed, 0 failed |
+| `cargo clippy --workspace --all-targets` | No errors; warn-level lints in tests and the Linux prototype |
+| `cargo fmt --all -- --check` | Failed; 86 hunks in 11 files, mostly pre-existing |
+| `cargo test --workspace --all-targets --locked` after the gateway work | 32 test binaries, all green |
+| Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
+
+---
+
+## Earlier findings and their outcome
+
+| Finding | Outcome |
+|---|---|
+| `thiserror` 1.0 versus 2.0 between manifests | Direct dependency held at `1.0.x`; `rmcp` pulls `2.0.21` transitively. Both coexist by design. |
+| Trait sketch in the decision log did not match the implemented trait | The implemented trait is authoritative; the sketch was historical. |
+| Pointer to a fixture feature that did not exist | The fixture is a separate crate; the pointer was stale. |
+| `long-term-memory` described as unbuilt while code existed | Corrected in the module card and index on 2026-12-09. The code and tests exist. |
+| `atspi` recorded as unpinned while the manifest pinned it | The manifest has `=0.30.0`; the audit text was corrected on 2026-12-09. |
+| Tests appended to the real audit log | Recorded as a known side effect; test runs can pollute `audit/audit.log`. |
+| CMake test step failed with no tests declared | Workflow now uses `--no-tests=ignore`. |
+| Rust CI ran the root package only | `rust.yml` now passes `--workspace`. |
+| Private working-note paths appeared in public documents | Rewritten in plain project terms; earlier commits still contain them, and no history rewrite was performed. |
+
+---
+
+## Open work at consolidation
+
+The following are open. They are tracked in
+[`status.md`](status.md) as well.
+
+1. Implement `UiBackend` for `crates/backend-linux` and make it selectable.
+2. Write the remaining conformance tests: R2, R3, R4, R7–R10, R12, R13,
+   R15–R18.
+3. Give `session-lifecycle` an explicit `start_session` and shutdown primitive.
+4. Fix the `InvalidQuery` rendering so it shows a plain span instead of a Rust
+   `Debug` value.
+5. Mount the filesystem permission gate behind the gateway's policy hook.
+6. Mount the gateway's UI server on the in-process tree to remove the extra IPC
+   hop.
+7. Attach the tool-event feed to the UI.
+8. Decide the shell authorization path and the denial-to-error-code mapping.
+9. Build the file, shell, memory, voice, and system-utility servers.
