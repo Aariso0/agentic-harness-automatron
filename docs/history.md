@@ -229,6 +229,9 @@ The advice was recorded, not implemented.
   `flatpak-builder` calls `eu-strip`, which the runner lacked. The release
   workflow now installs `elfutils`; `tests/release_automation.rs` guards the
   dependency.
+- The next attempt failed because a relative Flatpak `command` is looked up
+  under `/app/bin`. The manifest now uses `/app/automatron/AppRun`. See
+  [D35](decisions/0035-the-flatpak-runs-the-copied-appdir-apprun.md).
 
 ---
 

@@ -38,3 +38,4 @@ One file per durable decision, in the format required by the project rules.
 | 0032 | [0.1.0 ships unsigned Linux previews, including Flatpak](0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md) | accepted |
 | 0033 | [Release metadata lives in release.toml](0033-release-metadata-lives-in-release-toml.md) | accepted |
 | 0034 | [Releases run the CI workflows before publishing](0034-releases-run-the-ci-workflows-first.md) | accepted |
+| 0035 | [The Flatpak runs the AppRun from the copied AppDir](0035-the-flatpak-runs-the-copied-appdir-apprun.md) | accepted |

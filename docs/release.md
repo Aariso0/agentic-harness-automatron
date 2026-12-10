@@ -87,7 +87,10 @@ policy, audit, and memory state under that directory rather than scattering
 `linuxdeploy` is run with `NO_STRIP=1` to avoid strip failures on newer system
 libraries; the trade-off is larger artifacts. `flatpak-builder` does strip the
 staged binaries into separate debug info and needs `eu-strip` on the runner, so
-the release workflow installs `elfutils`.
+the release workflow installs `elfutils`. The Flatpak `command` is
+`/app/automatron/AppRun`: a relative command is looked up under `/app/bin`,
+while the manifest copies the AppDir to `/app/automatron` (see
+[D35](decisions/0035-the-flatpak-runs-the-copied-appdir-apprun.md)).
 
 The daemon serves the UI on the platform default endpoint
 (`/tmp/automatron-harness.sock` on Linux, the named pipe on Windows) and the
