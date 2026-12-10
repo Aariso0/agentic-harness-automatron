@@ -223,8 +223,12 @@ The advice was recorded, not implemented.
 - The Rust CI and CMake CI workflows became reusable (`workflow_call`), and the
   release workflow calls both before its release job starts. See
   [D34](decisions/0034-releases-run-the-ci-workflows-first.md).
-- The called workflows now use file-specific concurrency groups, because a
-  called workflow sees the caller's name in `${{ github.workflow }}`.
+- The called workflows now use concurrency groups that combine the caller and
+  the workflow name (`${{ github.workflow }}-rust-<ref>` and
+  `${{ github.workflow }}-cmake-<ref>`), because a called workflow sees the
+  caller's name in `${{ github.workflow }}`. This keeps the two calls apart and
+  keeps a standalone CI run on the same push from cancelling the release's
+  copy.
 - The first 0.1.0 release run failed while building the Flatpak because
   `flatpak-builder` calls `eu-strip`, which the runner lacked. The release
   workflow now installs `elfutils`; `tests/release_automation.rs` guards the

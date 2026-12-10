@@ -22,11 +22,12 @@ The release job runs the existing CI workflows before it does any release work.
   job that calls `cmake-single-platform.yml`.
 - The `release` job declares `needs: [rust-ci, cmake-ci]`. A failed or cancelled
   CI job leaves the release job skipped, so nothing is built or published.
-- The two called workflows name their concurrency group after the workflow file:
-  `rust-ci-${{ github.ref }}` and `cmake-ci-${{ github.ref }}`. A called workflow
-  sees the caller's name in `${{ github.workflow }}`, so the previous group would
-  have been identical for both calls and `cancel-in-progress: true` would have
-  made them cancel each other.
+- The two called workflows include both the caller's name and their own name in
+  the concurrency group: `${{ github.workflow }}-rust-${{ github.ref }}` and
+  `${{ github.workflow }}-cmake-${{ github.ref }}`. A called workflow sees the
+  caller's name in `${{ github.workflow }}`, so one shared group would make the
+  two calls cancel each other, and dropping the caller name would let the
+  standalone CI run cancel the release's copy on the same push.
 
 ## Alternatives considered
 
