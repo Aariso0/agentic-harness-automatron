@@ -28,6 +28,7 @@ int main(int argc, char *argv[])
 
     QApplication app(argc, argv);
     app.setApplicationName("Voice-AI");
+    app.setApplicationVersion(AUTOMATRON_VERSION);
     app.setOrganizationName("Ai-Voice");
 
     FloatingOrb orb;

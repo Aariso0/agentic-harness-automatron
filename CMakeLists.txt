@@ -12,7 +12,14 @@ cmake_minimum_required(VERSION 3.21)
 # The per-package `ui/CMakeLists.txt` remains the authoritative build
 # configuration for the UI. This file only wires the subdirectories together.
 
-project(AutomatronHarness VERSION 1.0.0 LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" AUTOMATRON_VERSION LIMIT_COUNT 1)
+string(STRIP "${AUTOMATRON_VERSION}" AUTOMATRON_VERSION)
+string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" AUTOMATRON_CMAKE_VERSION "${AUTOMATRON_VERSION}")
+if(NOT AUTOMATRON_CMAKE_VERSION)
+    message(FATAL_ERROR "VERSION must start with x.y.z, got '${AUTOMATRON_VERSION}'")
+endif()
+
+project(AutomatronHarness VERSION ${AUTOMATRON_CMAKE_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
