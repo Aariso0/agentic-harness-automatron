@@ -37,3 +37,4 @@ One file per durable decision, in the format required by the project rules.
 | 0031 | [One VERSION file drives every release surface](0031-version-file-drives-releases.md) | superseded by 0033 |
 | 0032 | [0.1.0 ships unsigned Linux previews, including Flatpak](0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md) | accepted |
 | 0033 | [Release metadata lives in release.toml](0033-release-metadata-lives-in-release-toml.md) | accepted |
+| 0034 | [Releases run the CI workflows before publishing](0034-releases-run-the-ci-workflows-first.md) | accepted |

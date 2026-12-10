@@ -157,7 +157,7 @@ Design: [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md),
 | `tests/fs_permission_gate_tests.rs` | Gate decisions, overrides, and audit records |
 | `tests/mcp_e2e.rs` | Real `rmcp` client through the daemon socket |
 | `tests/module_card_conformance.rs` | Module cards agree with the code |
-| `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, the launcher resolves its `AppRun` symlink and seeds the data directory, and the release workflow stays wired to the metadata |
+| `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, the launcher resolves its `AppRun` symlink and seeds the data directory, and the release workflow stays wired to the metadata and gated on both CI workflows |
 
 The test procedure is [`testing.md`](testing.md).
 
@@ -177,7 +177,7 @@ The test procedure is [`testing.md`](testing.md).
 | `packaging/flatpak.yaml` | Flatpak manifest over the staged AppDir |
 | `packaging/io.github.Aariso0.Automatron.desktop` | Desktop entry |
 | `packaging/io.github.Aariso0.Automatron.svg` | Application icon |
-| `.github/workflows/release.yml` | Builds and publishes the six unsigned Linux artifacts |
+| `.github/workflows/release.yml` | Runs the CI workflows, then builds and publishes the six unsigned Linux artifacts |
 
 The release contract is [`release.md`](release.md).
 

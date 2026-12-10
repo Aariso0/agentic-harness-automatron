@@ -42,8 +42,9 @@ the tool list, a whole-tree read, a selector hit, a malformed-selector
 `tests/release_automation.rs` checks that `release.toml` has a name and an
 `x.y.z` version, that `scripts/sync-version.sh` stamps the root and crate
 manifests, that the launcher resolves the `AppRun` symlink and seeds the data
-directory, and that the release workflow stays triggered by `release.toml` and
-names every artifact. The release contract is in [`release.md`](release.md).
+directory, and that the release workflow stays triggered by `release.toml`,
+names every artifact, and runs both CI workflows before releasing. The release
+contract is in [`release.md`](release.md).
 
 Conformance coverage lives in `crates/ui-introspection/tests/conformance/`;
 `CONTEXT.md` there is the status map.

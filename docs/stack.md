@@ -41,7 +41,7 @@ No Node.js package manager is present.
 
 | Tool | Configuration | Purpose |
 |---|---|---|
-| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/cmake-single-platform.yml`, `.github/workflows/release.yml` | Rust CI, Linux CMake CI, and the release.toml-driven release |
+| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/cmake-single-platform.yml`, `.github/workflows/release.yml` | Rust CI, Linux CMake CI (both reusable), and the release.toml-driven release that runs them first |
 | Dependabot | `.github/dependabot.yml` | Weekly Cargo, pip, and GitHub Actions version updates |
 | nFPM | `2.49.1` Linux release tarball, downloaded by the release workflow into `/usr/local/bin` | deb and rpm packaging |
 | linuxdeploy | continuous `linuxdeploy`, `linuxdeploy-plugin-qt`, `linuxdeploy-plugin-appimage`, and `appimagetool` AppImages; downloaded by the release workflow | AppImage and bundled Qt runtime |

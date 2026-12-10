@@ -21,7 +21,10 @@ artifact set and its limits are in
 1. Change `[release] version` in `release.toml`.
 2. Merge to `main`.
 
-`.github/workflows/release.yml` runs only when `release.toml` changed. It checks
+`.github/workflows/release.yml` runs only when `release.toml` changed. It first
+calls the Rust CI and CMake CI workflows as reusable workflows and starts the
+release job only when both pass (see
+[D34](decisions/0034-releases-run-the-ci-workflows-first.md)). It then checks
 that the `v<version>` tag does not exist, reads the name and version with
 `scripts/release-metadata.sh`, stamps the Cargo manifests with
 `scripts/sync-version.sh`, builds the Rust binaries and the Qt UI, packages
@@ -94,6 +97,8 @@ reads `AUTOMATRON_HARNESS_SOCKET` when a non-default endpoint is required.
 ## Limits
 
 - The release is unsigned. No apt/dnf repository is published.
+- The release commit runs the full Rust and CMake CI again before anything is
+  built; a red test suite stops the release.
 - The Flatpak runs the UI and the fixture-backed daemon. It does not provide
   the nested agent desktop, seat takeover, or `/dev/uinput` access described by
   [D19](decisions/0019-linux-first-an-isolated-agent-desktop-plus-explicit-takeover-shipped-as-deb-rpm.md).
