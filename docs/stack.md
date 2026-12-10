@@ -37,6 +37,18 @@ No Node.js package manager is present.
 
 ---
 
+## Continuous integration and dependency updates
+
+| Tool | Configuration | Purpose |
+|---|---|---|
+| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/cmake-single-platform.yml` | Rust and CMake CI |
+| Dependabot | `.github/dependabot.yml` | Weekly Cargo, pip, and GitHub Actions version updates |
+
+Dependabot policy is recorded in
+[D30](decisions/0030-dependabot-manages-dependency-updates.md).
+
+---
+
 ## Major Rust dependencies
 
 The table lists direct workspace dependencies and the versions resolved in

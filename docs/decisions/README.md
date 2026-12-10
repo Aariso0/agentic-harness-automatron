@@ -33,3 +33,4 @@ One file per durable decision, in the format required by the project rules.
 | 0027 | [Root instruction files are byte-identical twins](0027-root-instruction-files-are-byte-identical-twins.md) | accepted |
 | 0028 | [Durable project notes live in docs](0028-durable-project-notes-live-in-docs.md) | accepted |
 | 0029 | [Explanations live in docs, not in code](0029-explanations-live-in-docs-not-in-code.md) | accepted |
+| 0030 | [Dependabot manages dependency updates](0030-dependabot-manages-dependency-updates.md) | accepted |
