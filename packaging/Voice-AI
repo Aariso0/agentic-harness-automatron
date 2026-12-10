@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+SELF=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$SELF")" && pwd)
+DATA_ROOT=${XDG_DATA_HOME:-$HOME/.local/share}
+DATA_DIR=$DATA_ROOT/automatron
+
+BIN=
+for candidate in "$SELF_DIR/Voice-AI.bin" "$SELF_DIR/usr/bin/Voice-AI.bin"; do
+  if [ -x "$candidate" ]; then
+    BIN=$candidate
+    break
+  fi
+done
+
+if [ -z "$BIN" ]; then
+  printf 'Voice-AI.bin not found next to %s\n' "$SELF" >&2
+  exit 1
+fi
+
+mkdir -p "$DATA_DIR/audit" "$DATA_DIR/memory" "$DATA_DIR/config"
+
+if [ ! -f "$DATA_DIR/config/permissions.json" ]; then
+  for candidate in \
+    "$SELF_DIR/../share/automatron/config/permissions.json" \
+    "$SELF_DIR/share/automatron/config/permissions.json" \
+    "$SELF_DIR/usr/share/automatron/config/permissions.json" \
+    "$SELF_DIR/../config/permissions.json" \
+    "$SELF_DIR/config/permissions.json"
+  do
+    if [ -f "$candidate" ]; then
+      cp "$candidate" "$DATA_DIR/config/permissions.json"
+      break
+    fi
+  done
+fi
+
+cd "$DATA_DIR"
+exec "$BIN" "$@"

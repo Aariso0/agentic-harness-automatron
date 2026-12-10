@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Automatron
+GenericName=Desktop Automation Harness
+Comment=Permission-gated desktop automation harness
+Exec=Voice-AI
+Icon=io.github.Aariso0.Automatron
+Terminal=false
+Categories=Utility;Development;
+StartupNotify=false

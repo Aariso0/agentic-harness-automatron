@@ -1,0 +1,52 @@
+name: automatron
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: "1"
+section: utils
+priority: optional
+maintainer: Automatron <automatron@users.noreply.github.com>
+description: |-
+  Permission-gated desktop automation harness.
+  Ships the Qt assistant, the fs-permission-gate daemon, and the MCP bridge.
+vendor: Automatron
+homepage: https://github.com/Aariso0/agentic-harness-automatron
+license: LicenseRef-SACL-1.0
+
+contents:
+  - src: build/appdir/
+    dst: /opt/automatron
+    type: tree
+  - src: packaging/Voice-AI.launcher
+    dst: /usr/bin/Voice-AI
+    file_info:
+      mode: 0755
+  - src: packaging/io.github.Aariso0.Automatron.desktop
+    dst: /usr/share/applications/io.github.Aariso0.Automatron.desktop
+  - src: packaging/io.github.Aariso0.Automatron.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.Aariso0.Automatron.svg
+  - src: LICENSE
+    dst: /usr/share/licenses/automatron/LICENSE
+    type: license
+  - src: THIRD_PARTY_LICENSES/
+    dst: /usr/share/licenses/automatron/THIRD_PARTY_LICENSES
+    type: tree
+
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libx11-6
+      - libgl1
+      - libxkbcommon0
+      - libfontconfig1
+      - libdbus-1-3
+  rpm:
+    depends:
+      - glibc
+      - libX11
+      - mesa-libGL
+      - libxkbcommon
+      - fontconfig
+      - dbus-libs
