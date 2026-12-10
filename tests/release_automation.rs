@@ -314,6 +314,19 @@ fn release_waits_for_every_ci_workflow() {
 }
 
 #[test]
+fn flatpak_build_has_the_stripper_it_needs() {
+    let workflow = fs::read_to_string(repo_root().join(".github/workflows/release.yml"))
+        .expect("read release workflow");
+
+    assert!(
+        workflow
+            .lines()
+            .any(|line| line.trim().trim_end_matches('\\').trim() == "elfutils"),
+        "flatpak-builder runs eu-strip on the staged binaries, so the release runner must install elfutils"
+    );
+}
+
+#[test]
 fn release_workflow_is_driven_by_the_release_metadata() {
     let root = repo_root();
     let workflow = fs::read_to_string(root.join(".github/workflows/release.yml"))
