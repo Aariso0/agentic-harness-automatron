@@ -2,12 +2,11 @@ name: Rust CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: ["main", "master"]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: ["main", "master"]
   workflow_dispatch:
 
-# Cancel older runs of the same branch/PR
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -22,45 +21,36 @@ jobs:
   test:
     name: cargo test
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-    - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-    - name: Cache cargo registry and build
-      uses: Swatinem/rust-cache@v2
+      - name: Cache cargo registry and build
+        uses: Swatinem/rust-cache@v2
 
-    # Blocking gate: this is the harness's real test suite. `--workspace` is
-    # required: without it cargo tests only the root package, and every crate
-    # under crates/ (mcp-host, ui-introspection, ...) stays ungated.
-    - name: Test
-      run: cargo test --workspace --all-targets --locked
+      - name: Test
+        run: cargo test --workspace --all-targets --locked
 
-  # Lint/format are ADVISORY for now: the repo has never been run through
-  # rustfmt/clippy (14 files unformatted, 3 clippy errors as of 2026-10-20).
-  # These steps surface that debt without blocking a merge. Remove the
-  # continue-on-error lines once the codebase is clean.
   lint:
     name: fmt / clippy (advisory)
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-    - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        components: rustfmt, clippy
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
-    - name: Cache cargo registry and build
-      uses: Swatinem/rust-cache@v2
+      - name: Cache cargo registry and build
+        uses: Swatinem/rust-cache@v2
 
-    - name: Check formatting
-      continue-on-error: true
-      run: cargo fmt --all --check
+      - name: Check formatting
+        continue-on-error: true
+        run: cargo fmt --all --check
 
-    - name: Clippy
-      continue-on-error: true
-      run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings

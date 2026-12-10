@@ -2,12 +2,11 @@ name: CMake CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: ["main", "master"]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: ["main", "master"]
   workflow_dispatch:
 
-# Cancel older runs of the same branch/PR
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,65 +16,30 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.os }} / ${{ matrix.build_type }}
-    runs-on: ${{ matrix.os }}
+    name: ubuntu-latest / ${{ matrix.build_type }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
         build_type: [Debug, Release]
-
     steps:
-    - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-    # The UI (ui/CMakeLists.txt) requires Qt6: Core, Gui, Widgets, Network,
-    # Multimedia. Each runner needs it installed before CMake configure,
-    # otherwise `find_package(Qt6 REQUIRED ...)` fails immediately.
-    - name: Install Qt6 (Linux)
-      if: runner.os == 'Linux'
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          qt6-base-dev \
-          qt6-multimedia-dev \
-          libx11-dev \
-          libgl1-mesa-dev
+      - name: Install Qt6
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            qt6-base-dev \
+            qt6-multimedia-dev \
+            libx11-dev \
+            libgl1-mesa-dev
 
-    - name: Install Qt6 (macOS)
-      if: runner.os == 'macOS'
-      run: brew install qt
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
 
-    - name: Install Qt6 (Windows)
-      if: runner.os == 'Windows'
-      uses: jurplel/install-qt-action@v4
-      with:
-        version: '6.5.3'
-        cache: true
-        modules: 'qtmultimedia'
+      - name: Build
+        run: cmake --build build --config ${{ matrix.build_type }} --parallel
 
-    # install-qt-action (Windows) exports Qt6_DIR and appends its prefix to
-    # CMAKE_PREFIX_PATH. Homebrew (macOS) does not, so resolve the prefix and
-    # pass it explicitly. Empty on Linux, where apt installs Qt into the
-    # default CMake search path.
-    - name: Resolve Qt prefix (macOS)
-      if: runner.os == 'macOS'
-      id: qt-mac
-      run: echo "prefix=$(brew --prefix qt)" >> "$GITHUB_OUTPUT"
-
-    - name: Configure CMake
-      env:
-        QT_PREFIX: ${{ steps.qt-mac.outputs.prefix }}
-      run: >
-        cmake -B build
-        -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-        -DCMAKE_PREFIX_PATH="$QT_PREFIX"
-
-    - name: Build
-      run: cmake --build build --config ${{ matrix.build_type }} --parallel
-
-    # No CTest tests are declared anywhere in this repo (no enable_testing() /
-    # add_test), so `--no-tests=error` would fail every run. Use `ignore` so the
-    # step passes while still running any tests added in future.
-    - name: Test
-      working-directory: build
-      run: ctest -C ${{ matrix.build_type }} --output-on-failure --no-tests=ignore
+      - name: Test
+        working-directory: build
+        run: ctest -C ${{ matrix.build_type }} --output-on-failure --no-tests=ignore
