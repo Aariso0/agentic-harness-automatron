@@ -307,10 +307,16 @@ fn release_waits_for_every_ci_workflow() {
         rust_group, cmake_group,
         "called workflows must not share a concurrency group"
     );
-    assert!(
-        !rust_group.contains("github.workflow") && !cmake_group.contains("github.workflow"),
-        "a called workflow sees the caller's github.workflow, so its group must be its own name"
-    );
+    for (name, group) in [("rust", rust_group), ("cmake", cmake_group)] {
+        assert!(
+            group.contains("github.workflow"),
+            "a called workflow sees the caller's name, so the group must include it to stay separate from the standalone CI run: {group}"
+        );
+        assert!(
+            group.contains(&format!("-{name}-")),
+            "each called workflow needs its own name inside the caller group: {group}"
+        );
+    }
 }
 
 #[test]

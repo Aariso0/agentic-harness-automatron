@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: rust-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-rust-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

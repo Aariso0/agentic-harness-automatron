@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: cmake-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-cmake-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
