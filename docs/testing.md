@@ -30,7 +30,7 @@ cargo test -p ui-introspection          # facade + pipeline
 cargo test -p automatron-mcp            # tool schemas, error mapping
 cargo test -p harness-ipc               # wire round-trips
 cargo test --test mcp_e2e               # real daemon + real rmcp client
-cargo test --test release_automation    # VERSION, sync script, release wiring
+cargo test --test release_automation    # release.toml, sync script, release wiring
 cargo test --workspace --all-targets    # everything
 ```
 
@@ -39,11 +39,11 @@ real MCP server over an in-memory duplex, and a real `rmcp` client. It asserts
 the tool list, a whole-tree read, a selector hit, a malformed-selector
 `isError`, `invalidate`, `doctor`, and a reconnect.
 
-`tests/release_automation.rs` checks that `VERSION` is `x.y.z`, that
-`scripts/sync-version.sh` stamps the root and crate manifests, that the launcher
-resolves the `AppRun` symlink and seeds the data directory, and that the release
-workflow stays triggered by `VERSION` and names every artifact. The version
-contract is in [`release.md`](release.md).
+`tests/release_automation.rs` checks that `release.toml` has a name and an
+`x.y.z` version, that `scripts/sync-version.sh` stamps the root and crate
+manifests, that the launcher resolves the `AppRun` symlink and seeds the data
+directory, and that the release workflow stays triggered by `release.toml` and
+names every artifact. The release contract is in [`release.md`](release.md).
 
 Conformance coverage lives in `crates/ui-introspection/tests/conformance/`;
 `CONTEXT.md` there is the status map.

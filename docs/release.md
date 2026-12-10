@@ -1,29 +1,41 @@
 # Release
 
-The release version is the single line in [`../VERSION`](../VERSION). The
-mechanics are recorded in
-[D31](decisions/0031-version-file-drives-releases.md); the 0.1.0 artifact set
-and its limits are in
+Release metadata is in [`../release.toml`](../release.toml):
+
+```toml
+[release]
+name = "Automatron"
+version = "0.1.0"
+```
+
+The mechanics are recorded in
+[D33](decisions/0033-release-metadata-lives-in-release-toml.md), which
+supersedes [D31](decisions/0031-version-file-drives-releases.md). The 0.1.0
+artifact set and its limits are in
 [D32](decisions/0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md).
 
 ---
 
 ## Cutting a release
 
-1. Change `VERSION`.
+1. Change `[release] version` in `release.toml`.
 2. Merge to `main`.
 
-`.github/workflows/release.yml` runs only when `VERSION` changed. It checks
-that the `v<version>` tag does not exist, stamps the Cargo manifests with
+`.github/workflows/release.yml` runs only when `release.toml` changed. It checks
+that the `v<version>` tag does not exist, reads the name and version with
+`scripts/release-metadata.sh`, stamps the Cargo manifests with
 `scripts/sync-version.sh`, builds the Rust binaries and the Qt UI, packages
-them, and creates the GitHub release and tag.
+them, and creates the GitHub release and tag. The name supplies artifact
+filenames and the release title.
 
-`workflow_dispatch` repeats the process for the current `VERSION` when no tag
-exists. It does not overwrite an existing release.
+`workflow_dispatch` repeats the process for the current `release.toml` version
+when no tag exists. It does not overwrite an existing release.
 
 To reproduce locally:
 
 ```sh
+sh scripts/release-metadata.sh version
+sh scripts/release-metadata.sh name
 sh scripts/sync-version.sh
 cargo build --release -p fs-permission-gate --bin automatron-harness
 cargo build --release -p automatron-mcp --bin automatron-mcp
@@ -46,7 +58,9 @@ The packaging steps themselves run in the workflow, not in a local build.
 | `automatron-<version>-1.x86_64.rpm` | The same payload as the deb |
 | `Automatron-<version>.flatpak` | The same AppDir inside a Flatpak bundle |
 
-All six are unsigned.
+The `Automatron-` prefix and the release title come from `[release] name`.
+Debian and RPM package names stay `automatron` to follow their lowercase naming
+rules. All six artifacts are unsigned.
 
 The archives and the AppImage run `AppRun`. The deb and rpm install
 `/usr/bin/Voice-AI`, which runs `/opt/automatron/AppRun`. The Flatpak's command

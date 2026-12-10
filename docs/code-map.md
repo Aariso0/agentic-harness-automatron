@@ -157,7 +157,7 @@ Design: [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md),
 | `tests/fs_permission_gate_tests.rs` | Gate decisions, overrides, and audit records |
 | `tests/mcp_e2e.rs` | Real `rmcp` client through the daemon socket |
 | `tests/module_card_conformance.rs` | Module cards agree with the code |
-| `tests/release_automation.rs` | `VERSION` is well formed, the sync script stamps every manifest, the launcher resolves its `AppRun` symlink and seeds the data directory, and the release workflow stays wired to the version |
+| `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, the launcher resolves its `AppRun` symlink and seeds the data directory, and the release workflow stays wired to the metadata |
 
 The test procedure is [`testing.md`](testing.md).
 
@@ -167,8 +167,10 @@ The test procedure is [`testing.md`](testing.md).
 
 | File | Purpose |
 |---|---|
-| `VERSION` | The only release version source |
-| `scripts/sync-version.sh` | Stamps `VERSION` into the Cargo manifests before a release build |
+| `release.toml` | The release name and version source |
+| `scripts/release-metadata.sh` | Prints `[release] name` or `[release] version` |
+| `scripts/sync-version.sh` | Stamps the `release.toml` version into the Cargo manifests before a release build |
+| `cmake/ReleaseMetadata.cmake` | Reads `release.toml` for the CMake builds |
 | `packaging/Voice-AI` | Runtime wrapper that creates the data directory, seeds the policy, and starts the UI |
 | `packaging/Voice-AI.launcher` | `/usr/bin/Voice-AI` entry point for deb and rpm |
 | `packaging/nfpm.yaml` | deb and rpm layout and dependencies |
@@ -187,8 +189,8 @@ The release contract is [`release.md`](release.md).
 |---|---|
 | `Cargo.toml` | Workspace metadata, shared dependencies, workspace lints, root package |
 | `crates/*/Cargo.toml` | Per-crate dependencies and lint inheritance |
-| `CMakeLists.txt` | Root CMake wrapper; reads `VERSION` |
-| `ui/CMakeLists.txt` | Qt 6 / C++20 UI build; reads `VERSION` |
+| `CMakeLists.txt` | Root CMake wrapper; reads `release.toml` |
+| `ui/CMakeLists.txt` | Qt 6 / C++20 UI build; reads `release.toml` |
 | `ui/build.sh` | UI build helper |
 
 The stack and versions are listed only in [`stack.md`](stack.md).

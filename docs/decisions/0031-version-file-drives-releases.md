@@ -1,6 +1,6 @@
 # 0031: One `VERSION` file drives every release surface
 
-- Status: accepted
+- Status: superseded by 0033
 - Date: 2026-12-10
 
 ## Context

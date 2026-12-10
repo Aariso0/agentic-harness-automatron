@@ -34,5 +34,6 @@ One file per durable decision, in the format required by the project rules.
 | 0028 | [Durable project notes live in docs](0028-durable-project-notes-live-in-docs.md) | accepted |
 | 0029 | [Explanations live in docs, not in code](0029-explanations-live-in-docs-not-in-code.md) | accepted |
 | 0030 | [Dependabot manages dependency updates](0030-dependabot-manages-dependency-updates.md) | accepted |
-| 0031 | [One VERSION file drives every release surface](0031-version-file-drives-releases.md) | accepted |
+| 0031 | [One VERSION file drives every release surface](0031-version-file-drives-releases.md) | superseded by 0033 |
 | 0032 | [0.1.0 ships unsigned Linux previews, including Flatpak](0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md) | accepted |
+| 0033 | [Release metadata lives in release.toml](0033-release-metadata-lives-in-release-toml.md) | accepted |

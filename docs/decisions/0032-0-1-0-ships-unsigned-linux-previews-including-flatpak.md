@@ -31,7 +31,8 @@ desktop.
 The payload is the Qt `Voice-AI` assistant, `automatron-harness`,
 `automatron-mcp`, the default permission policy, the desktop entry, the icon,
 and the licence notices. Every artifact is built by
-`.github/workflows/release.yml` from the version in `VERSION`.
+`.github/workflows/release.yml` from the version in `release.toml` (was `VERSION`
+when this record was accepted; see [D33](0033-release-metadata-lives-in-release-toml.md)).
 
 The package layout places the AppDir under `/opt/automatron` for deb/rpm and
 exposes `/usr/bin/Voice-AI` as the launcher. AppImage and Flatpak run the same

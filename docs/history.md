@@ -204,6 +204,20 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-10 — release metadata moved to release.toml
+
+- The root `VERSION` file became `release.toml`, holding `[release] name` and
+  `[release] version`. See
+  [D33](decisions/0033-release-metadata-lives-in-release-toml.md), which
+  supersedes [D31](decisions/0031-version-file-drives-releases.md).
+- `scripts/release-metadata.sh` reads the fields, `scripts/sync-version.sh`
+  stamps the version, and `cmake/ReleaseMetadata.cmake` supplies it to both
+  CMake builds.
+- The release workflow triggers on `release.toml`, and the name now supplies
+  artifact filenames and the release title.
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated

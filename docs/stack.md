@@ -41,15 +41,15 @@ No Node.js package manager is present.
 
 | Tool | Configuration | Purpose |
 |---|---|---|
-| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/cmake-single-platform.yml`, `.github/workflows/release.yml` | Rust CI, Linux CMake CI, and the VERSION-driven release |
+| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/cmake-single-platform.yml`, `.github/workflows/release.yml` | Rust CI, Linux CMake CI, and the release.toml-driven release |
 | Dependabot | `.github/dependabot.yml` | Weekly Cargo, pip, and GitHub Actions version updates |
 | nFPM | `2.49.1` Linux release tarball, downloaded by the release workflow into `/usr/local/bin` | deb and rpm packaging |
 | linuxdeploy | continuous `linuxdeploy`, `linuxdeploy-plugin-qt`, `linuxdeploy-plugin-appimage`, and `appimagetool` AppImages; downloaded by the release workflow | AppImage and bundled Qt runtime |
 | flatpak-builder | Ubuntu package; runtime `org.kde.Platform//6.11` | Flatpak bundle |
 
-The product version is the root `VERSION` file, not a stack entry. The release
-contract is in [`release.md`](release.md) and
-[D31](decisions/0031-version-file-drives-releases.md).
+The product name and version are in the root `release.toml`, not a stack entry.
+The release contract is in [`release.md`](release.md) and
+[D33](decisions/0033-release-metadata-lives-in-release-toml.md).
 
 Dependabot policy is recorded in
 [D30](decisions/0030-dependabot-manages-dependency-updates.md).
