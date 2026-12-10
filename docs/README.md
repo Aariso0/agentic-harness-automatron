@@ -21,6 +21,7 @@ better. These files describe **what must be true**, **why it is that way**, and
 | [`schema.md`](schema.md) | `UITreeNode` wire schema, plus the v2 candidate/action/consent/media shapes |
 | [`protocol.md`](protocol.md) | Daemon envelope, methods, error codes, MCP mapping; Part II is the v2 gateway, consent, media, and control messages |
 | [`testing.md`](testing.md) | How to prove each layer works: Rust tests, socket client, MCP handshake, model wiring |
+| [`release.md`](release.md) | Version source, release workflow, and the 0.1.0 artifact set |
 | [`engine-gate.md`](engine-gate.md) | The blocking engine decision and the evidence behind it |
 | [`dependencies.md`](dependencies.md) | Dependency and licence policy, audit history, and recorded exceptions |
 | [`history.md`](history.md) | Chronological record of durable project events |
