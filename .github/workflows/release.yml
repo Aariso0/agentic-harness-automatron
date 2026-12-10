@@ -1,0 +1,246 @@
+name: Release
+
+on:
+  push:
+    branches: ["main"]
+    paths: ["VERSION"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Linux release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: |
+          set -eu
+          VERSION=$(tr -d '\r\n' < VERSION)
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          printf 'tag=v%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
+            printf 'skip=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'skip=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip an existing release
+        if: steps.version.outputs.skip == 'true'
+        run: echo "v${{ steps.version.outputs.version }} already exists."
+
+      - name: Install Rust toolchain
+        if: steps.version.outputs.skip != 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry and build
+        if: steps.version.outputs.skip != 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install build dependencies
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-multimedia-dev \
+            qt6-qpa-plugins \
+            libqt6svg6 \
+            libx11-dev \
+            libgl1-mesa-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-0 \
+            libxcb-cursor0 \
+            patchelf \
+            desktop-file-utils \
+            librsvg2-bin \
+            zip \
+            flatpak \
+            flatpak-builder
+
+      - name: Stamp release version
+        if: steps.version.outputs.skip != 'true'
+        run: sh scripts/sync-version.sh
+
+      - name: Build Rust binaries
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          cargo build --release -p fs-permission-gate --bin automatron-harness
+          cargo build --release -p automatron-mcp --bin automatron-mcp
+
+      - name: Build UI
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Stage AppDir
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          set -eu
+          APPDIR=build/appdir
+          rm -rf "$APPDIR" dist
+          mkdir -p "$APPDIR/usr/bin" \
+            "$APPDIR/usr/share/automatron/config" \
+            "$APPDIR/usr/share/applications" \
+            "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
+            "$APPDIR/usr/share/licenses/automatron" \
+            dist
+
+          cp build/bin/Voice-AI "$APPDIR/usr/bin/Voice-AI.bin"
+          cp packaging/Voice-AI "$APPDIR/usr/bin/Voice-AI"
+          cp target/release/automatron-harness "$APPDIR/usr/bin/automatron-harness"
+          cp target/release/automatron-mcp "$APPDIR/usr/bin/automatron-mcp"
+          cp config/permissions.json "$APPDIR/usr/share/automatron/config/permissions.json"
+          cp packaging/io.github.Aariso0.Automatron.desktop "$APPDIR/usr/share/applications/io.github.Aariso0.Automatron.desktop"
+          cp packaging/io.github.Aariso0.Automatron.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/io.github.Aariso0.Automatron.svg"
+          cp LICENSE "$APPDIR/usr/share/licenses/automatron/LICENSE"
+          cp -a THIRD_PARTY_LICENSES "$APPDIR/usr/share/licenses/automatron/THIRD_PARTY_LICENSES"
+
+          chmod 0755 \
+            "$APPDIR/usr/bin/Voice-AI" \
+            "$APPDIR/usr/bin/Voice-AI.bin" \
+            "$APPDIR/usr/bin/automatron-harness" \
+            "$APPDIR/usr/bin/automatron-mcp"
+
+          rsvg-convert -w 256 -h 256 \
+            packaging/io.github.Aariso0.Automatron.svg \
+            -o "$APPDIR/io.github.Aariso0.Automatron.png"
+
+      - name: Install linuxdeploy
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          set -eu
+          mkdir -p build/tools
+          curl -fsSL -o build/tools/linuxdeploy \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fsSL -o build/tools/linuxdeploy-plugin-qt \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          curl -fsSL -o build/tools/linuxdeploy-plugin-appimage \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+          curl -fsSL -o build/tools/appimagetool-x86_64.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod 0755 build/tools/linuxdeploy \
+            build/tools/linuxdeploy-plugin-qt \
+            build/tools/linuxdeploy-plugin-appimage \
+            build/tools/appimagetool-x86_64.AppImage
+
+      - name: Build AppImage
+        if: steps.version.outputs.skip != 'true'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          ARCH: x86_64
+          LDAI_NO_APPSTREAM: "1"
+          NO_STRIP: "1"
+          LINUXDEPLOY_OUTPUT_APP_NAME: Automatron
+          LINUXDEPLOY_OUTPUT_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          export PATH="$PWD/build/tools:$PATH"
+          if [ -x /usr/lib/qt6/bin/qmake6 ]; then
+            export QMAKE=/usr/lib/qt6/bin/qmake6
+          elif command -v qmake6 >/dev/null 2>&1; then
+            export QMAKE=$(command -v qmake6)
+          else
+            export QMAKE=$(command -v qmake)
+          fi
+          export OUTPUT="$PWD/dist/Automatron-${{ steps.version.outputs.version }}-x86_64.AppImage"
+          linuxdeploy \
+            --appdir build/appdir \
+            --executable build/appdir/usr/bin/Voice-AI.bin \
+            --executable build/appdir/usr/bin/automatron-harness \
+            --executable build/appdir/usr/bin/automatron-mcp \
+            --desktop-file packaging/io.github.Aariso0.Automatron.desktop \
+            --icon-file build/appdir/io.github.Aariso0.Automatron.png \
+            --custom-apprun packaging/Voice-AI \
+            --plugin qt \
+            --output appimage
+
+      - name: Build archives
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          set -eu
+          VERSION="${{ steps.version.outputs.version }}"
+          tar -C build/appdir -czf "dist/Automatron-$VERSION-linux-x86_64.tar.gz" .
+          ZIP="$PWD/dist/Automatron-$VERSION-linux-x86_64.zip"
+          (cd build/appdir && zip -qr "$ZIP" .)
+
+      - name: Install nFPM
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          set -eu
+          NFPM_VERSION=2.49.1
+          curl -fsSL -o /tmp/nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install -m 0755 /tmp/nfpm /usr/local/bin/nfpm
+          nfpm --version
+
+      - name: Build deb and rpm
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: amd64
+        run: |
+          nfpm package \
+            --config packaging/nfpm.yaml \
+            --packager deb \
+            --target "dist/automatron_${VERSION}-1_amd64.deb"
+          nfpm package \
+            --config packaging/nfpm.yaml \
+            --packager rpm \
+            --target "dist/automatron-${VERSION}-1.x86_64.rpm"
+
+      - name: Install Flatpak runtime
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --user --noninteractive flathub \
+            org.kde.Platform//6.11 \
+            org.kde.Sdk//6.11
+
+      - name: Build Flatpak bundle
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          set -eu
+          flatpak-builder \
+            --user \
+            --disable-rofiles-fuse \
+            --default-branch=stable \
+            --force-clean \
+            --repo=build/flatpak-repo \
+            build/flatpak-build \
+            packaging/flatpak.yaml
+          flatpak build-bundle \
+            build/flatpak-repo \
+            "dist/Automatron-${{ steps.version.outputs.version }}.flatpak" \
+            io.github.Aariso0.Automatron \
+            stable
+
+      - name: Publish release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Automatron $VERSION" \
+            --notes "Unsigned Linux preview. Assets: AppImage, tar.gz, zip, deb, rpm, and Flatpak. The bundle contains the Qt assistant, automatron-harness, and automatron-mcp."

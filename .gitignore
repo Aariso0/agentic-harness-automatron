@@ -1,4 +1,7 @@
 /target
+/build/
+/dist/
+/ui/build/
 audit/*.log
 memory/records.jsonl
 
