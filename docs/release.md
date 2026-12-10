@@ -90,7 +90,11 @@ staged binaries into separate debug info and needs `eu-strip` on the runner, so
 the release workflow installs `elfutils`. The Flatpak `command` is
 `/app/automatron/AppRun`: a relative command is looked up under `/app/bin`,
 while the manifest copies the AppDir to `/app/automatron` (see
-[D35](decisions/0035-the-flatpak-runs-the-copied-appdir-apprun.md)).
+[D35](decisions/0035-the-flatpak-runs-the-copied-appdir-apprun.md)). The Flatpak
+installs the 256x256 PNG that the AppDir renders, not the SVG:
+`flatpak build-export` validates every icon with the host's gdk-pixbuf, and the
+runner has no SVG loader (see
+[D36](decisions/0036-the-flatpak-exports-the-rendered-png-icon.md)).
 
 The daemon serves the UI on the platform default endpoint
 (`/tmp/automatron-harness.sock` on Linux, the named pipe on Windows) and the

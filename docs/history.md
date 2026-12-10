@@ -236,6 +236,10 @@ The advice was recorded, not implemented.
 - The next attempt failed because a relative Flatpak `command` is looked up
   under `/app/bin`. The manifest now uses `/app/automatron/AppRun`. See
   [D35](decisions/0035-the-flatpak-runs-the-copied-appdir-apprun.md).
+- The attempt after that got through the build and failed in `flatpak
+  build-export`: the runner's icon validator cannot read SVG. The Flatpak now
+  installs the AppDir's rendered PNG and leaves the SVG out of `share/icons`.
+  See [D36](decisions/0036-the-flatpak-exports-the-rendered-png-icon.md).
 
 ---
 
