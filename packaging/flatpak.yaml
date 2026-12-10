@@ -18,7 +18,7 @@ modules:
     build-commands:
       - cp -a . ${FLATPAK_DEST}/automatron
       - install -Dm644 usr/share/applications/io.github.Aariso0.Automatron.desktop ${FLATPAK_DEST}/share/applications/io.github.Aariso0.Automatron.desktop
-      - install -Dm644 usr/share/icons/hicolor/scalable/apps/io.github.Aariso0.Automatron.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.Aariso0.Automatron.svg
+      - install -Dm644 io.github.Aariso0.Automatron.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.Aariso0.Automatron.png
       - install -Dm644 usr/share/licenses/automatron/LICENSE ${FLATPAK_DEST}/share/licenses/io.github.Aariso0.Automatron/LICENSE
       - cp -a usr/share/licenses/automatron/THIRD_PARTY_LICENSES ${FLATPAK_DEST}/share/licenses/io.github.Aariso0.Automatron/
     sources:

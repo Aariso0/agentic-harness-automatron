@@ -320,6 +320,29 @@ fn release_waits_for_every_ci_workflow() {
 }
 
 #[test]
+fn flatpak_exports_a_png_icon() {
+    let manifest = fs::read_to_string(repo_root().join("packaging/flatpak.yaml"))
+        .expect("read flatpak manifest");
+    let workflow = fs::read_to_string(repo_root().join(".github/workflows/release.yml"))
+        .expect("read release workflow");
+
+    assert!(
+        manifest.contains(
+            "install -Dm644 io.github.Aariso0.Automatron.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.Aariso0.Automatron.png"
+        ),
+        "flatpak build-export validates every installed icon, so the Flatpak must install the PNG the AppDir renders"
+    );
+    assert!(
+        !manifest.contains("${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.Aariso0.Automatron.svg"),
+        "an SVG under share/icons fails flatpak-validate-icon on a runner without the SVG loader"
+    );
+    assert!(
+        workflow.contains("-o \"$APPDIR/io.github.Aariso0.Automatron.png\""),
+        "the Flatpak copies the AppDir root PNG, so the AppDir stage must render it there"
+    );
+}
+
+#[test]
 fn flatpak_runs_the_apprun_under_the_copied_tree() {
     let manifest = fs::read_to_string(repo_root().join("packaging/flatpak.yaml"))
         .expect("read flatpak manifest");
