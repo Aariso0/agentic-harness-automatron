@@ -188,6 +188,22 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-10 — VERSION-driven Linux release
+
+- The root `VERSION` file became the single release version. See
+  [D31](decisions/0031-version-file-drives-releases.md).
+- `.github/workflows/release.yml` builds an unsigned Linux release from that
+  value: AppImage, tar.gz, zip, deb, rpm, and Flatpak. See
+  [D32](decisions/0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md)
+  and [`release.md`](release.md).
+- The CMake CI matrix was reduced to Linux; the macOS and Windows jobs had no
+  built, tested target behind them.
+- Dependabot version updates were configured for the Cargo workspace, the
+  Python input bridge, and GitHub Actions. See
+  [D30](decisions/0030-dependabot-manages-dependency-updates.md).
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated
@@ -200,6 +216,8 @@ otherwise. They are historical evidence, not a promise about the current tree.
 | `cargo clippy --workspace --all-targets` | No errors; warn-level lints in tests and the Linux prototype |
 | `cargo fmt --all -- --check` | Failed; 86 hunks in 11 files, mostly pre-existing |
 | `cargo test --workspace --all-targets --locked` after the gateway work | 32 test binaries, all green |
+| `cargo test --workspace --all-targets --locked` on 2026-12-10 | 189 passed, 0 failed |
+| `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` on 2026-12-10 | Built `Voice-AI` and compiled in `0.1.0` |
 | Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
 
 ---

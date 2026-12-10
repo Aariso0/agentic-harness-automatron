@@ -3,7 +3,7 @@ module: packaging
 status: drafted
 consumes: [agent-desktop, sandboxed-server, model-status]
 produces: [installed-product, service-unit, device-access]
-last-updated: 2026-11-03
+last-updated: 2026-12-10
 ---
 
 # What it does
@@ -119,6 +119,14 @@ no vendor proxy. This card assumes both and has no network endpoint of its own
 except the model CDN and the distro mirror.
 
 # Implementation Notes
+- **0.1.0 preview.** The repository ships an unsigned Linux preview built by
+  `.github/workflows/release.yml`: AppImage, `tar.gz`, `zip`, deb, rpm, and a
+  Flatpak bundle. It contains the Qt assistant, `automatron-harness`, and
+  `automatron-mcp`, not the agent desktop. See
+  [`../docs/release.md`](../docs/release.md) and
+  [D32](../docs/decisions/0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md).
+  The signed repository, user units, udev rule, and clean-VM proof described on
+  this card are still open.
 - **`RuntimeDirectory=automatron`** creates and owns
   `$XDG_RUNTIME_DIR/automatron`, mode `0700`, removed on stop. The gateway socket
   lives there with mode `0600`.

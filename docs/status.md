@@ -20,11 +20,12 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
 | Agent desktop (`ui/`) | Built as a CMake/Qt 6 target |
-| Packaging | Not built. deb/rpm is the recorded target |
+| Packaging | Built for Linux: AppImage, tar.gz, zip, deb, rpm, Flatpak. Unsigned 0.1.0 preview |
 
-`cargo test --workspace --all-targets` reported 185 passed and 0 failed on
-2026-12-09. The previous recorded result was 173 passed on 2026-11-03. Re-run
-the suite before relying on the number for a release.
+`cargo test --workspace --all-targets --locked` reported 189 passed and 0 failed
+on 2026-12-10. The release workflow was added the same day; re-run both suites
+before relying on the number for a release. The packaging contract is in
+[`release.md`](release.md).
 
 ---
 
@@ -44,7 +45,8 @@ the suite before relying on the number for a release.
 8. Decide the shell authorization path and the mapping from a refusal to an MCP
    error code.
 9. Build the file, shell, memory, voice, and system-utility MCP servers.
-10. Build the packaging target (deb/rpm).
+10. Build the signed package repository and systemd user units. The unsigned
+    0.1.0 artifacts are in [`release.md`](release.md).
 
 ---
 

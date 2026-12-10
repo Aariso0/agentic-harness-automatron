@@ -57,7 +57,8 @@ the only action facade and `mcp-host` as the single model-facing endpoint.
 | `crates/{agent,model-runtime,voice}` | Reasoning, local grounding, and audio. |
 | `crates/harness-ipc` | `UiRequest` / `UiResponse` / `WireError` and the v2 control messages, shared by daemon, gateway, and agent. |
 | `crates/mcp` | `automatron-mcp` stdio adapter. |
-| `packaging/` | nfpm config, systemd units, udev rule, repo signing. |
+| `packaging/` | nfpm and Flatpak config, launcher wrapper, desktop entry, icon. Unsigned 0.1.0 artifacts. |
+| `scripts/` | Release helpers; `sync-version.sh` stamps `VERSION` into the Cargo manifests. |
 | `config/` | Permission baseline and policies. |
 | `audit/`, `memory/` | Runtime product artifacts (gitignored). |
 | `docs/` | Requirements, protocol, wire schema, testing procedure, decisions, dependency audit. |
