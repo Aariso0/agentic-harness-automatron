@@ -17,8 +17,17 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  rust-ci:
+    name: Rust CI
+    uses: ./.github/workflows/rust.yml
+
+  cmake-ci:
+    name: CMake CI
+    uses: ./.github/workflows/cmake-single-platform.yml
+
   release:
     name: Linux release
+    needs: [rust-ci, cmake-ci]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

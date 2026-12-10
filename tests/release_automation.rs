@@ -206,6 +206,113 @@ fn launcher_resolves_symlinks_and_seeds_policy() {
     fs::remove_dir_all(temp).expect("clean temp dir");
 }
 
+fn workflow_job<'a>(workflow: &'a str, job_id: &str) -> &'a str {
+    let marker = format!("\n  {job_id}:");
+    let start = workflow
+        .find(&marker)
+        .unwrap_or_else(|| panic!("workflow has no `{job_id}` job"));
+    let body = &workflow[start + 1..];
+    let bytes = body.as_bytes();
+    let mut offset = body.len();
+    let mut cursor = 0;
+
+    while let Some(position) = body[cursor..].find("\n  ") {
+        let line_start = cursor + position;
+        let after_indent = line_start + 3;
+        if after_indent >= bytes.len() || bytes[after_indent] != b' ' {
+            offset = line_start;
+            break;
+        }
+        cursor = line_start + 1;
+    }
+
+    &body[..offset]
+}
+
+fn workflow_value<'a>(workflow: &'a str, key: &str) -> &'a str {
+    workflow
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(key).map(str::trim))
+        .unwrap_or_else(|| panic!("workflow has no `{key}`"))
+}
+
+fn job_needs(job: &str) -> Vec<String> {
+    let mut needs = Vec::new();
+    let mut lines = job.lines();
+
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.trim().strip_prefix("needs:") else {
+            continue;
+        };
+        let rest = rest.trim();
+        if let Some(items) = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+            needs.extend(items.split(',').map(|item| item.trim().to_string()));
+        } else {
+            for item in lines.by_ref() {
+                let Some(item) = item.trim().strip_prefix("- ") else {
+                    break;
+                };
+                needs.push(item.trim().to_string());
+            }
+        }
+        break;
+    }
+
+    needs
+}
+
+#[test]
+fn release_waits_for_every_ci_workflow() {
+    let root = repo_root();
+    let release = fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect("read release workflow");
+    let rust_ci = fs::read_to_string(root.join(".github/workflows/rust.yml"))
+        .expect("read rust workflow");
+    let cmake_ci = fs::read_to_string(root.join(".github/workflows/cmake-single-platform.yml"))
+        .expect("read cmake workflow");
+
+    assert!(
+        rust_ci.contains("  workflow_call:"),
+        "Rust CI must be callable as a reusable workflow"
+    );
+    assert!(
+        cmake_ci.contains("  workflow_call:"),
+        "CMake CI must be callable as a reusable workflow"
+    );
+
+    let rust_job = workflow_job(&release, "rust-ci");
+    let cmake_job = workflow_job(&release, "cmake-ci");
+    assert!(
+        rust_job.contains("uses: ./.github/workflows/rust.yml"),
+        "release must call the Rust CI workflow: {rust_job}"
+    );
+    assert!(
+        cmake_job.contains("uses: ./.github/workflows/cmake-single-platform.yml"),
+        "release must call the CMake CI workflow: {cmake_job}"
+    );
+
+    let needs = job_needs(workflow_job(&release, "release"));
+    assert!(
+        needs.iter().any(|need| need == "rust-ci"),
+        "release job must depend on the Rust CI: {needs:?}"
+    );
+    assert!(
+        needs.iter().any(|need| need == "cmake-ci"),
+        "release job must depend on the CMake CI: {needs:?}"
+    );
+
+    let rust_group = workflow_value(&rust_ci, "group:");
+    let cmake_group = workflow_value(&cmake_ci, "group:");
+    assert_ne!(
+        rust_group, cmake_group,
+        "called workflows must not share a concurrency group"
+    );
+    assert!(
+        !rust_group.contains("github.workflow") && !cmake_group.contains("github.workflow"),
+        "a called workflow sees the caller's github.workflow, so its group must be its own name"
+    );
+}
+
 #[test]
 fn release_workflow_is_driven_by_the_release_metadata() {
     let root = repo_root();
