@@ -225,6 +225,10 @@ The advice was recorded, not implemented.
   [D34](decisions/0034-releases-run-the-ci-workflows-first.md).
 - The called workflows now use file-specific concurrency groups, because a
   called workflow sees the caller's name in `${{ github.workflow }}`.
+- The first 0.1.0 release run failed while building the Flatpak because
+  `flatpak-builder` calls `eu-strip`, which the runner lacked. The release
+  workflow now installs `elfutils`; `tests/release_automation.rs` guards the
+  dependency.
 
 ---
 

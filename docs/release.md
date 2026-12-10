@@ -85,7 +85,9 @@ directory as the working directory. The daemon therefore reads and writes
 policy, audit, and memory state under that directory rather than scattering
 `audit/audit.log` into whatever directory the launcher happened to use.
 `linuxdeploy` is run with `NO_STRIP=1` to avoid strip failures on newer system
-libraries; the trade-off is larger artifacts.
+libraries; the trade-off is larger artifacts. `flatpak-builder` does strip the
+staged binaries into separate debug info and needs `eu-strip` on the runner, so
+the release workflow installs `elfutils`.
 
 The daemon serves the UI on the platform default endpoint
 (`/tmp/automatron-harness.sock` on Linux, the named pipe on Windows) and the
