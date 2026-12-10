@@ -2,7 +2,7 @@ app-id: io.github.Aariso0.Automatron
 runtime: org.kde.Platform
 runtime-version: "6.11"
 sdk: org.kde.Sdk
-command: automatron/AppRun
+command: /app/automatron/AppRun
 finish-args:
   - --share=network
   - --share=ipc

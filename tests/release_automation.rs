@@ -229,7 +229,7 @@ fn workflow_job<'a>(workflow: &'a str, job_id: &str) -> &'a str {
     &body[..offset]
 }
 
-fn workflow_value<'a>(workflow: &'a str, key: &str) -> &'a str {
+fn yaml_value<'a>(workflow: &'a str, key: &str) -> &'a str {
     workflow
         .lines()
         .find_map(|line| line.trim().strip_prefix(key).map(str::trim))
@@ -301,8 +301,8 @@ fn release_waits_for_every_ci_workflow() {
         "release job must depend on the CMake CI: {needs:?}"
     );
 
-    let rust_group = workflow_value(&rust_ci, "group:");
-    let cmake_group = workflow_value(&cmake_ci, "group:");
+    let rust_group = yaml_value(&rust_ci, "group:");
+    let cmake_group = yaml_value(&cmake_ci, "group:");
     assert_ne!(
         rust_group, cmake_group,
         "called workflows must not share a concurrency group"
@@ -310,6 +310,18 @@ fn release_waits_for_every_ci_workflow() {
     assert!(
         !rust_group.contains("github.workflow") && !cmake_group.contains("github.workflow"),
         "a called workflow sees the caller's github.workflow, so its group must be its own name"
+    );
+}
+
+#[test]
+fn flatpak_runs_the_apprun_under_the_copied_tree() {
+    let manifest = fs::read_to_string(repo_root().join("packaging/flatpak.yaml"))
+        .expect("read flatpak manifest");
+    let command = yaml_value(&manifest, "command:");
+
+    assert_eq!(
+        command, "/app/automatron/AppRun",
+        "flatpak resolves a relative command under /app/bin, but the AppDir is copied to /app/automatron"
     );
 }
 
