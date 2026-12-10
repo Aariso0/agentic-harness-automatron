@@ -2,11 +2,11 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-VERSION=$(tr -d '\r\n' < "$ROOT/VERSION")
+VERSION=$(sh "$ROOT/scripts/release-metadata.sh" version)
 
 case "$VERSION" in
   ''|*[!0-9A-Za-z.+-]*)
-    printf 'invalid VERSION: %s\n' "$VERSION" >&2
+    printf 'invalid release version: %s\n' "$VERSION" >&2
     exit 1
     ;;
 esac

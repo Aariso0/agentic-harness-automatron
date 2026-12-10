@@ -1,10 +1,42 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn release_value_from(path: &Path, key: &str) -> String {
+    let raw = fs::read_to_string(path).expect("read release.toml");
+    let mut in_release = false;
+
+    for line in raw.lines() {
+        let line = line.trim();
+        if line == "[release]" {
+            in_release = true;
+            continue;
+        }
+        if line.starts_with('[') {
+            in_release = false;
+            continue;
+        }
+        if !in_release {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        if name.trim() == key {
+            return value.trim().trim_matches('"').to_string();
+        }
+    }
+
+    panic!("release.toml is missing [release] {key}");
+}
+
+fn release_value(key: &str) -> String {
+    release_value_from(&repo_root().join("release.toml"), key)
 }
 
 fn unique_dir() -> PathBuf {
@@ -19,16 +51,17 @@ fn unique_dir() -> PathBuf {
 }
 
 #[test]
-fn version_file_is_a_three_part_version() {
-    let raw = fs::read_to_string(repo_root().join("VERSION")).expect("read VERSION");
-    let version = raw.trim();
+fn release_metadata_is_a_three_part_version() {
+    let name = release_value("name");
+    let version = release_value("version");
     let core = version
         .split_once(['-', '+'])
         .map(|(core, _)| core)
-        .unwrap_or(version);
+        .unwrap_or(version.as_str());
     let parts: Vec<&str> = core.split('.').collect();
 
-    assert_eq!(parts.len(), 3, "VERSION is not x.y.z: {version}");
+    assert!(!name.trim().is_empty(), "release name is empty");
+    assert_eq!(parts.len(), 3, "release version is not x.y.z: {version}");
     for part in parts {
         assert!(!part.is_empty(), "empty version component: {version}");
         assert!(
@@ -44,12 +77,14 @@ fn sync_script_stamps_every_cargo_manifest() {
     let temp = unique_dir();
     fs::create_dir_all(temp.join("scripts")).expect("scripts dir");
     fs::create_dir_all(temp.join("crates/mcp")).expect("crate dir");
-    fs::copy(root.join("VERSION"), temp.join("VERSION")).expect("copy VERSION");
-    fs::copy(
-        root.join("scripts/sync-version.sh"),
-        temp.join("scripts/sync-version.sh"),
-    )
-    .expect("copy script");
+    fs::copy(root.join("release.toml"), temp.join("release.toml")).expect("copy release.toml");
+    for script in ["sync-version.sh", "release-metadata.sh"] {
+        fs::copy(
+            root.join("scripts").join(script),
+            temp.join("scripts").join(script),
+        )
+        .expect("copy script");
+    }
     fs::write(
         temp.join("Cargo.toml"),
         "[package]\nname = \"root\"\nversion = \"9.9.9\"\n\n[workspace.package]\nversion = \"9.9.9\"\n",
@@ -72,8 +107,7 @@ fn sync_script_stamps_every_cargo_manifest() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let expected = fs::read_to_string(temp.join("VERSION")).expect("read VERSION");
-    let expected = expected.trim();
+    let expected = release_value_from(&temp.join("release.toml"), "version");
     let root_manifest = fs::read_to_string(temp.join("Cargo.toml")).expect("read root manifest");
     let crate_manifest =
         fs::read_to_string(temp.join("crates/mcp/Cargo.toml")).expect("read crate manifest");
@@ -173,13 +207,19 @@ fn launcher_resolves_symlinks_and_seeds_policy() {
 }
 
 #[test]
-fn release_workflow_is_driven_by_the_version_file() {
-    let workflow =
-        fs::read_to_string(repo_root().join(".github/workflows/release.yml")).expect("read release");
-    let cmake = fs::read_to_string(repo_root().join("ui/CMakeLists.txt")).expect("read cmake");
+fn release_workflow_is_driven_by_the_release_metadata() {
+    let root = repo_root();
+    let workflow = fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect("read release workflow");
+    let root_cmake = fs::read_to_string(root.join("CMakeLists.txt")).expect("read root cmake");
+    let ui_cmake = fs::read_to_string(root.join("ui/CMakeLists.txt")).expect("read ui cmake");
+    let cmake_module =
+        fs::read_to_string(root.join("cmake/ReleaseMetadata.cmake")).expect("read cmake module");
 
-    assert!(workflow.contains("paths: [\"VERSION\"]"));
+    assert!(workflow.contains("paths: [\"release.toml\"]"));
+    assert!(workflow.contains("scripts/release-metadata.sh"));
     assert!(workflow.contains("scripts/sync-version.sh"));
+    assert!(workflow.contains("steps.version.outputs.name"));
     assert!(workflow.contains(".AppImage"));
     assert!(workflow.contains(".tar.gz"));
     assert!(workflow.contains(".zip"));
@@ -187,6 +227,8 @@ fn release_workflow_is_driven_by_the_version_file() {
     assert!(workflow.contains(".rpm"));
     assert!(workflow.contains(".flatpak"));
     assert!(workflow.contains("--custom-apprun packaging/Voice-AI"));
-    assert!(cmake.contains("AUTOMATRON_VERSION"));
-    assert!(cmake.contains("VERSION"));
+    assert!(cmake_module.contains("release.toml"));
+    assert!(cmake_module.contains("version"));
+    assert!(root_cmake.contains("ReleaseMetadata"));
+    assert!(ui_cmake.contains("ReleaseMetadata"));
 }

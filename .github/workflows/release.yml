@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     branches: ["main"]
-    paths: ["VERSION"]
+    paths: ["release.toml"]
   workflow_dispatch:
 
 concurrency:
@@ -29,7 +29,9 @@ jobs:
         id: version
         run: |
           set -eu
-          VERSION=$(tr -d '\r\n' < VERSION)
+          NAME=$(sh scripts/release-metadata.sh name)
+          VERSION=$(sh scripts/release-metadata.sh version)
+          printf 'name=%s\n' "$NAME" >> "$GITHUB_OUTPUT"
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
           printf 'tag=v%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
           if git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
@@ -149,7 +151,7 @@ jobs:
           ARCH: x86_64
           LDAI_NO_APPSTREAM: "1"
           NO_STRIP: "1"
-          LINUXDEPLOY_OUTPUT_APP_NAME: Automatron
+          LINUXDEPLOY_OUTPUT_APP_NAME: ${{ steps.version.outputs.name }}
           LINUXDEPLOY_OUTPUT_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -eu
@@ -161,7 +163,7 @@ jobs:
           else
             export QMAKE=$(command -v qmake)
           fi
-          export OUTPUT="$PWD/dist/Automatron-${{ steps.version.outputs.version }}-x86_64.AppImage"
+          export OUTPUT="$PWD/dist/${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}-x86_64.AppImage"
           linuxdeploy \
             --appdir build/appdir \
             --executable build/appdir/usr/bin/Voice-AI.bin \
@@ -178,8 +180,8 @@ jobs:
         run: |
           set -eu
           VERSION="${{ steps.version.outputs.version }}"
-          tar -C build/appdir -czf "dist/Automatron-$VERSION-linux-x86_64.tar.gz" .
-          ZIP="$PWD/dist/Automatron-$VERSION-linux-x86_64.zip"
+          tar -C build/appdir -czf "dist/${{ steps.version.outputs.name }}-$VERSION-linux-x86_64.tar.gz" .
+          ZIP="$PWD/dist/${{ steps.version.outputs.name }}-$VERSION-linux-x86_64.zip"
           (cd build/appdir && zip -qr "$ZIP" .)
 
       - name: Install nFPM
@@ -230,7 +232,7 @@ jobs:
             packaging/flatpak.yaml
           flatpak build-bundle \
             build/flatpak-repo \
-            "dist/Automatron-${{ steps.version.outputs.version }}.flatpak" \
+            "dist/${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.flatpak" \
             io.github.Aariso0.Automatron \
             stable
 
@@ -242,5 +244,5 @@ jobs:
         run: |
           gh release create "v$VERSION" dist/* \
             --target "$GITHUB_SHA" \
-            --title "Automatron $VERSION" \
+            --title "${{ steps.version.outputs.name }} $VERSION" \
             --notes "Unsigned Linux preview. Assets: AppImage, tar.gz, zip, deb, rpm, and Flatpak. The bundle contains the Qt assistant, automatron-harness, and automatron-mcp."
