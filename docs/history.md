@@ -240,6 +240,8 @@ The advice was recorded, not implemented.
   build-export`: the runner's icon validator cannot read SVG. The Flatpak now
   installs the AppDir's rendered PNG and leaves the SVG out of `share/icons`.
   See [D36](decisions/0036-the-flatpak-exports-the-rendered-png-icon.md).
+- The next run passed the CI gate, built all six artifacts, and published
+  `v0.1.0` at `a76102f`.
 
 ---
 
@@ -255,7 +257,7 @@ otherwise. They are historical evidence, not a promise about the current tree.
 | `cargo clippy --workspace --all-targets` | No errors; warn-level lints in tests and the Linux prototype |
 | `cargo fmt --all -- --check` | Failed; 86 hunks in 11 files, mostly pre-existing |
 | `cargo test --workspace --all-targets --locked` after the gateway work | 32 test binaries, all green |
-| `cargo test --workspace --all-targets --locked` on 2026-12-10 | 189 passed, 0 failed |
+| `cargo test --workspace --all-targets --locked` on 2026-12-10 | 193 passed, 0 failed |
 | `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` on 2026-12-10 | Built `Voice-AI` and compiled in `0.1.0` |
 | Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
 

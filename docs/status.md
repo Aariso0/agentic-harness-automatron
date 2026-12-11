@@ -20,12 +20,11 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
 | Agent desktop (`ui/`) | Built as a CMake/Qt 6 target |
-| Packaging | Built for Linux: AppImage, tar.gz, zip, deb, rpm, Flatpak. Unsigned 0.1.0 preview |
+| Packaging | Published for Linux on 2026-12-10: AppImage, tar.gz, zip, deb, rpm, Flatpak. Unsigned 0.1.0 preview |
 
-`cargo test --workspace --all-targets --locked` reported 189 passed and 0 failed
-on 2026-12-10. The release workflow was added the same day; re-run both suites
-before relying on the number for a release. The packaging contract is in
-[`release.md`](release.md).
+`cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
+on 2026-12-10. The release workflow ran the full suites and published `v0.1.0`
+the same day. The packaging contract is in [`release.md`](release.md).
 
 ---
 
