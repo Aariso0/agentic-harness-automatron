@@ -11,7 +11,14 @@ use tokio::sync::mpsc;
 use automatron_mcp::{AutomatronMcp, HarnessClient};
 use mcp_host::{AllowListPolicy, McpHost};
 
-const OPERATOR_PASSWORD: &str = "secret123";
+fn load_operator_password() -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    match std::env::var("AUTOMATRON_OPERATOR_PASSWORD") {
+        Ok(val) if !val.trim().is_empty() => Ok(val),
+        _ => Err(
+            "AUTOMATRON_OPERATOR_PASSWORD environment variable must be set and non-empty".into(),
+        ),
+    }
+}
 
 fn default_mcp_socket() -> PathBuf {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")
@@ -20,10 +27,10 @@ fn default_mcp_socket() -> PathBuf {
     runtime.join("automatron").join("mcp.sock")
 }
 
-fn vault() -> Arc<dyn SecretManager> {
+fn vault(password: &str) -> Arc<dyn SecretManager> {
     Arc::new(
-        PasswordVault::new(Some(OPERATOR_PASSWORD.to_string()))
-            .with_path_password("/vault", OPERATOR_PASSWORD),
+        PasswordVault::new(Some(password.to_string()))
+            .with_path_password("/vault", password),
     )
 }
 
@@ -91,20 +98,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     let audit = Arc::new(AuditLoggerSync::new(&audit_path)?);
-
+    let operator_password = load_operator_password()?;
+    
     let (consent_tx, consent_rx) = mpsc::channel(32);
     let consent_bridge = ChannelConsentBridge::with_secret_manager(
-        consent_tx,
-        vault(),
-        std::time::Duration::from_secs(300),
+    consent_tx,
+    vault(&operator_password),
+    std::time::Duration::from_secs(300),
     );
 
     let gate = FsPermissionGate::new(
-        allowlist,
-        Arc::clone(&audit),
-        Arc::new(consent_bridge) as Arc<dyn fs_permission_gate::ConsentHandler>,
-        vault(),
-        Some(config_path),
+    allowlist,
+    Arc::clone(&audit),
+    Arc::new(consent_bridge) as Arc<dyn fs_permission_gate::ConsentHandler>,
+    vault(&operator_password),
+    Some(config_path),
     );
 
     #[cfg(unix)]
