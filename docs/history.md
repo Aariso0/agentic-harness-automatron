@@ -245,6 +245,24 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-11 — Owner-gated merges and documentation alignment
+
+- Merges to `main` now require one approving review from the repository owner,
+  through `.github/CODEOWNERS` plus the `main-approval` ruleset. The owner keeps
+  an admin-role bypass in `pull_request` mode so they can merge their own pull
+  requests. See
+  [D37](decisions/0037-main-merges-require-the-owners-approval.md).
+- A live test repository showed that a required review count of zero disables
+  code-owner enforcement; the ruleset uses a count of one.
+- `tests/repository_governance.rs` guards the CODEOWNERS rule the ruleset
+  depends on.
+- The root `README.md` and `PLAN.md` were rewritten against
+  [`status.md`](status.md), [`requirements.md`](requirements.md), and the module
+  cards. The old drafts described `ui/`, `Voice-AI`, and the build as future work
+  that no longer matched the tree.
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated
@@ -258,6 +276,7 @@ otherwise. They are historical evidence, not a promise about the current tree.
 | `cargo fmt --all -- --check` | Failed; 86 hunks in 11 files, mostly pre-existing |
 | `cargo test --workspace --all-targets --locked` after the gateway work | 32 test binaries, all green |
 | `cargo test --workspace --all-targets --locked` on 2026-12-10 | 193 passed, 0 failed |
+| `cargo test --workspace --all-targets --locked` on 2026-12-11 | 194 passed, 0 failed |
 | `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` on 2026-12-10 | Built `Voice-AI` and compiled in `0.1.0` |
 | Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
 

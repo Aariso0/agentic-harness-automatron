@@ -22,9 +22,10 @@ updated when the state changes; it is not a change log. Chronology is in
 | Agent desktop (`ui/`) | Built as a CMake/Qt 6 target |
 | Packaging | Published for Linux on 2026-12-10: AppImage, tar.gz, zip, deb, rpm, Flatpak. Unsigned 0.1.0 preview |
 
-`cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
-on 2026-12-10. The release workflow ran the full suites and published `v0.1.0`
-the same day. The packaging contract is in [`release.md`](release.md).
+`cargo test --workspace --all-targets --locked` reported 194 passed and 0 failed
+on 2026-12-11. The release workflow ran the full suites and published `v0.1.0`
+on 2026-12-10, when the suite reported 193 passed. The packaging contract is in
+[`release.md`](release.md).
 
 ---
 
