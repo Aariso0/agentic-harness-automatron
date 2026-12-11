@@ -64,3 +64,48 @@ This module is designed as a "dumb" executor. It doesn't decide *if* a command s
 - **Critical**: All paths must be passed through `agnt`'s canonicalization logic before being sent to `std::fs` or `harness-bash`.
 - Implement the "No Sudo" rule at the very top of the `execute_command` call to fail fast.
 - Use `tokio::process` to ensure that a hanging shell command can be killed by the `session-lifecycle` kill-switch.
+
+
+----------------------------------------------------------
+
+UPDATED IMPLEMENTATION DECISION 
+
+1. How Permissions are Checked (The Confused Deputy)
+
+    Original Blueprint: The module consumed a PermissionDecision. This meant the AI or another part of the code would say, "Here is my approved permission slip," and pass it into the function.
+
+    Our Change: The ExecutionEngine now holds a direct link to the FsPermissionGate. The engine itself asks for permission at the exact millisecond before execution. No one can hand it a fake or reused slip.
+
+    Reason for Change (Security Vulnerability): To prevent a "confused deputy" attack. If the engine accepted permission slips from callers, a hallucinating AI could take a slip meant for read_file("report.txt") and hand it to execute_command("rm -rf /"). By making the engine ask the gate directly, we guarantee the permission matches the exact action being performed.
+
+2. The Shape of the Output
+
+    Original Blueprint: Dictated that read_file, write_file, and execute_command all produced a single ExecutionResult containing stdout (text).
+
+    Our Change: We split this up. Shell commands return ExecutionResult (with stdout, stderr), while file operations return FileReadResult (with a raw byte array Vec<u8>).
+
+    Reason for Change (Data Integrity & Crash Prevention): Forcing file contents into a text-based stdout field breaks when the AI tries to read a binary file (like a .png image or a SQLite database). Treating file data as raw bytes prevents type-casting crashes and data corruption.
+
+3. Handling Errors vs. Failed Commands
+
+    Original Blueprint: Stated the output would contain "stdout, stderr, exit code, or a permission error." This meant a security block was grouped inside the same structure as a command that ran but failed.
+
+    Our Change: We strictly separated them. A security block never runs and returns an Err(PolicyBlocked). A command that runs but fails (like a typo) returns Ok(ExecutionResult) with an error code.
+
+    Reason for Change (Audit Logging & AI Learning): If the AI gets a generic error, it doesn't know if the command had a typo or if it broke a security rule. Separating them ensures our security audit logs are 100% accurate, and the AI knows exactly why it failed so it can correct its behavior.
+
+4. The Spill-to-File Safety (Output Truncation)
+
+    Original Blueprint: Relied on harness-bash to truncate massive outputs, which by default spills the extra text into the host computer's ungated system /tmp directory.
+
+    Our Change: We are configuring the ExecutionEngine to force harness-bash to spill extra output into a hidden folder (.automatron/spill) strictly inside the approved workspace.
+
+    Reason for Change (Workspace Confinement): The core rule of the agent is "No Outside Workspace." Letting it write gigabytes of text into the host's /tmp folder violates the sandbox. Moving the spill path inside the workspace ensures that if the AI wants to read that spilled text, it must legally pass the Permission Gate again.
+
+5. Dependency Versions
+
+    Original Blueprint: Pinned harness-bash to version 0.0.49.
+
+    Our Change: We updated the dependency to the valid 0.2.1 release.
+
+    Reason for Change (Build Failure): Version 0.0.49 never actually existed on the Rust package registry (it returns a 404 error). We had to change it to a real, existing version so the code would compile and run.
