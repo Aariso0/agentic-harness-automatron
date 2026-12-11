@@ -35,7 +35,7 @@ mcp-host                = { path = "crates/mcp-host" }
 
 serde      = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-thiserror  = "1.0"
+thiserror  = "2.0"
 tokio      = { version = "1.36", features = ["full"] }
 tokio-util = "0.7"
 tracing    = "0.1"

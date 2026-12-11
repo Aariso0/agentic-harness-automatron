@@ -236,7 +236,7 @@ name = "backend-fixture"
 version = "0.1.0"
 dependencies = [
  "backend-trait",
- "thiserror 1.0.69",
+ "thiserror",
 ]
 
 [[package]]
@@ -253,7 +253,7 @@ dependencies = [
 name = "backend-trait"
 version = "0.1.0"
 dependencies = [
- "thiserror 1.0.69",
+ "thiserror",
  "ui-introspection-error",
 ]
 
@@ -534,7 +534,7 @@ dependencies = [
  "rullama-permission",
  "serde",
  "serde_json",
- "thiserror 1.0.69",
+ "thiserror",
  "tokio",
  "tracing-subscriber",
  "ui-introspection",
@@ -864,7 +864,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "thiserror 1.0.69",
+ "thiserror",
 ]
 
 [[package]]
@@ -874,7 +874,7 @@ dependencies = [
  "node-arena",
  "serde",
  "serde_json",
- "thiserror 1.0.69",
+ "thiserror",
  "ui-introspection-role",
 ]
 
@@ -1041,7 +1041,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.21",
+ "thiserror",
 ]
 
 [[package]]
@@ -1098,7 +1098,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -1134,7 +1134,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "thiserror 2.0.21",
+ "thiserror",
  "tokio",
  "tokio-util",
  "uuid",
@@ -1170,7 +1170,7 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1409,31 +1409,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "1.0.69"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
-dependencies = [
- "thiserror-impl 1.0.69",
-]
-
-[[package]]
-name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
 dependencies = [
- "thiserror-impl 2.0.21",
-]
-
-[[package]]
-name = "thiserror-impl"
-version = "1.0.69"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
+ "thiserror-impl",
 ]
 
 [[package]]
@@ -1667,7 +1647,7 @@ dependencies = [
  "query-engine",
  "serde",
  "serde_json",
- "thiserror 1.0.69",
+ "thiserror",
  "tree-pruner",
  "tree-walker",
  "ui-introspection-error",
@@ -1678,7 +1658,7 @@ dependencies = [
 name = "ui-introspection-error"
 version = "0.1.0"
 dependencies = [
- "thiserror 1.0.69",
+ "thiserror",
 ]
 
 [[package]]
@@ -1687,7 +1667,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "thiserror 1.0.69",
+ "thiserror",
 ]
 
 [[package]]
