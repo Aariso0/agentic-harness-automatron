@@ -40,3 +40,4 @@ One file per durable decision, in the format required by the project rules.
 | 0034 | [Releases run the CI workflows before publishing](0034-releases-run-the-ci-workflows-first.md) | accepted |
 | 0035 | [The Flatpak runs the AppRun from the copied AppDir](0035-the-flatpak-runs-the-copied-appdir-apprun.md) | accepted |
 | 0036 | [The Flatpak exports the rendered PNG icon](0036-the-flatpak-exports-the-rendered-png-icon.md) | accepted |
+| 0037 | [Main merges require the repository owner's approval](0037-main-merges-require-the-owners-approval.md) | accepted |
