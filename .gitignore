@@ -1,7 +1,6 @@
 /target
 /build/
 /dist/
-/ui/build/
 crates/desktop-ui/target/
 crates/desktop-ui/gen/
 audit/*.log

@@ -43,15 +43,35 @@
     "longDescription": "Automatron runs desktop automation tasks behind an operator consent gate. The palette shows the agent state and the tray icon stays visible while the harness runs.",
     "licenseFile": "../../LICENSE",
     "linux": {
+      "appimage": {
+        "files": {
+          "/usr/bin/automatron-harness": "../../target/release/automatron-harness",
+          "/usr/bin/automatron-mcp": "../../target/release/automatron-mcp",
+          "/usr/share/automatron/config/permissions.json": "../../config/permissions.json",
+          "/usr/share/licenses/automatron/LICENSE": "../../LICENSE"
+        }
+      },
       "deb": {
         "depends": [
           "libwebkit2gtk-4.1-0",
           "libayatana-appindicator3-1",
           "libgtk-3-0"
-        ]
+        ],
+        "files": {
+          "/usr/bin/automatron-harness": "../../target/release/automatron-harness",
+          "/usr/bin/automatron-mcp": "../../target/release/automatron-mcp",
+          "/usr/share/automatron/config/permissions.json": "../../config/permissions.json",
+          "/usr/share/licenses/automatron/LICENSE": "../../LICENSE"
+        }
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "gtk3"]
+        "depends": ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "gtk3"],
+        "files": {
+          "/usr/bin/automatron-harness": "../../target/release/automatron-harness",
+          "/usr/bin/automatron-mcp": "../../target/release/automatron-mcp",
+          "/usr/share/automatron/config/permissions.json": "../../config/permissions.json",
+          "/usr/share/licenses/automatron/LICENSE": "../../LICENSE"
+        }
       }
     }
   }

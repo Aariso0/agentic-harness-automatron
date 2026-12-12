@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/../../.."
 
 status=0
-legacy_paths=':(exclude)ui :(exclude)cmake :(exclude)CMakeLists.txt :(exclude)packaging :(exclude).github/workflows/cmake-single-platform.yml :(exclude)docs/decisions'
+legacy_paths=':(exclude)ui :(exclude)cmake :(exclude)CMakeLists.txt :(exclude)packaging :(exclude).github/workflows/cmake-single-platform.yml :(exclude)docs/decisions :(exclude)docs/history.md :(exclude)modules/ui-introspection/finalizer.md :(exclude)crates/desktop-ui/scripts/check-tree.sh'
 
 scan() {
   label="$1"
