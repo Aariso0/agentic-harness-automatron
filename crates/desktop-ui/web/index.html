@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Automatron</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-tone="grey" data-state="offline">
+    <main id="palette" class="palette" aria-label="Automatron command palette">
+      <div class="ambient" aria-hidden="true"></div>
+      <header class="brand">
+        <img id="brand-logo" class="brand-logo" src="" alt="Automatron" />
+        <div class="status-copy">
+          <div class="status-line">
+            <h1 id="status-label">Harness offline</h1>
+            <span class="status-dot" aria-hidden="true"></span>
+          </div>
+          <p id="status-detail">Waiting for the harness</p>
+        </div>
+        <div class="brand-actions">
+          <button id="stop" class="ghost" type="button" title="Stop the agent">Stop</button>
+          <button id="resume" class="ghost" type="button" title="Resume the agent" disabled>
+            Resume
+          </button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <div class="prompt-shell">
+          <span class="prompt-mark" aria-hidden="true">›</span>
+          <textarea
+            id="prompt"
+            class="prompt"
+            rows="1"
+            spellcheck="false"
+            autocomplete="off"
+            aria-label="Prompt"
+            placeholder="Ask Automatron to do something"
+          ></textarea>
+        </div>
+
+        <p id="notice" class="notice" hidden></p>
+        <p id="answer" class="answer" hidden></p>
+        <ul id="rows" class="rows" aria-label="Activity"></ul>
+        <section id="consents" class="consents" aria-label="Consent" hidden></section>
+      </section>
+
+      <footer class="footer">
+        <div class="keycaps">
+          <kbd>Enter</kbd><span>run</span>
+          <kbd>Shift</kbd><kbd>Enter</kbd><span>newline</span>
+          <kbd>Tab</kbd><span>move</span>
+          <kbd>Esc</kbd><span>hide</span>
+        </div>
+        <span class="signature">Automatron</span>
+      </footer>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
