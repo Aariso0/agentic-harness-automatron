@@ -46,7 +46,7 @@ mod tests {
     }
 
     #[test]
-    fn test_ac14_toggle_argv_is_recognised() {
+    fn test_ac12_toggle_argv_is_recognised() {
         assert_eq!(
             command_from_args(&args(&["automatron-ui", "--toggle"])),
             Some(LifecycleCommand::Toggle)
@@ -58,7 +58,7 @@ mod tests {
     }
 
     #[test]
-    fn test_ac14_visibility_transitions() {
+    fn test_ac12_visibility_transitions() {
         assert_eq!(next_visibility(false, LifecycleCommand::Toggle), Some(true));
         assert_eq!(next_visibility(true, LifecycleCommand::Toggle), Some(false));
         assert_eq!(next_visibility(false, LifecycleCommand::Show), Some(true));

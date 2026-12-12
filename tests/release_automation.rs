@@ -44,10 +44,7 @@ fn unique_dir() -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .expect("clock")
         .as_nanos();
-    std::env::temp_dir().join(format!(
-        "automatron-release-{}-{nanos}",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("automatron-release-{}-{nanos}", std::process::id()))
 }
 
 #[test]
@@ -183,12 +180,12 @@ fn job_needs(job: &str) -> Vec<String> {
 }
 
 #[test]
-fn release_waits_for_every_ci_workflow() {
+fn test_ac14_release_waits_for_every_ci_workflow() {
     let root = repo_root();
     let release = fs::read_to_string(root.join(".github/workflows/release.yml"))
         .expect("read release workflow");
-    let rust_ci = fs::read_to_string(root.join(".github/workflows/rust.yml"))
-        .expect("read rust workflow");
+    let rust_ci =
+        fs::read_to_string(root.join(".github/workflows/rust.yml")).expect("read rust workflow");
     let ui_ci = fs::read_to_string(root.join(".github/workflows/desktop-ui.yml"))
         .expect("read desktop ui workflow");
 
@@ -241,7 +238,7 @@ fn release_waits_for_every_ci_workflow() {
 }
 
 #[test]
-fn tauri_bundles_carry_the_ui_and_its_sibling_binaries() {
+fn test_ac14_tauri_bundles_carry_the_ui_and_its_sibling_binaries() {
     let config = fs::read_to_string(repo_root().join("crates/desktop-ui/tauri.conf.json"))
         .expect("read tauri config");
 
@@ -273,7 +270,7 @@ fn tauri_bundles_carry_the_ui_and_its_sibling_binaries() {
 }
 
 #[test]
-fn release_workflow_is_driven_by_the_release_metadata() {
+fn test_ac14_release_workflow_is_driven_by_the_release_metadata() {
     let root = repo_root();
     let workflow = fs::read_to_string(root.join(".github/workflows/release.yml"))
         .expect("read release workflow");
@@ -307,7 +304,7 @@ fn release_workflow_is_driven_by_the_release_metadata() {
 }
 
 #[test]
-fn the_retired_desktop_tree_is_gone() {
+fn test_ac13_the_retired_desktop_tree_is_gone() {
     let root = repo_root();
 
     for path in [
@@ -321,5 +318,58 @@ fn the_retired_desktop_tree_is_gone() {
             !root.join(path).exists(),
             "retired desktop path still present: {path}"
         );
+    }
+}
+
+#[test]
+fn test_ac15_docs_describe_the_new_ui() {
+    let root = repo_root();
+    let ui = fs::read_to_string(root.join("docs/ui.md")).expect("read docs/ui.md");
+    for term in [
+        "crates/desktop-ui",
+        "Idle",
+        "Working",
+        "Stopped",
+        "Harness offline",
+        "$XDG_RUNTIME_DIR/automatron/ui.sock",
+        "/tmp/automatron-harness.sock",
+        "--no-spawn",
+        "tray",
+        "scripts/test.sh",
+    ] {
+        assert!(ui.contains(term), "docs/ui.md must describe {term}");
+    }
+
+    let readme = fs::read_to_string(root.join("README.md")).expect("read README");
+    assert!(readme.contains("assets/logo.png"));
+    assert!(readme.contains("automatron-ui"));
+    assert!(readme.contains("docs/ui.md"));
+
+    for doc in [
+        "docs/stack.md",
+        "docs/status.md",
+        "docs/release.md",
+        "docs/code-map.md",
+        "docs/testing.md",
+        "docs/protocol.md",
+    ] {
+        let text = fs::read_to_string(root.join(doc)).expect("read doc");
+        let lower = text.to_lowercase();
+        assert!(
+            lower.contains("automatron-ui") || lower.contains("desktop ui"),
+            "{doc} must describe the desktop UI"
+        );
+    }
+
+    let index =
+        fs::read_to_string(root.join("docs/decisions/README.md")).expect("read decision index");
+    for number in ["0038", "0039", "0040"] {
+        assert!(index.contains(number), "decision index must list {number}");
+        let prefix = format!("{number}-");
+        let found = fs::read_dir(root.join("docs/decisions"))
+            .expect("read decisions")
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().starts_with(&prefix));
+        assert!(found, "decision record {number} must exist");
     }
 }
