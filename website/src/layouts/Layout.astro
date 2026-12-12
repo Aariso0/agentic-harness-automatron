@@ -1,0 +1,265 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const {
+  title = "Automatron — The Secure Desktop Layer for AI Agents",
+  description = "A permission-aware agentic automation harness bridging AI controllers with the OS. Scoped filesystem execution, accessibility-tree UI introspection, virtual HID control, and token-bounded long-term memory."
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="description" content={description} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
+    <meta name="theme-color" content="#070709" />
+    <title>{title}</title>
+
+    <!-- Inter & JetBrains Mono Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+
+    <style is:global>
+      :root {
+        --bg-base: #060709;
+        --bg-surface: #0c0e14;
+        --bg-surface-elevated: #131620;
+        --bg-card: rgba(18, 21, 32, 0.75);
+        --bg-card-hover: rgba(26, 31, 48, 0.85);
+
+        --border-subtle: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.16);
+        --border-glow: rgba(255, 51, 102, 0.35);
+
+        --text-primary: #f8fafc;
+        --text-secondary: #94a3b8;
+        --text-muted: #64748b;
+        --text-faint: #334155;
+
+        /* Vibrant accent palette */
+        --accent-red: #ff3366;
+        --accent-red-glow: rgba(255, 51, 102, 0.28);
+        --accent-coral: #ff5252;
+        --accent-crimson: #e11d48;
+        --accent-orange: #ff7849;
+        --accent-purple: #8b5cf6;
+        --accent-cyan: #06b6d4;
+        --accent-emerald: #10b981;
+        --accent-amber: #f59e0b;
+
+        --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+        background-color: var(--bg-base);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
+      }
+
+      body {
+        min-height: 100vh;
+        overflow-x: hidden;
+        background: radial-gradient(circle at 50% 0%, #150d1e 0%, #08090e 38%, var(--bg-base) 100%);
+      }
+
+      /* Grid pattern background */
+      .bg-grid {
+        position: fixed;
+        inset: 0;
+        background-size: 40px 40px;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+        pointer-events: none;
+        z-index: 0;
+        mask-image: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,0.85) 0%, transparent 80%);
+      }
+
+      /* Noise overlay */
+      .noise-overlay {
+        position: fixed;
+        inset: 0;
+        opacity: 0.035;
+        pointer-events: none;
+        z-index: 1;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 0 1.5rem;
+        position: relative;
+        z-index: 2;
+      }
+
+      @media (min-width: 768px) {
+        .container {
+          padding: 0 2rem;
+        }
+      }
+
+      /* Typography */
+      h1, h2, h3, h4, h5 {
+        color: var(--text-primary);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+      }
+
+      .gradient-red {
+        background: linear-gradient(135deg, #ffffff 10%, #ff4b72 60%, #ff2a5f 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .gradient-glow {
+        background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 50%, #94a3b8 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      /* Code & Monospace */
+      code, pre, .font-mono {
+        font-family: var(--font-mono);
+      }
+
+      /* Pill / Badges */
+      .badge-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.35rem 0.85rem;
+        border-radius: 9999px;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        background: rgba(255, 51, 102, 0.1);
+        border: 1px solid rgba(255, 51, 102, 0.25);
+        color: #ff8ca3;
+        backdrop-filter: blur(12px);
+      }
+
+      .badge-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent-red);
+        box-shadow: 0 0 10px var(--accent-red);
+        animation: pulse-dot 2s infinite;
+      }
+
+      @keyframes pulse-dot {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.4); opacity: 0.6; }
+      }
+
+      /* Glassmorphism Card */
+      .glass-card {
+        background: var(--bg-card);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-subtle);
+        border-radius: 1rem;
+        transition: transform 0.25s var(--ease-out), border-color 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .glass-card:hover {
+        border-color: rgba(255, 255, 255, 0.18);
+        box-shadow: 0 12px 40px -10px rgba(0, 0, 0, 0.6);
+      }
+
+      /* Button Styles */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.35rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        border-radius: 0.625rem;
+        text-decoration: none;
+        transition: all 0.2s var(--ease-out);
+        cursor: pointer;
+        border: none;
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, #ff3366 0%, #e11d48 100%);
+        color: #ffffff;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 8px 24px -4px rgba(255, 51, 102, 0.45);
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3) inset, 0 12px 28px -4px rgba(255, 51, 102, 0.65);
+      }
+
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border-subtle);
+        color: var(--text-primary);
+        backdrop-filter: blur(10px);
+      }
+
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.09);
+        border-color: var(--border-strong);
+        color: #ffffff;
+        transform: translateY(-1px);
+      }
+
+      /* Custom scrollbars */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg-base);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #1e2433;
+        border-radius: 3px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #334155;
+      }
+
+      /* Focus styles for accessibility */
+      :focus-visible {
+        outline: 2px solid var(--accent-red);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bg-grid"></div>
+    <div class="noise-overlay"></div>
+    <slot />
+  </body>
+</html>

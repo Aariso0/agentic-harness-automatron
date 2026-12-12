@@ -1,0 +1,240 @@
+---
+---
+
+<header class="navbar-wrapper">
+  <div class="container">
+    <nav class="navbar" aria-label="Main Navigation">
+      <!-- Logo -->
+      <a href={import.meta.env.BASE_URL} class="brand" aria-label="Automatron Home">
+        <div class="logo-mark">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#FF3366" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 17L12 22L22 17" stroke="#FF3366" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 12L12 17L22 12" stroke="#FF3366" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.6"/>
+            <circle cx="12" cy="12" r="2" fill="#FFFFFF"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Automatron</span>
+          <span class="version-tag">v0.1.0-alpha</span>
+        </div>
+      </a>
+
+      <!-- Desktop Links -->
+      <ul class="nav-links">
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#capabilities">Capabilities</a></li>
+        <li><a href="#security">Security Gate</a></li>
+        <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#code">SDK & API</a></li>
+        <li><a href="#faq">FAQ</a></li>
+      </ul>
+
+      <!-- Action items -->
+      <div class="nav-actions">
+        <!-- Hotkey reminder chip -->
+        <div class="hotkey-indicator" title="Global emergency kill shortcut configured across the harness">
+          <span class="hotkey-dot"></span>
+          <span class="hotkey-label">KILL SWITCH</span>
+          <kbd class="kbd-badge">Ctrl+Shift+K</kbd>
+        </div>
+
+        <a href="https://github.com/Aariso0/agentic-harness-automatron" target="_blank" rel="noopener noreferrer" class="btn btn-secondary nav-gh-btn" aria-label="GitHub Repository">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+          </svg>
+          <span class="gh-text">GitHub</span>
+        </a>
+
+        <a href="https://github.com/Aariso0/agentic-harness-automatron/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary nav-gh-btn" aria-label="Download Releases">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span class="gh-text">Download</span>
+        </a>
+
+        <a href="#quickstart" class="btn btn-primary nav-cta">
+          <span>Get Started</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+            <polyline points="12 5 19 12 12 19"></polyline>
+          </svg>
+        </a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .navbar-wrapper {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    background: rgba(6, 7, 9, 0.75);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    transition: all 0.3s ease;
+  }
+
+  .navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 4.25rem;
+    gap: 1.5rem;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-decoration: none;
+    color: var(--text-primary);
+  }
+
+  .logo-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(255, 51, 102, 0.1);
+    border: 1px solid rgba(255, 51, 102, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 15px rgba(255, 51, 102, 0.2);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+
+  .brand:hover .logo-mark {
+    transform: scale(1.05);
+    border-color: rgba(255, 51, 102, 0.6);
+  }
+
+  .brand-text {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .brand-name {
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+  }
+
+  .version-tag {
+    font-size: 0.6875rem;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    list-style: none;
+  }
+
+  .nav-links a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: color 0.2s ease;
+    padding: 0.25rem 0;
+    position: relative;
+  }
+
+  .nav-links a:hover {
+    color: #ffffff;
+  }
+
+  .nav-links a::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    width: 0%;
+    height: 2px;
+    background: var(--accent-red);
+    transition: width 0.2s ease;
+    border-radius: 2px;
+  }
+
+  .nav-links a:hover::after {
+    width: 100%;
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .hotkey-indicator {
+    display: none;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.6rem;
+    background: rgba(255, 51, 102, 0.08);
+    border: 1px solid rgba(255, 51, 102, 0.2);
+    border-radius: 6px;
+    font-size: 0.6875rem;
+  }
+
+  @media (min-width: 1080px) {
+    .hotkey-indicator {
+      display: inline-flex;
+    }
+  }
+
+  .hotkey-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff3366;
+    box-shadow: 0 0 6px #ff3366;
+  }
+
+  .hotkey-label {
+    font-weight: 700;
+    color: #ff8ca3;
+    letter-spacing: 0.04em;
+    font-size: 0.625rem;
+  }
+
+  .kbd-badge {
+    background: #090a10;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    padding: 0.1rem 0.35rem;
+    color: #cbd5e1;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  }
+
+  .nav-gh-btn {
+    padding: 0.5rem 0.85rem;
+    font-size: 0.8125rem;
+  }
+
+  .nav-cta {
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+  }
+
+  @media (max-width: 880px) {
+    .nav-links {
+      display: none;
+    }
+  }
+</style>

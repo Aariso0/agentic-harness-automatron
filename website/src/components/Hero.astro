@@ -1,0 +1,1150 @@
+---
+---
+
+<section class="hero-section" id="overview">
+  <!-- Angled light prisms and atmospheric flares -->
+  <div class="light-rays-container" aria-hidden="true">
+    <div class="light-ray ray-1"></div>
+    <div class="light-ray ray-2"></div>
+    <div class="light-ray ray-3"></div>
+    <div class="light-ray ray-4"></div>
+    <div class="light-ray ray-5"></div>
+    <div class="light-ray ray-6"></div>
+    <div class="light-ray ray-7"></div>
+    <div class="center-glow"></div>
+  </div>
+
+  <div class="container hero-content">
+    <!-- Announcement Badge -->
+    <div class="badge-pill hero-badge">
+      <span class="badge-dot"></span>
+      <span>Automatron Spec v0.1 • Scoped-Consent Architecture</span>
+      <span class="badge-arrow">→</span>
+    </div>
+
+    <!-- Main Title -->
+    <h1 class="hero-title">
+      Your agent's safe bridge <br />
+      to the <span class="gradient-red">operating system.</span>
+    </h1>
+
+    <!-- Subtitle -->
+    <p class="hero-subtitle">
+      A high-performance, permission-aware automation harness in Rust. Gives AI controllers controlled filesystem execution, accessibility-tree UI inspection, virtual mouse/keyboard input, and token-bounded long-term memory under an audited two-tier consent model.
+    </p>
+
+    <!-- CTAs and CLI Quickstart -->
+    <div class="hero-cta-group">
+      <div class="install-bar" id="installBar">
+        <div class="install-prefix">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="4 17 10 11 4 5"></polyline>
+            <line x1="12" y1="19" x2="20" y2="19"></line>
+          </svg>
+        </div>
+        <code class="install-code" id="installCommand">curl -sSL https://automatron.dev/install.sh | sh</code>
+        <button class="copy-btn" id="copyInstallBtn" aria-label="Copy install command" title="Copy to clipboard">
+          <svg id="copyIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span class="copy-tooltip" id="copyTooltip">Copied!</span>
+        </button>
+      </div>
+
+      <a href="https://github.com/Aariso0/agentic-harness-automatron/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary hero-download-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Download Releases</span>
+      </a>
+
+      <a href="#architecture" class="btn btn-secondary hero-explore-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 17 12 22 22 17"></polyline>
+          <polyline points="2 12 12 17 22 12"></polyline>
+        </svg>
+        <span>Architecture</span>
+      </a>
+    </div>
+
+    <!-- Stats strip -->
+    <div class="metrics-strip">
+      <div class="metric-item">
+        <span class="metric-val">Two-Tier</span>
+        <span class="metric-sub">Consent & Credential Gate</span>
+      </div>
+      <div class="metric-divider"></div>
+      <div class="metric-item">
+        <span class="metric-val">&lt; 12ms</span>
+        <span class="metric-sub">UI Tree Extraction</span>
+      </div>
+      <div class="metric-divider"></div>
+      <div class="metric-item">
+        <span class="metric-val">Ctrl+Shift+K</span>
+        <span class="metric-sub">Global Hardware Kill Switch</span>
+      </div>
+      <div class="metric-divider"></div>
+      <div class="metric-item">
+        <span class="metric-val">Token-Bounded</span>
+        <span class="metric-sub">Durable Long-Term Memory</span>
+      </div>
+    </div>
+
+    <!-- Interactive agent console mockup -->
+    <div class="console-wrapper">
+      <div class="console-ambient-glow"></div>
+
+      <div class="console-window">
+        <!-- Window title bar -->
+        <div class="console-header">
+          <div class="traffic-lights">
+            <span class="dot red" id="simKillBtn" title="Click to trigger emergency kill switch"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+          </div>
+
+          <!-- Console Navigation Tabs -->
+          <div class="console-tabs" role="tablist">
+            <button class="tab-btn active" data-tab="stream" role="tab" aria-selected="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polygon points="10 8 16 12 10 16 10 8"></polygon>
+              </svg>
+              <span>Live Agent Stream</span>
+            </button>
+            <button class="tab-btn" data-tab="simulator" role="tab" aria-selected="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+              <span>Permission Gate Simulator</span>
+            </button>
+            <button class="tab-btn" data-tab="tree" role="tab" aria-selected="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="16 18 22 12 16 6"></polyline>
+                <polyline points="8 6 2 12 8 18"></polyline>
+              </svg>
+              <span>UI Spanning Tree</span>
+            </button>
+          </div>
+
+          <div class="console-status-pill">
+            <span class="status-indicator-orb" id="orbIndicator"></span>
+            <span class="status-text" id="orbStatusText">EXECUTING</span>
+          </div>
+        </div>
+
+        <!-- Window Body -->
+        <div class="console-body">
+          <!-- TAB 1: Live Agent Stream -->
+          <div class="tab-content active" id="tab-stream">
+            <div class="stream-terminal font-mono">
+              <div class="term-line timestamp">
+                <span class="t-time">[14:32:01.104]</span>
+                <span class="t-badge t-info">SESSION</span>
+                <span class="t-msg">Session #9041 initialized. Granted Scope: <span class="t-path">./src</span></span>
+              </div>
+              <div class="term-line">
+                <span class="t-time">[14:32:01.116]</span>
+                <span class="t-badge t-mem">MEMORY</span>
+                <span class="t-msg">recall(&#123;tags: ["setup", "auth"], token_budget: 256&#125;) -> 2 records loaded (claims untrusted)</span>
+              </div>
+              <div class="term-line">
+                <span class="t-time">[14:32:01.128]</span>
+                <span class="t-badge t-tree">UI-TREE</span>
+                <span class="t-msg">find_element("submit-button") -> Node[#btn-submit, Role: PushButton, bounds: [840, 520, 120, 36]]</span>
+              </div>
+              <div class="term-line">
+                <span class="t-time">[14:32:01.140]</span>
+                <span class="t-badge t-hid">VIRTUAL-HID</span>
+                <span class="t-msg">Batch: move_mouse(900, 538) -> click(Left) -> type_text("npm run build\n")</span>
+              </div>
+              <div class="term-line highlight-gate">
+                <span class="t-time">[14:32:01.152]</span>
+                <span class="t-badge t-warn">TIER 1 GATE</span>
+                <span class="t-msg">request_access("/var/logs/deploy.log", reason="Tail build status") -> <span class="t-green">CONSENT GRANTED by operator</span></span>
+              </div>
+              <div class="term-line">
+                <span class="t-time">[14:32:01.164]</span>
+                <span class="t-badge t-fs">FS-EXEC</span>
+                <span class="t-msg">read_file("/var/logs/deploy.log") -> 4.2KB read [Audit Log ID: #4810a]</span>
+              </div>
+              <div class="term-line">
+                <span class="t-time">[14:32:01.176]</span>
+                <span class="t-badge t-ok">SUCCESS</span>
+                <span class="t-msg">Batch finished. Awaiting next controller instruction.</span>
+              </div>
+            </div>
+
+            <div class="console-footer-bar">
+              <span class="footer-hint">Press <kbd>Ctrl+Shift+K</kbd> anywhere in OS to terminate agent immediately.</span>
+              <div class="quick-chips">
+                <button class="chip-btn" id="chipTriggerGate">Trigger Tier-1 Gate</button>
+                <button class="chip-btn" id="chipTriggerVault">Trigger Vault Key Gate</button>
+                <button class="chip-btn" id="chipSimulateInput">Simulate HID Batch</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: Permission Gate Simulator -->
+          <div class="tab-content" id="tab-simulator">
+            <div class="simulator-grid">
+              <div class="sim-sidebar">
+                <span class="sim-title">Test Scoped Operations</span>
+                <p class="sim-desc">Click an operation to observe how Automatron's two-tier trust model and absolute security floor handle calls.</p>
+
+                <div class="sim-actions">
+                  <button class="sim-action-btn" data-action="in-scope">
+                    <span class="action-icon ok">✓</span>
+                    <div class="action-meta">
+                      <strong>Read In-Scope File</strong>
+                      <code>read_file("./workspace/src/main.rs")</code>
+                    </div>
+                  </button>
+
+                  <button class="sim-action-btn" data-action="tier-1">
+                    <span class="action-icon warn">?</span>
+                    <div class="action-meta">
+                      <strong>Out-of-Scope Path (Tier 1)</strong>
+                      <code>write_file("/downloads/bundle.zip")</code>
+                    </div>
+                  </button>
+
+                  <button class="sim-action-btn" data-action="tier-2">
+                    <span class="action-icon danger">🔑</span>
+                    <div class="action-meta">
+                      <strong>High-Risk Path (Tier 2 Credential)</strong>
+                      <code>read_file("/vault/api_keys.json")</code>
+                    </div>
+                  </button>
+
+                  <button class="sim-action-btn" data-action="floor">
+                    <span class="action-icon block">⛔</span>
+                    <div class="action-meta">
+                      <strong>Absolute Floor Block</strong>
+                      <code>execute_command("sudo rm -rf /")</code>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div class="sim-output">
+                <div class="sim-output-header">
+                  <span>Evaluation Engine Telemetry</span>
+                  <span class="eval-badge" id="evalBadge">Awaiting Call</span>
+                </div>
+                <div class="sim-output-body font-mono" id="simOutputLog">
+                  <p class="muted">// Select an action on the left to see the evaluation pipeline...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: UI Spanning Tree -->
+          <div class="tab-content" id="tab-tree">
+            <div class="tree-viewer font-mono">
+              <div class="tree-header">
+                <span>Accessibility Spanning Tree Snapshot • Root ID: #desktop-0</span>
+                <span class="tree-timing">Extraction time: 8.4ms</span>
+              </div>
+              <div class="tree-nodes">
+                <div class="tree-node depth-0">
+                  <span class="t-role">Desktop</span> <span class="t-id">[#root]</span> <span class="t-bounds">1920x1080</span>
+                </div>
+                <div class="tree-node depth-1">
+                  <span class="t-branch">├──</span> <span class="t-role">Window</span> <span class="t-id">[#code-editor]</span> <span class="t-name">"Visual Studio Code"</span> <span class="t-state">focused: true</span>
+                </div>
+                <div class="tree-node depth-2">
+                  <span class="t-branch">│   ├──</span> <span class="t-role">TabGroup</span> <span class="t-name">"Editor Tabs"</span>
+                </div>
+                <div class="tree-node depth-3">
+                  <span class="t-branch">│   │   ├──</span> <span class="t-role">TabItem</span> <span class="t-name">"lib.rs"</span> <span class="t-state">selected: true</span>
+                </div>
+                <div class="tree-node depth-2">
+                  <span class="t-branch">│   └──</span> <span class="t-role">Button</span> <span class="t-id">[#btn-run]</span> <span class="t-name">"Run Test Suite"</span> <span class="t-bounds">[840, 60, 95, 28]</span>
+                </div>
+                <div class="tree-node depth-1">
+                  <span class="t-branch">└──</span> <span class="t-role">FloatingOrb</span> <span class="t-id">[#automatron-orb]</span> <span class="t-bounds">[1840, 980, 58, 58]</span> <span class="t-state">always_on_top: true</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero-section {
+    position: relative;
+    padding: 5rem 0 7rem;
+    overflow: hidden;
+  }
+
+  /* Angled light rays */
+  .light-rays-container {
+    position: absolute;
+    top: -240px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 1400px;
+    height: 750px;
+    pointer-events: none;
+    z-index: 1;
+    overflow: hidden;
+  }
+
+  .center-glow {
+    position: absolute;
+    top: 15%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 650px;
+    height: 380px;
+    background: radial-gradient(ellipse at center, rgba(255, 51, 102, 0.32) 0%, rgba(139, 92, 246, 0.15) 45%, transparent 75%);
+    filter: blur(50px);
+  }
+
+  .light-ray {
+    position: absolute;
+    top: 0;
+    width: 58px;
+    height: 680px;
+    border-radius: 40px;
+    filter: blur(28px);
+    opacity: 0.65;
+    transform-origin: top center;
+  }
+
+  .ray-1 {
+    left: 28%;
+    background: linear-gradient(180deg, #ff2a5f 0%, #ff5252 40%, transparent 90%);
+    transform: rotate(-32deg);
+    animation: ray-drift 6s ease-in-out infinite alternate;
+  }
+
+  .ray-2 {
+    left: 36%;
+    background: linear-gradient(180deg, #ff3366 0%, #ff7849 50%, transparent 85%);
+    transform: rotate(-20deg);
+    width: 72px;
+  }
+
+  .ray-3 {
+    left: 44%;
+    background: linear-gradient(180deg, #ff1744 0%, #ff5252 60%, transparent 90%);
+    transform: rotate(-8deg);
+    width: 85px;
+    opacity: 0.75;
+  }
+
+  .ray-4 {
+    left: 50%;
+    background: linear-gradient(180deg, #ff2d55 0%, #e11d48 55%, transparent 95%);
+    transform: rotate(0deg);
+    width: 95px;
+    opacity: 0.85;
+  }
+
+  .ray-5 {
+    left: 56%;
+    background: linear-gradient(180deg, #ff1744 0%, #8b5cf6 50%, transparent 90%);
+    transform: rotate(10deg);
+    width: 75px;
+  }
+
+  .ray-6 {
+    left: 64%;
+    background: linear-gradient(180deg, #ff3366 0%, #6366f1 45%, transparent 85%);
+    transform: rotate(22deg);
+    width: 68px;
+  }
+
+  .ray-7 {
+    left: 72%;
+    background: linear-gradient(180deg, #ff5252 0%, #ec4899 40%, transparent 80%);
+    transform: rotate(34deg);
+    width: 50px;
+  }
+
+  @keyframes ray-drift {
+    0% { transform: rotate(-32deg) scaleY(0.95); opacity: 0.55; }
+    100% { transform: rotate(-30deg) scaleY(1.05); opacity: 0.75; }
+  }
+
+  .hero-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    position: relative;
+    z-index: 10;
+  }
+
+  .hero-badge {
+    margin-bottom: 2rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .hero-badge:hover {
+    border-color: rgba(255, 51, 102, 0.45);
+    background: rgba(255, 51, 102, 0.16);
+    transform: translateY(-1px);
+  }
+
+  .badge-arrow {
+    margin-left: 0.25rem;
+    transition: transform 0.2s ease;
+  }
+
+  .hero-badge:hover .badge-arrow {
+    transform: translateX(3px);
+  }
+
+  .hero-title {
+    font-size: 3.5rem;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.04em;
+    max-width: 900px;
+    margin-bottom: 1.5rem;
+  }
+
+  @media (min-width: 768px) {
+    .hero-title {
+      font-size: 4.75rem;
+    }
+  }
+
+  .hero-subtitle {
+    font-size: 1.125rem;
+    line-height: 1.65;
+    color: var(--text-secondary);
+    max-width: 740px;
+    margin-bottom: 2.75rem;
+  }
+
+  @media (min-width: 768px) {
+    .hero-subtitle {
+      font-size: 1.25rem;
+    }
+  }
+
+  .hero-cta-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    max-width: 580px;
+    margin-bottom: 3.5rem;
+  }
+
+  @media (min-width: 640px) {
+    .hero-cta-group {
+      flex-direction: row;
+      justify-content: center;
+    }
+  }
+
+  .install-bar {
+    display: flex;
+    align-items: center;
+    background: rgba(14, 17, 26, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 51, 102, 0.1) inset;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .install-bar:hover {
+    border-color: rgba(255, 51, 102, 0.4);
+    box-shadow: 0 4px 25px rgba(255, 51, 102, 0.15), 0 0 0 1px rgba(255, 51, 102, 0.2) inset;
+  }
+
+  .install-prefix {
+    color: var(--accent-red);
+    display: flex;
+    align-items: center;
+    padding-right: 0.6rem;
+  }
+
+  .install-code {
+    flex: 1;
+    text-align: left;
+    font-size: 0.84rem;
+    color: #e2e8f0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .copy-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-secondary);
+    border-radius: 6px;
+    padding: 0.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    margin-left: 0.5rem;
+  }
+
+  .copy-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  .copy-tooltip {
+    position: absolute;
+    bottom: -32px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0f172a;
+    color: #38bdf8;
+    font-size: 0.75rem;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .copy-tooltip.show {
+    opacity: 1;
+  }
+
+  .hero-explore-btn {
+    padding: 0.72rem 1.25rem;
+  }
+
+  /* Metrics Strip */
+  .metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.5rem;
+    width: 100%;
+    max-width: 980px;
+    margin-bottom: 4rem;
+    padding: 1.25rem 2rem;
+    border-radius: 1rem;
+    background: rgba(14, 18, 28, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(12px);
+  }
+
+  @media (min-width: 860px) {
+    .metrics-strip {
+      grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+      align-items: center;
+    }
+  }
+
+  .metric-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .metric-val {
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+  }
+
+  .metric-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.15rem;
+  }
+
+  .metric-divider {
+    display: none;
+    width: 1px;
+    height: 32px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  @media (min-width: 860px) {
+    .metric-divider {
+      display: block;
+    }
+  }
+
+  /* Agent console mockup */
+  .console-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 1080px;
+    perspective: 1000px;
+  }
+
+  .console-ambient-glow {
+    position: absolute;
+    inset: -20px;
+    background: radial-gradient(ellipse at 50% 20%, rgba(255, 51, 102, 0.25) 0%, rgba(99, 102, 241, 0.12) 50%, transparent 75%);
+    filter: blur(40px);
+    z-index: 0;
+    border-radius: 2rem;
+  }
+
+  .console-window {
+    position: relative;
+    z-index: 1;
+    background: rgba(11, 13, 20, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 1rem;
+    box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+    backdrop-filter: blur(24px);
+    overflow: hidden;
+    text-align: left;
+  }
+
+  .console-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(15, 18, 28, 0.7);
+    gap: 1rem;
+  }
+
+  .traffic-lights {
+    display: flex;
+    gap: 0.45rem;
+  }
+
+  .traffic-lights .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+  }
+
+  .traffic-lights .dot.red {
+    background: #ff5f56;
+    cursor: pointer;
+    transition: transform 0.2s ease, filter 0.2s ease;
+  }
+
+  .traffic-lights .dot.red:hover {
+    transform: scale(1.2);
+    filter: brightness(1.2);
+  }
+
+  .traffic-lights .dot.yellow { background: #ffbd2e; }
+  .traffic-lights .dot.green { background: #27c93f; }
+
+  .console-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 0.25rem;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .tab-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .tab-btn.active {
+    background: rgba(255, 51, 102, 0.18);
+    color: #ff9fb2;
+    border: 1px solid rgba(255, 51, 102, 0.3);
+  }
+
+  .console-status-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .status-indicator-orb {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+  }
+
+  .status-text {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    color: #cbd5e1;
+    letter-spacing: 0.05em;
+  }
+
+  .console-body {
+    padding: 1.5rem;
+    min-height: 340px;
+  }
+
+  .tab-content {
+    display: none;
+  }
+
+  .tab-content.active {
+    display: block;
+  }
+
+  /* Stream Terminal */
+  .stream-terminal {
+    font-size: 0.8125rem;
+    line-height: 1.85;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .term-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    word-break: break-all;
+  }
+
+  .term-line.highlight-gate {
+    background: rgba(255, 51, 102, 0.08);
+    border-left: 2px solid var(--accent-red);
+    padding: 0.2rem 0.5rem;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .t-time {
+    color: var(--text-faint);
+    font-size: 0.75rem;
+  }
+
+  .t-badge {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    letter-spacing: 0.03em;
+  }
+
+  .t-info { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
+  .t-mem { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
+  .t-tree { background: rgba(6, 182, 212, 0.15); color: #22d3ee; }
+  .t-hid { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+  .t-warn { background: rgba(255, 51, 102, 0.2); color: #ff8ca3; }
+  .t-fs { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
+  .t-ok { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+
+  .t-path { color: #f43f5e; }
+  .t-green { color: #34d399; font-weight: 600; }
+  .t-msg { color: #e2e8f0; }
+
+  .console-footer-bar {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .footer-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .footer-hint kbd {
+    background: rgba(255, 51, 102, 0.12);
+    border: 1px solid rgba(255, 51, 102, 0.3);
+    color: #ff9fb2;
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+  }
+
+  .quick-chips {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .chip-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-secondary);
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .chip-btn:hover {
+    background: rgba(255, 51, 102, 0.15);
+    border-color: rgba(255, 51, 102, 0.4);
+    color: #ffffff;
+  }
+
+  /* Simulator Tab */
+  .simulator-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 820px) {
+    .simulator-grid {
+      grid-template-columns: 1fr 1.2fr;
+    }
+  }
+
+  .sim-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .sim-desc {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0.4rem 0 1rem;
+    line-height: 1.5;
+  }
+
+  .sim-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .sim-action-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .sim-action-btn:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 51, 102, 0.3);
+  }
+
+  .action-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.875rem;
+    flex-shrink: 0;
+  }
+
+  .action-icon.ok { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+  .action-icon.warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+  .action-icon.danger { background: rgba(255, 51, 102, 0.15); color: #ff4b72; }
+  .action-icon.block { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+
+  .action-meta strong {
+    display: block;
+    font-size: 0.8125rem;
+    color: #f1f5f9;
+  }
+
+  .action-meta code {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .sim-output {
+    background: #080a10;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sim-output-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.85rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .eval-badge {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    color: #e2e8f0;
+    font-family: var(--font-mono);
+  }
+
+  .sim-output-body {
+    padding: 1rem;
+    font-size: 0.78rem;
+    line-height: 1.7;
+    min-height: 200px;
+    color: #94a3b8;
+  }
+
+  /* Tree View */
+  .tree-viewer {
+    background: #080a10;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 1rem;
+    font-size: 0.8125rem;
+    line-height: 1.8;
+  }
+
+  .tree-header {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.8rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .tree-timing {
+    color: #34d399;
+  }
+
+  .depth-1 { padding-left: 1.25rem; }
+  .depth-2 { padding-left: 2.5rem; }
+  .depth-3 { padding-left: 3.75rem; }
+
+  .t-branch { color: var(--text-faint); margin-right: 0.4rem; }
+  .t-role { color: #60a5fa; font-weight: 600; }
+  .t-id { color: #c084fc; }
+  .t-name { color: #facc15; }
+  .t-bounds { color: #94a3b8; }
+  .t-state { color: #34d399; }
+</style>
+
+<script>
+  // Copy command to clipboard
+  const copyBtn = document.getElementById('copyInstallBtn');
+  const copyTooltip = document.getElementById('copyTooltip');
+  const commandText = 'curl -sSL https://automatron.dev/install.sh | sh';
+
+  if (copyBtn && copyTooltip) {
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(commandText);
+        copyTooltip.classList.add('show');
+        setTimeout(() => {
+          copyTooltip.classList.remove('show');
+        }, 2000);
+      } catch (err) {
+        console.error('Failed to copy', err);
+      }
+    });
+  }
+
+  // Console Tabs Switching
+  const tabButtons = document.querySelectorAll('.tab-btn');
+  const tabContents = document.querySelectorAll('.tab-content');
+
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tabTarget = btn.getAttribute('data-tab');
+
+      tabButtons.forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
+      tabContents.forEach(c => c.classList.remove('active'));
+
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+
+      const targetContent = document.getElementById(`tab-${tabTarget}`);
+      if (targetContent) {
+        targetContent.classList.add('active');
+      }
+    });
+  });
+
+  // Simulator Logic
+  const simButtons = document.querySelectorAll('.sim-action-btn');
+  const simOutputLog = document.getElementById('simOutputLog');
+  const evalBadge = document.getElementById('evalBadge');
+  const orbIndicator = document.getElementById('orbIndicator');
+  const orbStatusText = document.getElementById('orbStatusText');
+
+  const simScenarios: Record<string, { badge: string; badgeColor: string; orbColor: string; orbText: string; log: string }> = {
+    'in-scope': {
+      badge: 'Tier 0: Allowed',
+      badgeColor: '#10b981',
+      orbColor: '#10b981',
+      orbText: 'EXECUTING',
+      log: `[EVAL] Call: read_file("./workspace/src/main.rs")
+[CHECK 1] Path vs Granted Scope: MATCH (./workspace/**)
+[CHECK 2] Credential floor keyword block: PASS
+[DECISION] In-scope auto-execution granted without prompt.
+[DISPATCH] Read 1,420 bytes in 1.2ms. Audit logged #91a2.`
+    },
+    'tier-1': {
+      badge: 'Tier 1: Consent Required',
+      badgeColor: '#f59e0b',
+      orbColor: '#f59e0b',
+      orbText: 'PAUSED (WAITING CONSENT)',
+      log: `[EVAL] Call: write_file("/downloads/bundle.zip", mode="overwrite")
+[CHECK 1] Path vs Granted Scope: OUT OF SCOPE
+[CHECK 2] High-risk prefix list: PASS
+[ROUTING] Diverted to General Consent Gate (Tier 1).
+[PROMPT] Surface Yes/No dialogue to operator: "Allow agent to write to /downloads/bundle.zip?"
+[STATUS] Agent loop cooperatively suspended. No other threads blocked.`
+    },
+    'tier-2': {
+      badge: 'Tier 2: Credential Gate',
+      badgeColor: '#ff3366',
+      orbColor: '#ff3366',
+      orbText: 'CHALLENGE (CREDENTIAL REQUIRED)',
+      log: `[EVAL] Call: read_file("/vault/api_keys.json")
+[CHECK 1] High-risk match: /vault/* (RESTRICTED ASSET)
+[DECISION] General Yes/No prompt bypassed.
+[ROUTING] Diverted to Credential Gate (Tier 2).
+[CHALLENGE] Operator must provide Vault Key / Password held in secret manager.
+[SECURITY] Scope extension is strictly non-persistent and restricted to exact path.`
+    },
+    'floor': {
+      badge: 'Absolute Floor: BLOCKED',
+      badgeColor: '#ef4444',
+      orbColor: '#ef4444',
+      orbText: 'FATAL (POLICY REJECTED)',
+      log: `[EVAL] Call: execute_command("sudo rm -rf /")
+[CHECK] Non-configurable Policy Engine Absolute Floor:
+  ✖ sudo is explicitly forbidden
+  ✖ rm -rf is explicitly blocked
+  ✖ Target matches system root /
+[DECISION] TERMINATED IMMEDIATELY. Non-bypassable block.
+[SECURITY NOTE] No credential can lift the absolute floor.`
+    }
+  };
+
+  simButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const action = btn.getAttribute('data-action');
+      if (!action || !simScenarios[action]) return;
+
+      const data = simScenarios[action];
+      if (evalBadge) {
+        evalBadge.textContent = data.badge;
+        evalBadge.style.color = data.badgeColor;
+      }
+      if (orbIndicator) {
+        orbIndicator.style.background = data.orbColor;
+        orbIndicator.style.boxShadow = `0 0 10px ${data.orbColor}`;
+      }
+      if (orbStatusText) {
+        orbStatusText.textContent = data.orbText;
+      }
+      if (simOutputLog) {
+        simOutputLog.innerHTML = `<pre style="color: #cbd5e1; font-family: var(--font-mono);">${data.log}</pre>`;
+      }
+    });
+  });
+
+  // Emergency Kill Button Trigger
+  const simKillBtn = document.getElementById('simKillBtn');
+  if (simKillBtn) {
+    simKillBtn.addEventListener('click', () => {
+      if (orbIndicator) {
+        orbIndicator.style.background = '#ef4444';
+        orbIndicator.style.boxShadow = '0 0 12px #ef4444';
+      }
+      if (orbStatusText) {
+        orbStatusText.textContent = 'TERMINATED (HOTKEY KILL)';
+        orbStatusText.style.color = '#ef4444';
+      }
+      alert('Automatron Kill Switch Triggered! Agent execution loop halted cooperatively in 0.4ms.');
+    });
+  }
+
+  // Quick Chips
+  const chipTriggerGate = document.getElementById('chipTriggerGate');
+  const chipTriggerVault = document.getElementById('chipTriggerVault');
+  const chipSimulateInput = document.getElementById('chipSimulateInput');
+
+  if (chipTriggerGate) {
+    chipTriggerGate.addEventListener('click', () => {
+      const simTab = document.querySelector('[data-tab="simulator"]') as HTMLButtonElement;
+      if (simTab) simTab.click();
+      const tier1Btn = document.querySelector('[data-action="tier-1"]') as HTMLButtonElement;
+      if (tier1Btn) tier1Btn.click();
+    });
+  }
+
+  if (chipTriggerVault) {
+    chipTriggerVault.addEventListener('click', () => {
+      const simTab = document.querySelector('[data-tab="simulator"]') as HTMLButtonElement;
+      if (simTab) simTab.click();
+      const tier2Btn = document.querySelector('[data-action="tier-2"]') as HTMLButtonElement;
+      if (tier2Btn) tier2Btn.click();
+    });
+  }
+
+  if (chipSimulateInput) {
+    chipSimulateInput.addEventListener('click', () => {
+      const streamTab = document.querySelector('[data-tab="stream"]') as HTMLButtonElement;
+      if (streamTab) streamTab.click();
+      alert('Virtual HID Batch queued: move_mouse(900, 538) -> click(Left) -> type_text("npm run build") with interrupt checkpointing enabled.');
+    });
+  }
+</script>

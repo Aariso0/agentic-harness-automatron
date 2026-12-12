@@ -1,0 +1,474 @@
+---
+---
+
+<section class="features-section" id="capabilities">
+  <div class="container">
+    <div class="section-header">
+      <div class="badge-pill">
+        <span class="badge-dot"></span>
+        <span>Core Capabilities</span>
+      </div>
+      <h2 class="section-title">
+        Engineered for full OS perception, <br />
+        <span class="gradient-red">constrained by design.</span>
+      </h2>
+      <p class="section-desc">
+        The Automatron harness sits directly between your AI agent controller and the host OS. Four distinct capability groups give the agent eyes, hands, and persistence—without granting unrestricted system access.
+      </p>
+    </div>
+
+    <!-- Bento Grid -->
+    <div class="bento-grid">
+      <!-- Card 1: UI State Introspection (Wide Bento) -->
+      <div class="bento-card bento-wide glass-card">
+        <div class="card-glow red"></div>
+        <div class="card-content">
+          <div class="card-badge">§4.2 Introspection</div>
+          <h3 class="card-title">Accessibility Spanning Tree</h3>
+          <p class="card-text">
+            Extracts full or partial hierarchical snapshots of rendered desktop UI elements in under 12ms. Every node carries bounding boxes, roles, accessible labels, and live interactive states.
+          </p>
+
+          <div class="bento-preview ui-tree-mock">
+            <div class="mock-tree-header">
+              <span class="mock-pill green">Targeted Query: find_element("Run Test Suite")</span>
+              <span class="mock-latency">&lt; 8.4ms diff sync</span>
+            </div>
+            <div class="mock-tree-body font-mono">
+              <div class="tree-line">
+                <span class="t-key">node_id:</span> <span class="t-str">"node_btn_4821"</span>
+              </div>
+              <div class="tree-line">
+                <span class="t-key">role:</span> <span class="t-str">"PushButton"</span>, <span class="t-key">text:</span> <span class="t-str">"Run Test Suite"</span>
+              </div>
+              <div class="tree-line">
+                <span class="t-key">bounds:</span> <span class="t-num">[x: 840, y: 520, w: 120, h: 36]</span>
+              </div>
+              <div class="tree-line">
+                <span class="t-key">states:</span> <span class="t-val">[clickable, enabled, visible, in_viewport]</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-tags">
+            <span class="tag">Diff-Friendly</span>
+            <span class="tag">Zero Filesystem Footprint</span>
+            <span class="tag">Bounded Payloads</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Virtual HID Input Control -->
+      <div class="bento-card glass-card">
+        <div class="card-glow orange"></div>
+        <div class="card-content">
+          <div class="card-badge">§4.3 Input Injection</div>
+          <h3 class="card-title">Virtual Mouse & Keyboard</h3>
+          <p class="card-text">
+            Simulate native OS-level HID events with sub-millisecond precision. Supports complex multi-key combinations, cursor easing, and batched action sequences.
+          </p>
+
+          <div class="bento-preview hid-preview">
+            <div class="hid-sequence font-mono">
+              <div class="seq-step">
+                <span class="step-num">01</span>
+                <span class="step-action">move_mouse(840, 520)</span>
+              </div>
+              <div class="seq-step">
+                <span class="step-num">02</span>
+                <span class="step-action">click(MouseButton::Left)</span>
+              </div>
+              <div class="seq-step">
+                <span class="step-num">03</span>
+                <span class="step-action">key_combo(["Ctrl", "Shift", "P"])</span>
+              </div>
+              <div class="seq-step interrupt-step">
+                <span class="step-num">⚡</span>
+                <span class="step-action">Checkpoint: Verify dialog opened</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-tags">
+            <span class="tag">Input Batching</span>
+            <span class="tag">Interrupt Checkpoints</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Scoped Filesystem & Command Execution -->
+      <div class="bento-card glass-card">
+        <div class="card-glow cyan"></div>
+        <div class="card-content">
+          <div class="card-badge">§4.1 File & Process</div>
+          <h3 class="card-title">Sandboxed Execution</h3>
+          <p class="card-text">
+            Execute shell commands and file I/O strictly bounded to session scope. Built-in absolute floor blocks dangerous operations (<kbd>rm -rf</kbd>, <kbd>sudo</kbd>, root mutations) permanently.
+          </p>
+
+          <div class="bento-preview command-preview font-mono">
+            <div class="cmd-row">
+              <span class="cmd-prompt">$</span>
+              <span class="cmd-text">execute_command("cargo test", cwd="/app")</span>
+            </div>
+            <div class="cmd-result">
+              <span class="result-status ok">exit_code: 0</span>
+              <span class="result-timing">1.4s</span>
+            </div>
+            <div class="cmd-out">
+              test test_consent_gate ... <span class="green">ok</span><br />
+              test test_memory_token_budget ... <span class="green">ok</span>
+            </div>
+          </div>
+
+          <div class="card-tags">
+            <span class="tag">Timeout Bounds</span>
+            <span class="tag">Absolute Floor Guard</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Token-Bounded Long-Term Memory (Wide Bento) -->
+      <div class="bento-card bento-wide glass-card">
+        <div class="card-glow purple"></div>
+        <div class="card-content">
+          <div class="card-badge">§4.4 Persistence</div>
+          <h3 class="card-title">Token-Bounded Long-Term Memory</h3>
+          <p class="card-text">
+            Durable cross-session storage backed by plain human-auditable files in <kbd>memory/</kbd>. Designed around the strict principle: <strong>the harness stores, the controller decides</strong>. No fuzzy relevance scoring, deterministic token budget truncation, and memory claims can never elevate permissions.
+          </p>
+
+          <div class="bento-preview memory-preview">
+            <div class="memory-grid">
+              <div class="mem-card pinned">
+                <div class="mem-head">
+                  <span class="pin-badge">📌 PINNED</span>
+                  <span class="mem-key">config/build_rules</span>
+                </div>
+                <p class="mem-body font-mono">Always run "cargo check" before emitting test patches. Scope: /crates/core</p>
+                <div class="mem-meta font-mono">tokens: 28 • rev: #4</div>
+              </div>
+
+              <div class="mem-card">
+                <div class="mem-head">
+                  <span class="tag-badge">#auth</span>
+                  <span class="mem-key">auth/session_token</span>
+                </div>
+                <p class="mem-body font-mono">Dev environment mock credentials primed for local endpoint 127.0.0.1:8080</p>
+                <div class="mem-meta font-mono">tokens: 24 • rev: #2</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-tags">
+            <span class="tag">Deterministic Token Budgets</span>
+            <span class="tag">Claims Untrusted on Return</span>
+            <span class="tag">No Leaky Auto-Expiration</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .features-section {
+    padding: 6rem 0;
+    position: relative;
+    z-index: 10;
+  }
+
+  .section-header {
+    text-align: center;
+    max-width: 760px;
+    margin: 0 auto 4.5rem;
+  }
+
+  .section-title {
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    margin: 1.25rem 0 1rem;
+    line-height: 1.15;
+  }
+
+  @media (min-width: 768px) {
+    .section-title {
+      font-size: 3.25rem;
+    }
+  }
+
+  .section-desc {
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--text-secondary);
+  }
+
+  /* Bento Grid Layout */
+  .bento-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 840px) {
+    .bento-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .bento-wide {
+      grid-column: span 2;
+    }
+  }
+
+  .bento-card {
+    padding: 2.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 380px;
+    position: relative;
+  }
+
+  .card-glow {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 250px;
+    height: 250px;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.15;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  .bento-card:hover .card-glow {
+    opacity: 0.3;
+  }
+
+  .card-glow.red { background: #ff3366; }
+  .card-glow.orange { background: #ff7849; }
+  .card-glow.cyan { background: #06b6d4; }
+  .card-glow.purple { background: #8b5cf6; }
+
+  .card-badge {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+
+  .card-title {
+    font-size: 1.625rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+    letter-spacing: -0.02em;
+  }
+
+  .card-text {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    margin-bottom: 1.75rem;
+    max-width: 680px;
+  }
+
+  .card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.75rem;
+  }
+
+  .tag {
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+  }
+
+  /* Bento Component Previews */
+  .bento-preview {
+    background: #080a10;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 1.25rem;
+    width: 100%;
+  }
+
+  /* UI Tree Mock */
+  .mock-tree-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.8rem;
+    font-size: 0.75rem;
+  }
+
+  .mock-pill.green {
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.1);
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+
+  .mock-latency {
+    color: var(--text-muted);
+  }
+
+  .mock-tree-body {
+    font-size: 0.8125rem;
+    line-height: 1.7;
+  }
+
+  .t-key { color: #94a3b8; }
+  .t-str { color: #facc15; }
+  .t-num { color: #38bdf8; }
+  .t-val { color: #c084fc; }
+
+  /* HID Sequence Preview */
+  .hid-sequence {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 0.8125rem;
+  }
+
+  .seq-step {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4rem 0.6rem;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+  }
+
+  .step-num {
+    color: var(--accent-orange);
+    font-weight: 700;
+    font-size: 0.75rem;
+  }
+
+  .step-action {
+    color: #e2e8f0;
+  }
+
+  .interrupt-step {
+    background: rgba(255, 51, 102, 0.1);
+    border: 1px dashed rgba(255, 51, 102, 0.3);
+  }
+
+  .interrupt-step .step-num {
+    color: #ff3366;
+  }
+
+  /* Command Preview */
+  .command-preview {
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  .cmd-row {
+    display: flex;
+    gap: 0.5rem;
+    color: #f1f5f9;
+    margin-bottom: 0.5rem;
+  }
+
+  .cmd-prompt { color: #06b6d4; font-weight: 700; }
+
+  .cmd-result {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .result-status.ok { color: #34d399; font-weight: 600; }
+  .cmd-out { font-size: 0.75rem; color: #94a3b8; }
+  .cmd-out .green { color: #34d399; font-weight: 600; }
+
+  /* Memory Grid */
+  .memory-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  @media (min-width: 680px) {
+    .memory-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .mem-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .mem-card.pinned {
+    border-color: rgba(139, 92, 246, 0.3);
+    background: rgba(139, 92, 246, 0.05);
+  }
+
+  .mem-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .pin-badge {
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #c084fc;
+    background: rgba(139, 92, 246, 0.2);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+  }
+
+  .tag-badge {
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.2);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+  }
+
+  .mem-key {
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: #f1f5f9;
+    font-weight: 600;
+  }
+
+  .mem-body {
+    font-size: 0.8125rem;
+    color: #cbd5e1;
+    line-height: 1.5;
+  }
+
+  .mem-meta {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+  }
+</style>

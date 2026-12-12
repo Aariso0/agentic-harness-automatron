@@ -1,0 +1,351 @@
+---
+---
+
+<!-- Desktop Floating Orb HUD Widget -->
+<div class="orb-hud-container" id="orbHud">
+  <!-- The 58x58 Floating Orb -->
+  <button class="floating-orb" id="hudOrbBtn" aria-label="Automatron Runtime Orb" title="Click to view Automatron Agent Status">
+    <div class="orb-visual">
+      <div class="orb-ring"></div>
+      <div class="orb-core"></div>
+    </div>
+    <div class="orb-state-dot"></div>
+  </button>
+
+  <!-- Popup HUD window -->
+  <div class="hud-popup" id="hudPopup">
+    <div class="popup-header">
+      <div class="popup-title-group">
+        <span class="hud-indicator"></span>
+        <span class="popup-title">Automatron Runtime</span>
+      </div>
+      <button class="popup-close" id="popupCloseBtn" aria-label="Close HUD Popup">×</button>
+    </div>
+
+    <div class="popup-body font-mono">
+      <div class="hud-row">
+        <span class="hud-label">State:</span>
+        <span class="hud-val executing" id="popupState">EXECUTING</span>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">Scope:</span>
+        <span class="hud-val">./workspace</span>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">Tree Sync:</span>
+        <span class="hud-val">8.4ms (Diff-Only)</span>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">Memory:</span>
+        <span class="hud-val">2 records (52 tokens)</span>
+      </div>
+
+      <div class="hud-divider"></div>
+
+      <div class="hud-hotkey-notice">
+        <span>Global Emergency Kill:</span>
+        <kbd>Ctrl+Shift+K</kbd>
+      </div>
+
+      <button class="hud-kill-btn" id="hudKillBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="15" y1="9" x2="9" y2="15"></line>
+          <line x1="9" y1="9" x2="15" y2="15"></line>
+        </svg>
+        <span id="hudKillBtnText">TRIGGER EMERGENCY KILL</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .orb-hud-container {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    z-index: 999;
+  }
+
+  .floating-orb {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: rgba(15, 18, 28, 0.9);
+    border: 1px solid rgba(255, 51, 102, 0.4);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 20px rgba(255, 51, 102, 0.35);
+    backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+    padding: 0;
+    position: relative;
+  }
+
+  .floating-orb:hover {
+    transform: scale(1.1);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.8), 0 0 30px rgba(255, 51, 102, 0.6);
+  }
+
+  .orb-visual {
+    width: 32px;
+    height: 32px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .orb-ring {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px dashed rgba(255, 51, 102, 0.6);
+    animation: orb-spin 10s linear infinite;
+  }
+
+  .orb-core {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #ff3366, #ff7849);
+    box-shadow: 0 0 12px #ff3366;
+    animation: orb-pulse 2s infinite ease-in-out;
+  }
+
+  .orb-state-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #10b981;
+    border: 2px solid #060709;
+    box-shadow: 0 0 6px #10b981;
+  }
+
+  @keyframes orb-spin {
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes orb-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.9; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
+
+  /* Popup */
+  .hud-popup {
+    position: absolute;
+    bottom: 70px;
+    right: 0;
+    width: 300px;
+    background: rgba(14, 17, 26, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 51, 102, 0.2);
+    backdrop-filter: blur(20px);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    animation: popup-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .hud-popup.open {
+    display: flex;
+  }
+
+  @keyframes popup-enter {
+    from { opacity: 0; transform: translateY(10px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .popup-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .popup-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .hud-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+  }
+
+  .popup-title {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .popup-close {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0 0.25rem;
+  }
+
+  .popup-close:hover {
+    color: #ffffff;
+  }
+
+  .popup-body {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 0.75rem;
+  }
+
+  .hud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .hud-label {
+    color: var(--text-muted);
+  }
+
+  .hud-val {
+    color: #cbd5e1;
+  }
+
+  .hud-val.executing {
+    color: #34d399;
+    font-weight: 700;
+  }
+
+  .hud-val.killed {
+    color: #ef4444;
+    font-weight: 700;
+  }
+
+  .hud-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: 0.35rem 0;
+  }
+
+  .hud-hotkey-notice {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+  }
+
+  .hud-hotkey-notice kbd {
+    background: rgba(255, 51, 102, 0.15);
+    border: 1px solid rgba(255, 51, 102, 0.3);
+    color: #ff8ca3;
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+
+  .hud-kill-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.6rem;
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    border-radius: 6px;
+    color: #fca5a5;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-top: 0.4rem;
+  }
+
+  .hud-kill-btn:hover {
+    background: rgba(239, 68, 68, 0.35);
+    color: #ffffff;
+    box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+  }
+</style>
+
+<script>
+  const hudOrbBtn = document.getElementById('hudOrbBtn');
+  const hudPopup = document.getElementById('hudPopup');
+  const popupCloseBtn = document.getElementById('popupCloseBtn');
+  const hudKillBtn = document.getElementById('hudKillBtn');
+  const hudKillBtnText = document.getElementById('hudKillBtnText');
+  const popupState = document.getElementById('popupState');
+
+  if (hudOrbBtn && hudPopup) {
+    hudOrbBtn.addEventListener('click', () => {
+      hudPopup.classList.toggle('open');
+    });
+  }
+
+  if (popupCloseBtn && hudPopup) {
+    popupCloseBtn.addEventListener('click', () => {
+      hudPopup.classList.remove('open');
+    });
+  }
+
+  let isKilled = false;
+
+  function triggerKill() {
+    isKilled = !isKilled;
+    if (isKilled) {
+      if (popupState) {
+        popupState.textContent = 'TERMINATED (HALT)';
+        popupState.className = 'hud-val killed';
+      }
+      if (hudKillBtnText) hudKillBtnText.textContent = 'RESUME AGENT RUNTIME';
+      if (hudKillBtn) {
+        hudKillBtn.style.background = 'rgba(16, 185, 129, 0.2)';
+        hudKillBtn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+        hudKillBtn.style.color = '#6ee7b7';
+      }
+    } else {
+      if (popupState) {
+        popupState.textContent = 'EXECUTING';
+        popupState.className = 'hud-val executing';
+      }
+      if (hudKillBtnText) hudKillBtnText.textContent = 'TRIGGER EMERGENCY KILL';
+      if (hudKillBtn) {
+        hudKillBtn.style.background = 'rgba(239, 68, 68, 0.2)';
+        hudKillBtn.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+        hudKillBtn.style.color = '#fca5a5';
+      }
+    }
+  }
+
+  if (hudKillBtn) {
+    hudKillBtn.addEventListener('click', triggerKill);
+  }
+
+  // Keyboard shortcut listener for Ctrl+Shift+K
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) {
+      e.preventDefault();
+      triggerKill();
+      if (hudPopup && !hudPopup.classList.contains('open')) {
+        hudPopup.classList.add('open');
+      }
+    }
+  });
+</script>

@@ -1,0 +1,617 @@
+---
+---
+
+<section class="security-section" id="security">
+  <div class="container">
+    <div class="section-header">
+      <div class="badge-pill">
+        <span class="badge-dot"></span>
+        <span>The Security Engine</span>
+      </div>
+      <h2 class="section-title">
+        Neither fully manual, <br />
+        <span class="gradient-red">nor blindly autonomous.</span>
+      </h2>
+      <p class="section-desc">
+        Traditional agents force a false choice: confirm every single action manually, or give the agent full unfettered root access. Automatron implements a formal <strong>Scoped-Consent Trust Model</strong> with two tiers of enforcement and an unshakeable absolute floor.
+      </p>
+    </div>
+
+    <!-- Security Tier Breakdown (3 Columns) -->
+    <div class="security-tiers-grid">
+      <!-- Tier 0: In-Scope -->
+      <div class="tier-card glass-card">
+        <div class="tier-badge ok">Tier 0 • Auto-Executed</div>
+        <h3 class="tier-title">Granted Allow-List</h3>
+        <p class="tier-desc">
+          At session start, the agent is granted an explicit allow-list of directories. Inside this scope, file reads, writes, and commands execute automatically with zero prompt latency.
+        </p>
+
+        <ul class="tier-features">
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Sub-millisecond execution</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Explicit child-path denials respected</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Full audit log tracking</span>
+          </li>
+        </ul>
+
+        <div class="tier-code font-mono">
+          <span class="t-comment">// In-scope read</span><br />
+          read_file("<span class="t-green">./workspace/src/lib.rs</span>")<br />
+          <span class="t-status">→ Instant Approval (0ms)</span>
+        </div>
+      </div>
+
+      <!-- Tier 1: General Consent -->
+      <div class="tier-card glass-card featured-tier">
+        <div class="tier-glow"></div>
+        <div class="tier-badge warn">Tier 1 • General Consent</div>
+        <h3 class="tier-title">Interactive Operator Gate</h3>
+        <p class="tier-desc">
+          When the agent attempts to read, write, or execute outside its granted scope, execution pauses cleanly. A Yes/No consent prompt surfaces to the operator without blocking unrelated operations.
+        </p>
+
+        <ul class="tier-features">
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Scope is additive & revocable</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Does not widen sibling/parent directories</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Cooperative pause bounds latency</span>
+          </li>
+        </ul>
+
+        <div class="tier-code font-mono">
+          <span class="t-comment">// Out-of-scope trigger</span><br />
+          write_file("<span class="t-warn">/tmp/exported.json</span>")<br />
+          <span class="t-status">→ Paused. Operator Prompt Dispatched</span>
+        </div>
+      </div>
+
+      <!-- Tier 2: Credential Gate -->
+      <div class="tier-card glass-card">
+        <div class="tier-badge danger">Tier 2 • Credential Gate</div>
+        <h3 class="tier-title">Cryptographic Challenge</h3>
+        <p class="tier-desc">
+          Restricted assets matching high-risk prefixes (<kbd>/vault/*</kbd>) or operator-denied paths bypass the simple Yes/No gate. Access requires entering a pre-committed secret or hardware key.
+        </p>
+
+        <ul class="tier-features">
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ff3366" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Strict non-repudiation challenge</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ff3366" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Single-path session grant (never persisted)</span>
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ff3366" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Can release explicit operator denies</span>
+          </li>
+        </ul>
+
+        <div class="tier-code font-mono">
+          <span class="t-comment">// High-risk asset</span><br />
+          read_file("<span class="t-danger">/vault/stripe_secret.key</span>")<br />
+          <span class="t-status">→ Blocked. Password / Key Required</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- The Absolute Floor Banner -->
+    <div class="absolute-floor-box glass-card">
+      <div class="floor-badge">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>NON-BYPASSABLE • ABSOLUTE SECURITY FLOOR</span>
+      </div>
+
+      <div class="floor-content">
+        <div class="floor-text">
+          <h3>No credential can lift the Absolute Floor.</h3>
+          <p>
+            Even if an operator or malicious prompt tries to authorize it, Automatron hard-blocks non-configurable danger patterns at the Rust policy engine level.
+          </p>
+        </div>
+
+        <div class="floor-rules font-mono">
+          <div class="floor-rule">
+            <span class="rule-icon">⛔</span>
+            <span>Credential regex block: <kbd>.env</kbd>, <kbd>*.key</kbd>, <kbd>*.pem</kbd>, <kbd>id_rsa</kbd>, <kbd>.netrc</kbd></span>
+          </div>
+          <div class="floor-rule">
+            <span class="rule-icon">⛔</span>
+            <span>Destructive command ban: <kbd>sudo</kbd>, <kbd>rm -rf /</kbd>, <kbd>mkfs</kbd>, raw disk device writes</span>
+          </div>
+          <div class="floor-rule">
+            <span class="rule-icon">⛔</span>
+            <span>Memory claims are data, never authority (cannot grant filesystem permissions)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fail-Safe UI Element & Hardware Kill Switch Feature -->
+    <div class="killswitch-section glass-card">
+      <div class="killswitch-grid">
+        <div class="killswitch-info">
+          <div class="badge-pill">
+            <span class="badge-dot"></span>
+            <span>Fail-Safe Runtime Requirement</span>
+          </div>
+          <h3 class="killswitch-title">Always-Visible UI & Hardware Kill Switch</h3>
+          <p class="killswitch-desc">
+            Automatron enforces an immutable architectural invariant: <strong>the harness functions only while an on-screen visual indicator is present.</strong>
+          </p>
+          <p class="killswitch-sub">
+            The 58×58 floating orb reflects live agent states (<span class="orb-state-label idle">Idle</span>, <span class="orb-state-label listening">Listening</span>, <span class="orb-state-label thinking">Thinking</span>, <span class="orb-state-label executing">Executing</span>, <span class="orb-state-label terminated">Terminated</span>). If the orb is closed, the agent halts immediately.
+          </p>
+          <div class="hotkey-showcase">
+            <span class="hotkey-title">Global Emergency Shortcut:</span>
+            <div class="hotkey-keys font-mono">
+              <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd>
+            </div>
+            <span class="hotkey-note">Bypasses agent event loops via atomic cooperative cancellation tokens.</span>
+          </div>
+        </div>
+
+        <!-- Interactive Orb Preview Widget -->
+        <div class="orb-interactive-box">
+          <div class="orb-preview-header">
+            <span>Desktop HUD Preview</span>
+            <span class="hud-fps">30 FPS Active Animation</span>
+          </div>
+
+          <div class="orb-stage">
+            <div class="demo-orb executing" id="demoOrb">
+              <div class="orb-core"></div>
+              <div class="orb-pulse"></div>
+            </div>
+
+            <div class="orb-status-display font-mono" id="orbStatusDisplay">
+              State: <span class="highlight">EXECUTING</span><br />
+              Worker Thread: <span class="val">QThread #4 (Active)</span><br />
+              Cancellation Token: <span class="val">false</span>
+            </div>
+          </div>
+
+          <div class="orb-controls">
+            <button class="orb-btn" data-state="idle">Idle</button>
+            <button class="orb-btn" data-state="listening">Listening</button>
+            <button class="orb-btn" data-state="thinking">Thinking</button>
+            <button class="orb-btn active" data-state="executing">Executing</button>
+            <button class="orb-btn kill-btn" data-state="terminated">Kill Switch</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .security-section {
+    padding: 6rem 0;
+    position: relative;
+    z-index: 10;
+  }
+
+  .security-tiers-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    margin-bottom: 2.5rem;
+  }
+
+  @media (min-width: 900px) {
+    .security-tiers-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .tier-card {
+    padding: 2.25rem 1.75rem;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .featured-tier {
+    border-color: rgba(255, 51, 102, 0.35);
+    background: rgba(22, 17, 28, 0.85);
+  }
+
+  .tier-glow {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 0%, rgba(255, 51, 102, 0.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .tier-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 0.6875rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+    margin-bottom: 1.25rem;
+  }
+
+  .tier-badge.ok { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+  .tier-badge.warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+  .tier-badge.danger { background: rgba(255, 51, 102, 0.15); color: #ff8ca3; }
+
+  .tier-title {
+    font-size: 1.375rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+  }
+
+  .tier-desc {
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    margin-bottom: 1.75rem;
+  }
+
+  .tier-features {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.75rem;
+    font-size: 0.8125rem;
+    color: #cbd5e1;
+  }
+
+  .tier-features li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .tier-code {
+    margin-top: auto;
+    background: #080a10;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 0.85rem;
+    font-size: 0.72rem;
+    line-height: 1.6;
+    color: #94a3b8;
+  }
+
+  .t-comment { color: #64748b; }
+  .t-green { color: #34d399; }
+  .t-warn { color: #fbbf24; }
+  .t-danger { color: #f43f5e; }
+  .t-status { color: #cbd5e1; font-weight: 600; }
+
+  /* Absolute Floor Box */
+  .absolute-floor-box {
+    padding: 2.25rem;
+    border-color: rgba(239, 68, 68, 0.3);
+    background: rgba(24, 12, 16, 0.75);
+    margin-bottom: 2.5rem;
+  }
+
+  .floor-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #f87171;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    margin-bottom: 1rem;
+  }
+
+  .floor-content {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+
+  @media (min-width: 860px) {
+    .floor-content {
+      grid-template-columns: 1fr 1.25fr;
+      align-items: center;
+    }
+  }
+
+  .floor-text h3 {
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .floor-text p {
+    font-size: 0.9375rem;
+    color: var(--text-secondary);
+  }
+
+  .floor-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 0.8125rem;
+  }
+
+  .floor-rule {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: #fca5a5;
+  }
+
+  .floor-rule kbd {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    color: #ffffff;
+  }
+
+  /* Killswitch Section */
+  .killswitch-section {
+    padding: 2.5rem;
+    background: rgba(13, 16, 25, 0.8);
+  }
+
+  .killswitch-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    align-items: center;
+  }
+
+  @media (min-width: 880px) {
+    .killswitch-grid {
+      grid-template-columns: 1.2fr 1fr;
+    }
+  }
+
+  .killswitch-title {
+    font-size: 1.875rem;
+    margin: 1rem 0 0.75rem;
+  }
+
+  .killswitch-desc {
+    font-size: 0.9375rem;
+    color: #e2e8f0;
+    margin-bottom: 0.5rem;
+  }
+
+  .killswitch-sub {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    margin-bottom: 1.5rem;
+  }
+
+  .orb-state-label {
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 0.75rem;
+  }
+
+  .orb-state-label.idle { color: #94a3b8; background: rgba(148, 163, 184, 0.15); }
+  .orb-state-label.listening { color: #38bdf8; background: rgba(56, 189, 248, 0.15); }
+  .orb-state-label.thinking { color: #c084fc; background: rgba(192, 132, 252, 0.15); }
+  .orb-state-label.executing { color: #34d399; background: rgba(52, 211, 153, 0.15); }
+  .orb-state-label.terminated { color: #f87171; background: rgba(248, 113, 113, 0.15); }
+
+  .hotkey-showcase {
+    background: rgba(255, 51, 102, 0.08);
+    border: 1px solid rgba(255, 51, 102, 0.25);
+    border-radius: 8px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .hotkey-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #ff9fb2;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .hotkey-keys kbd {
+    background: #090a10;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    padding: 0.35rem 0.75rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: #ffffff;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    display: inline-block;
+  }
+
+  .hotkey-note {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  /* Interactive Orb Box */
+  .orb-interactive-box {
+    background: #080a10;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .orb-preview-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 0.6rem;
+  }
+
+  .hud-fps { color: #34d399; }
+
+  .orb-stage {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    padding: 1.5rem 0;
+  }
+
+  .demo-orb {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.3s ease;
+  }
+
+  .orb-core {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+  }
+
+  .orb-pulse {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    animation: orb-pulse-anim 2s infinite ease-out;
+  }
+
+  /* Orb states */
+  .demo-orb.idle .orb-core { background: #64748b; box-shadow: 0 0 15px #64748b; }
+  .demo-orb.idle .orb-pulse { border: 2px solid rgba(100, 116, 139, 0.4); }
+
+  .demo-orb.listening .orb-core { background: #06b6d4; box-shadow: 0 0 20px #06b6d4; }
+  .demo-orb.listening .orb-pulse { border: 2px solid rgba(6, 182, 212, 0.5); }
+
+  .demo-orb.thinking .orb-core { background: #a855f7; box-shadow: 0 0 20px #a855f7; }
+  .demo-orb.thinking .orb-pulse { border: 2px solid rgba(168, 85, 247, 0.5); }
+
+  .demo-orb.executing .orb-core { background: #10b981; box-shadow: 0 0 25px #10b981; }
+  .demo-orb.executing .orb-pulse { border: 2px solid rgba(16, 185, 129, 0.6); }
+
+  .demo-orb.terminated .orb-core { background: #ef4444; box-shadow: 0 0 25px #ef4444; }
+  .demo-orb.terminated .orb-pulse { border: 2px solid rgba(239, 68, 68, 0.7); animation: none; }
+
+  @keyframes orb-pulse-anim {
+    0% { transform: scale(0.9); opacity: 0.8; }
+    100% { transform: scale(1.4); opacity: 0; }
+  }
+
+  .orb-status-display {
+    font-size: 0.78rem;
+    line-height: 1.8;
+    color: #94a3b8;
+  }
+
+  .orb-status-display .highlight { color: #34d399; font-weight: 700; }
+  .orb-status-display .val { color: #e2e8f0; }
+
+  .orb-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .orb-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-secondary);
+    padding: 0.35rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .orb-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
+
+  .orb-btn.active {
+    background: rgba(255, 51, 102, 0.2);
+    border-color: rgba(255, 51, 102, 0.5);
+    color: #ff9fb2;
+  }
+
+  .orb-btn.kill-btn {
+    background: rgba(239, 68, 68, 0.15);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+  }
+
+  .orb-btn.kill-btn:hover {
+    background: rgba(239, 68, 68, 0.3);
+    color: #ffffff;
+  }
+</style>
+
+<script>
+  // Orb State Demo Switcher
+  const orbButtons = document.querySelectorAll('.orb-btn');
+  const demoOrb = document.getElementById('demoOrb');
+  const orbStatusDisplay = document.getElementById('orbStatusDisplay');
+
+  const stateInfo: Record<string, { highlight: string; color: string; thread: string; cancelToken: string }> = {
+    idle: { highlight: 'IDLE', color: '#94a3b8', thread: 'QThread #4 (Sleeping)', cancelToken: 'false' },
+    listening: { highlight: 'LISTENING', color: '#38bdf8', thread: 'QThread #4 (Audio Ingest 16kHz)', cancelToken: 'false' },
+    thinking: { highlight: 'THINKING', color: '#c084fc', thread: 'QThread #4 (Reasoning / LLM Stream)', cancelToken: 'false' },
+    executing: { highlight: 'EXECUTING', color: '#34d399', thread: 'QThread #4 (Action Batch In-Flight)', cancelToken: 'false' },
+    terminated: { highlight: 'TERMINATED', color: '#ef4444', thread: 'QThread #4 (KILLED BY OPERATOR)', cancelToken: 'true (HALT)' }
+  };
+
+  orbButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const state = btn.getAttribute('data-state');
+      if (!state || !stateInfo[state] || !demoOrb || !orbStatusDisplay) return;
+
+      orbButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      demoOrb.className = `demo-orb ${state}`;
+      const info = stateInfo[state];
+
+      orbStatusDisplay.innerHTML = `State: <span class="highlight" style="color: ${info.color}">${info.highlight}</span><br />
+Worker Thread: <span class="val">${info.thread}</span><br />
+Cancellation Token: <span class="val" style="color: ${info.cancelToken.includes('true') ? '#ef4444' : '#e2e8f0'}">${info.cancelToken}</span>`;
+    });
+  });
+</script>
