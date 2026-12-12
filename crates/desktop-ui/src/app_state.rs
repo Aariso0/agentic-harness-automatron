@@ -1,0 +1,284 @@
+use crate::client::{ClientEvent, ClientHandle};
+use crate::consent::ConsentQueue;
+use crate::protocol::{HarnessEvent, Scope, UiCommand};
+use crate::status::{StatusModel, StatusView, VisualState};
+use crate::tray;
+use crate::web::{self, ConsentList, IconSet, ReadyPayload};
+use serde::Serialize;
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+pub struct AppState {
+    pub client: Mutex<Option<ClientHandle>>,
+    pub status: Mutex<StatusModel>,
+    pub consents: Mutex<ConsentQueue>,
+    pub icons: IconSet,
+    pub tray: Mutex<Option<tray::TrayHandles>>,
+}
+
+impl AppState {
+    pub fn new(client: ClientHandle) -> Self {
+        Self {
+            client: Mutex::new(Some(client)),
+            status: Mutex::new(StatusModel::default()),
+            consents: Mutex::new(ConsentQueue::default()),
+            icons: web::icons(),
+            tray: Mutex::new(None),
+        }
+    }
+
+    fn send(&self, command: UiCommand) -> Result<(), String> {
+        let guard = self.client.lock().map_err(|_| "client lock poisoned")?;
+        let client = guard.as_ref().ok_or("harness client is not running")?;
+        client.send(command).map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct ControlView {
+    stopped: bool,
+    connected: bool,
+}
+
+fn control_view(state: &AppState) -> ControlView {
+    let status = state.status.lock().map(|status| status.state());
+    let state = match status {
+        Ok(state) => state,
+        Err(_) => VisualState::Offline,
+    };
+    ControlView {
+        stopped: state == VisualState::Stopped,
+        connected: state != VisualState::Offline,
+    }
+}
+
+fn publish_control(app: &AppHandle, state: &AppState) {
+    let _ = app.emit("harness://control", control_view(state));
+}
+
+pub fn publish_view(app: &AppHandle, view: &StatusView) {
+    let _ = app.emit("harness://status", view);
+    tray::update(app, view);
+    if let Some(state) = app.try_state::<AppState>() {
+        publish_control(app, &state);
+    }
+}
+
+pub fn publish_consents(app: &AppHandle, state: &AppState) {
+    let list = match state.consents.lock() {
+        Ok(queue) => ConsentList {
+            requests: queue.drafts().iter().map(web::consent_view).collect(),
+        },
+        Err(_) => ConsentList {
+            requests: Vec::new(),
+        },
+    };
+    let _ = app.emit("harness://consent", list);
+}
+
+fn current_view(state: &AppState) -> StatusView {
+    match state.status.lock() {
+        Ok(status) => status.view(),
+        Err(_) => StatusModel::default().view(),
+    }
+}
+
+fn update_status(app: &AppHandle, state: &AppState, update: impl FnOnce(&mut StatusModel)) {
+    let view = match state.status.lock() {
+        Ok(mut status) => {
+            update(&mut status);
+            status.view()
+        }
+        Err(_) => return,
+    };
+    publish_view(app, &view);
+}
+
+pub fn handle_client_event(app: &AppHandle, event: ClientEvent) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    match event {
+        ClientEvent::Connected => {
+            update_status(app, &state, StatusModel::set_connected);
+        }
+        ClientEvent::Disconnected => {
+            update_status(app, &state, StatusModel::set_disconnected);
+        }
+        ClientEvent::SpawnFailed(message) => {
+            update_status(app, &state, |status| {
+                status.set_note(format!("Harness offline: {message}"));
+            });
+        }
+        ClientEvent::Daemon(event) => {
+            let consent = match event.as_ref() {
+                HarnessEvent::ConsentRequest(request) => Some(request.clone()),
+                _ => None,
+            };
+            update_status(app, &state, |status| status.apply(&event));
+            if let Some(request) = consent {
+                let queued = state
+                    .consents
+                    .lock()
+                    .map(|mut queue| queue.push(request))
+                    .unwrap_or(false);
+                if queued {
+                    publish_consents(app, &state);
+                }
+            } else {
+                let _ = app.emit("harness://event", &event);
+            }
+        }
+    }
+}
+
+pub fn start_bridge(app: AppHandle) {
+    let receiver = app
+        .state::<AppState>()
+        .client
+        .lock()
+        .ok()
+        .and_then(|client| client.as_ref().map(ClientHandle::event_receiver));
+    let Some(receiver) = receiver else {
+        return;
+    };
+    std::thread::spawn(move || loop {
+        let event = match receiver.lock() {
+            Ok(guard) => guard.recv(),
+            Err(_) => break,
+        };
+        match event {
+            Ok(event) => handle_client_event(&app, event),
+            Err(_) => break,
+        }
+    });
+}
+
+pub fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("palette") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = app.emit("harness://focus", ());
+    }
+}
+
+pub fn toggle_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("palette") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            show_window(app);
+        }
+    }
+}
+
+pub fn request_stop(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if current_view(&state).state == VisualState::Offline {
+        return Err("harness offline".to_string());
+    }
+    state.send(UiCommand::Kill)?;
+    update_status(app, &state, StatusModel::mark_stopped);
+    Ok(())
+}
+
+pub fn request_resume(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.send(UiCommand::Resume)?;
+    update_status(app, &state, StatusModel::mark_resumed);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn submit_prompt(state: State<'_, AppState>, text: String) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("prompt is empty".to_string());
+    }
+    let status = state.status.lock().map_err(|_| "status lock poisoned")?;
+    if !status.state().accepts_prompts() {
+        return Err(format!(
+            "agent is {}",
+            status.state().label().to_lowercase()
+        ));
+    }
+    drop(status);
+    state.send(UiCommand::PromptSubmit { text })
+}
+
+#[tauri::command]
+pub fn answer_consent(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request_id: String,
+    approved: bool,
+    scope: String,
+    password: Option<String>,
+) -> Result<(), String> {
+    let scope = Scope::parse(&scope).ok_or("unknown consent scope")?;
+    let request = state.consents.lock().ok().and_then(|queue| {
+        queue
+            .drafts()
+            .iter()
+            .find(|draft| draft.request().id == request_id)
+            .map(|draft| draft.request().clone())
+    });
+    let command = {
+        let mut queue = state.consents.lock().map_err(|_| "consent lock poisoned")?;
+        queue.answer(&request_id, approved, scope, password.as_deref())
+    }
+    .ok_or("consent is not pending or still requires a password")?;
+
+    if let Err(error) = state.send(command) {
+        if let Some(request) = request {
+            if let Ok(mut queue) = state.consents.lock() {
+                queue.push(request);
+            }
+        }
+        return Err(error);
+    }
+    publish_consents(&app, &state);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_agent(app: AppHandle) -> Result<(), String> {
+    request_stop(&app)
+}
+
+#[tauri::command]
+pub fn resume_agent(app: AppHandle) -> Result<(), String> {
+    request_resume(&app)
+}
+
+#[tauri::command]
+pub fn hide_palette(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("palette") {
+        window.hide().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ready(state: State<'_, AppState>) -> ReadyPayload {
+    let status = state
+        .status
+        .lock()
+        .map(|status| status.view())
+        .unwrap_or_else(|_| StatusModel::default().view());
+    let consents = state
+        .consents
+        .lock()
+        .map(|queue| ConsentList {
+            requests: queue.drafts().iter().map(web::consent_view).collect(),
+        })
+        .unwrap_or(ConsentList {
+            requests: Vec::new(),
+        });
+    ReadyPayload {
+        stopped: status.state == VisualState::Stopped,
+        status,
+        icons: state.icons.clone(),
+        consents,
+    }
+}
