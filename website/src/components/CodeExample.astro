@@ -1,0 +1,227 @@
+---
+---
+
+<section class="code-section" id="code">
+  <div class="container">
+    <div class="section-header">
+      <div class="badge-pill">
+        <span class="badge-dot"></span>
+        <span>Developer Experience & API</span>
+      </div>
+      <h2 class="section-title">
+        Clean Rust primitives. <br />
+        <span class="gradient-red">Zero abstraction tax.</span>
+      </h2>
+      <p class="section-desc">
+        Integrate Automatron into your controller architecture with clean, strongly typed Rust structs or invoke it via standard IPC protocols.
+      </p>
+    </div>
+
+    <!-- Code Block Container with Tabs -->
+    <div class="code-container glass-card">
+      <div class="code-window-header">
+        <div class="code-tabs" role="tablist">
+          <button class="code-tab-btn active" data-code-tab="rust">harness.rs</button>
+          <button class="code-tab-btn" data-code-tab="config">permissions.json</button>
+          <button class="code-tab-btn" data-code-tab="memory">memory_store.rs</button>
+        </div>
+        <div class="code-filename font-mono" id="codeFilenameLabel">crates/harness/src/lib.rs</div>
+      </div>
+
+      <div class="code-body-wrapper">
+        <!-- Tab 1: Rust Harness -->
+        <div class="code-pane active" id="pane-rust">
+          <pre class="font-mono"><code><span class="k">use</span> automatron_harness::&#123;HarnessCore, PermissionGate, UITreeNode, CancellationToken&#125;;
+
+<span class="k">#[tokio::main]</span>
+<span class="k">async fn</span> <span class="fn">main</span>() -> <span class="t">Result</span>&lt;(), <span class="t">HarnessError</span>&gt; &#123;
+    <span class="comment">// Initialize permission gate & scoped session</span>
+    <span class="k">let</span> gate = PermissionGate::<span class="fn">load_from_config</span>(<span class="s">"config/permissions.json"</span>)?;
+    <span class="k">let</span> harness = HarnessCore::<span class="fn">builder</span>()
+        .<span class="fn">with_scope</span>(<span class="s">"./workspace"</span>)
+        .<span class="fn">with_permission_gate</span>(gate)
+        .<span class="fn">build</span>()?;
+
+    <span class="comment">// 1. Introspect UI spanning tree (< 12ms extraction)</span>
+    <span class="k">let</span> tree = harness.<span class="fn">get_ui_tree</span>(<span class="k">None</span>).<span class="k">await</span>?;
+    <span class="k">let</span> target = tree.<span class="fn">find_element</span>(|n| n.<span class="p">text</span> == <span class="s">"Run Test Suite"</span>).<span class="fn">unwrap</span>();
+
+    <span class="comment">// 2. Execute virtual input batch with interruption checkpoint</span>
+    harness.<span class="fn">move_mouse</span>(target.<span class="p">bounds</span>.<span class="p">center</span>()).<span class="k">await</span>?;
+    harness.<span class="fn">click</span>(MouseButton::<span class="t">Left</span>, <span class="n">1</span>).<span class="k">await</span>?;
+
+    <span class="macro">println!</span>(<span class="s">"Automatron agent step completed successfully."</span>);
+    <span class="k">Ok</span>(())
+&#125;</code></pre>
+        </div>
+
+        <!-- Tab 2: Permissions JSON -->
+        <div class="code-pane" id="pane-config">
+          <pre class="font-mono"><code>&#123;
+  <span class="k">"version"</span>: <span class="s">"0.1"</span>,
+  <span class="k">"granted_scope"</span>: [
+    <span class="s">"./workspace/**"</span>,
+    <span class="s">"./dist/**"</span>
+  ],
+  <span class="k">"explicit_denials"</span>: [
+    <span class="s">"./workspace/config/secrets.env"</span>
+  ],
+  <span class="k">"tier2_high_risk_prefixes"</span>: [
+    <span class="s">"/vault/*"</span>,
+    <span class="s">"*.pem"</span>,
+    <span class="s">"id_rsa"</span>
+  ],
+  <span class="k">"absolute_floor"</span>: &#123;
+    <span class="k">"forbidden_commands"</span>: [<span class="s">"sudo"</span>, <span class="s">"rm -rf /"</span>, <span class="s">"mkfs"</span>],
+    <span class="k">"credential_regex_block"</span>: <span class="s">"(?i)\\.(env|key|pem|p12)|credential|secret"</span>
+  &#125;
+&#125;</code></pre>
+        </div>
+
+        <!-- Tab 3: Memory Store -->
+        <div class="code-pane" id="pane-memory">
+          <pre class="font-mono"><code><span class="k">impl</span> <span class="t">LongTermMemory</span> &#123;
+    <span class="doc">/// Recalls durable records matching query filters, truncated to token budget.</span>
+    <span class="k">pub fn</span> <span class="fn">recall</span>(&<span class="k">self</span>, query: <span class="t">MemoryQuery</span>) -> <span class="t">Result</span>&lt;<span class="t">Vec</span>&lt;<span class="t">MemoryRecord</span>&gt;, <span class="t">MemoryError</span>&gt; &#123;
+        <span class="k">let</span> <span class="k">mut</span> records = <span class="k">self</span>.<span class="fn">load_plain_files</span>()?;
+
+        <span class="comment">// Pinned records first, then most recently updated</span>
+        records.<span class="fn">sort_by</span>(|a, b| b.<span class="p">pinned</span>.<span class="fn">cmp</span>(&a.<span class="p">pinned</span>).<span class="fn">then</span>(b.<span class="p">updated_at</span>.<span class="fn">cmp</span>(&a.<span class="p">updated_at</span>)));
+
+        <span class="comment">// Enforce strict token budget truncation</span>
+        <span class="k">let</span> budgeted = records.<span class="fn">into_iter</span>()
+            .<span class="fn">scan</span>(<span class="n">0</span>, |tokens, rec| &#123;
+                *tokens += rec.<span class="fn">token_count</span>();
+                <span class="k">if</span> *tokens <= query.<span class="p">token_budget</span> &#123; <span class="k">Some</span>(rec) &#125; <span class="k">else</span> &#123; <span class="k">None</span> &#125;
+            &#125;)
+            .<span class="fn">collect</span>();
+
+        <span class="k">Ok</span>(budgeted)
+    &#125;
+&#125;</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .code-section {
+    padding: 6rem 0;
+    position: relative;
+    z-index: 10;
+  }
+
+  .code-container {
+    background: rgba(11, 13, 20, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 1rem;
+    overflow: hidden;
+  }
+
+  .code-window-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+    background: rgba(15, 18, 28, 0.8);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .code-tabs {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .code-tab-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-family: var(--font-mono);
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .code-tab-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .code-tab-btn.active {
+    background: rgba(255, 51, 102, 0.18);
+    color: #ff9fb2;
+    border: 1px solid rgba(255, 51, 102, 0.3);
+  }
+
+  .code-filename {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .code-body-wrapper {
+    padding: 1.75rem;
+    background: #07090f;
+    overflow-x: auto;
+  }
+
+  .code-pane {
+    display: none;
+  }
+
+  .code-pane.active {
+    display: block;
+  }
+
+  .code-pane pre {
+    font-size: 0.875rem;
+    line-height: 1.75;
+    color: #cbd5e1;
+  }
+
+  /* Code Syntax Highlighting Classes */
+  .k { color: #f43f5e; font-weight: 600; }
+  .fn { color: #38bdf8; }
+  .t { color: #c084fc; }
+  .s { color: #34d399; }
+  .n { color: #fbbf24; }
+  .comment { color: #64748b; font-style: italic; }
+  .macro { color: #f43f5e; font-weight: 700; }
+  .p { color: #94a3b8; }
+  .doc { color: #64748b; }
+</style>
+
+<script>
+  // Code Tabs Switcher
+  const codeTabBtns = document.querySelectorAll('.code-tab-btn');
+  const codePanes = document.querySelectorAll('.code-pane');
+  const codeFilenameLabel = document.getElementById('codeFilenameLabel');
+
+  const filenames: Record<string, string> = {
+    rust: 'crates/harness/src/lib.rs',
+    config: 'config/permissions.json',
+    memory: 'crates/memory/src/store.rs'
+  };
+
+  codeTabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-code-tab');
+      if (!tab) return;
+
+      codeTabBtns.forEach(b => b.classList.remove('active'));
+      codePanes.forEach(p => p.classList.remove('active'));
+
+      btn.classList.add('active');
+      const pane = document.getElementById(`pane-${tab}`);
+      if (pane) pane.classList.add('active');
+
+      if (codeFilenameLabel && filenames[tab]) {
+        codeFilenameLabel.textContent = filenames[tab];
+      }
+    });
+  });
+</script>
