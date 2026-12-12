@@ -49,6 +49,45 @@ contract is in [`release.md`](release.md).
 Conformance coverage lives in `crates/ui-introspection/tests/conformance/`;
 `CONTEXT.md` there is the status map.
 
+### Desktop UI
+
+The palette is its own workspace with its own suite:
+
+```bash
+cd crates/desktop-ui
+cargo test --locked --all-targets          # socket, endpoint, status, consent, brand
+node --test web/render.test.mjs            # renderer model and key actions
+cargo fmt --all --check
+cargo clippy --all-targets --locked -- -D warnings
+sh scripts/check-tree.sh                   # no retired UI references or sources
+```
+
+That is 36 unit tests plus 2 client round-trip and 2 endpoint/spawn integration
+tests, and 11 renderer tests. All five commands run together through
+`sh scripts/test.sh`. The repository gate is:
+
+```bash
+cargo test --workspace --all-targets --locked && sh crates/desktop-ui/scripts/test.sh
+```
+
+The UI tests do not open a webview and do not need a daemon. They use a fake
+Unix-socket peer for the round trip and pure functions for state, consent, and
+the renderer. The contracts they prove are in [`ui.md`](ui.md).
+
+Manual check on a real display:
+
+```bash
+cargo build --bin automatron-harness
+(cd crates/desktop-ui && cargo run -- --no-spawn --socket /tmp/automatron-harness.sock)
+```
+
+Start a harness on that socket with `--ui-backend fixture`, then verify: the
+palette opens with the red idle brand; a prompt turns it blue; Stop turns it
+grey and refuses new prompts; Resume returns to the daemon state; a consent
+request renders a card; Escape and focus loss hide the palette; the tray icon
+tracks the same state. `crates/desktop-ui/scripts/capture.sh [output.png]`
+builds, toggles, and screenshots the palette for a visual diff.
+
 ---
 
 ## 2. Level 1 — call the facade directly
@@ -303,6 +342,11 @@ token; tool arguments arrive as a JSON string; tool messages carry
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Palette says `Harness offline` | no live socket, spawn disabled, or the sibling harness is missing | start the harness, install it next to `automatron-ui`, or drop `--no-spawn` |
+| Tray icon missing | no StatusNotifier/AppIndicator host | start a tray host; use `--toggle` to summon |
+| `Alt+Space` does nothing | Wayland session | use the tray or `automatron-ui --toggle` |
+| Renderer test fails on an unknown key | `render.js` key map changed | update `keyAction` and its test together |
+| `check-tree.sh` reports a retired reference | a doc or build file still names the old UI | update the live doc; historical records are excluded |
 | `BackendUnavailable` | daemon not running / wrong socket | start it; set `AUTOMATRON_HARNESS_SOCKET` |
 | `BackendUnavailable` naming `--ui-backend` | daemon started with `none` | restart with `fixture` |
 | `Timeout` | wedged daemon or backend | check the daemon; run `doctor` |

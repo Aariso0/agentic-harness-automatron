@@ -41,7 +41,7 @@ struct IpcState {
 /// On **Linux**: creates a Unix domain socket at `pipe_name`
 /// (e.g. `/tmp/automatron-harness.sock`).
 ///
-/// The server serves **multiple concurrent clients** (the Qt UI and the MCP
+/// The server serves **multiple concurrent clients** (the desktop UI and the MCP
 /// server) and **outlives them**: a client disconnect ends only that client's
 /// task. The loop stops on Ctrl-C (or, on Unix, when the listener fails), which
 /// is the process-level shutdown until `session-lifecycle` owns an explicit

@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" width="120" alt="Automatron"></p>
+
 # Agentic Desktop Automation Harness
 
 The harness is the capability and safety layer between an autonomous AI agent and
@@ -9,12 +11,14 @@ It is **not** the agent. It does not plan, reason, rank, or summarise. That work
 belongs to the controller, which runs in its own process. The harness only
 exposes primitives and enforces the boundary.
 
-**Status:** `0.1.0` unsigned Linux preview, published 2026-12-10. The verified
-state of the tree, including which modules are built and what remains open, is
-[`docs/status.md`](docs/status.md). The design blueprints are the module cards
-under [`modules/`](modules/CONTEXT.md). The contracts are
-[`docs/requirements.md`](docs/requirements.md); where documents disagree, the
-requirements win.
+**Status:** `0.1.0` unsigned Linux preview, published 2026-12-10. The desktop
+client is now `automatron-ui`, a clean-room Tauri palette at
+[`crates/desktop-ui`](crates/desktop-ui); the published `0.1.0` artifacts predate
+that replacement. The verified state of the tree, including which modules are
+built and what remains open, is [`docs/status.md`](docs/status.md). The design
+blueprints are the module cards under [`modules/`](modules/CONTEXT.md). The
+contracts are [`docs/requirements.md`](docs/requirements.md); where documents
+disagree, the requirements win.
 
 ---
 
@@ -28,7 +32,8 @@ requirements win.
 | [`docs/schema.md`](docs/schema.md) | The `UITreeNode` wire schema and the v2 candidate/action/consent payloads |
 | [`docs/status.md`](docs/status.md) | What exists today, what is open, and the known side effects |
 | [`docs/testing.md`](docs/testing.md) | How to prove each layer, cheapest first |
-| [`docs/release.md`](docs/release.md) | Release metadata, the `0.1.0` artifact set, and its limits |
+| [`docs/ui.md`](docs/ui.md) | The desktop palette: states, endpoints, spawn, consent, tray, and tests |
+| [`docs/release.md`](docs/release.md) | Release metadata, the artifact set, and its limits |
 | [`docs/decisions/README.md`](docs/decisions/README.md) | Numbered decision records |
 | [`docs/stack.md`](docs/stack.md) | The single source of truth for languages, tools, and versions |
 | [`docs/code-map.md`](docs/code-map.md) | What each source file is for |
@@ -80,14 +85,14 @@ The product is three processes. The boundaries are constraints, not suggestions.
 └────────────────────────────────────────────────────────────┘
 
 ┌────────────────────────────┐
-│   Qt UI (ui/)              │  status orb, consent cards,
-│   thin client              │  audio, transcript, kill control
+│   automatron-ui            │  palette, tray, consent,
+│   Tauri palette + tray     │  prompt, kill control
 └────────────────────────────┘
 ```
 
 ### The three processes
 
-The daemon and the Qt UI exist as build targets. The agent is designed, not
+The daemon and the desktop UI exist as build targets. The agent is designed, not
 built; see [`docs/status.md`](docs/status.md).
 
 1. **`automatron-harness`** — the daemon. Owns perception, action, desktop
@@ -96,10 +101,11 @@ built; see [`docs/status.md`](docs/status.md).
 2. **`automatron-agent`** — the reasoner. Owns the agent loop, the planner
    adapters, the local closed-candidate grounder, and the MCP client. The
    provider key lives here, never in the harness. Designed, not built.
-3. **Qt UI (`ui/`)** — the thin client. Builds today as a Qt 6 target. Prompts,
-   audio, consent cards, the transcript, the plan and tool feed, the live view of
-   the agent desktop, and the emergency stop control are designed; the current
-   client spawns the daemon and has no audio, plan feed, or live view.
+3. **`automatron-ui` (`crates/desktop-ui`)** — the operator surface. A Tauri
+   palette that shows the daemon state, streams the answer and tool feed, answers
+   consent requests, and carries the emergency stop. The tray is always present:
+   red when idle, blue while working, grey when stopped or offline. It spawns
+   the sibling harness when no endpoint is live.
 
 ### Inside the daemon
 
@@ -119,9 +125,9 @@ built; see [`docs/status.md`](docs/status.md).
 - **Session lifecycle.** Single instance, ordered shutdown, `session_state`, and
   the global kill switch. Designed, not built.
 
-The daemon is multi-client. The Qt UI and `automatron-mcp` may be connected at the
-same time. The transport is newline-delimited JSON over a Unix domain socket
-(Linux/macOS) or a named pipe (Windows); see
+The daemon is multi-client. `automatron-ui` and `automatron-mcp` may be connected
+at the same time. The transport is newline-delimited JSON over a Unix domain
+socket (Linux/macOS) or a named pipe (Windows); see
 [`docs/protocol.md`](docs/protocol.md) §1.
 
 ---
@@ -135,6 +141,7 @@ copy.
 
 | Capability | Surface | State |
 |---|---|---|
+| Desktop UI | `automatron-ui` palette and tray: status, prompt, answer, activity, consent, stop/resume | Built in `crates/desktop-ui`; see [`docs/ui.md`](docs/ui.md) |
 | UI perception | Daemon methods `get_ui_tree`, `find_element`, `invalidate`, `doctor`, `ping`; MCP tools with the same read names; gateway tools `ui.*` | Implemented |
 | UI action | `ui.candidates` (deterministic, ≤32) and `ui.act` (node id + action + revision) | Designed (R19–R20); `ui-action` not built |
 | Filesystem and shell | `read_file`, `write_file`, `list_directory`, `execute_command` behind the gate | Designed (R21); `file-command-exec` has no crate yet |
@@ -239,17 +246,18 @@ See [`docs/requirements.md`](docs/requirements.md) Part II and
 
 ## Build and run
 
-The shipped artifacts and CI target Linux x86_64. The Rust workspace builds
-anywhere the toolchain is supported; the Qt target is portable but is not built
-for Windows or macOS in CI.
+The shipped artifacts and CI target Linux x86_64. The root Rust workspace builds
+anywhere the toolchain is supported; the desktop UI needs a Linux webview and
+tray host and is not built for Windows or macOS in CI.
 
 ### Prerequisites
 
 | Tool | Requirement |
 |---|---|
-| Rust | MSRV `1.88`; edition 2021 |
-| CMake | `3.21` minimum |
-| Qt | Qt 6 `Core`, `Gui`, `Widgets`, `Network`; `Multimedia` optional |
+| Rust | Root workspace MSRV `1.88`; desktop UI MSRV `1.90`; edition 2021 |
+| Node.js | `26` for the renderer tests only; no npm dependencies |
+| WebKitGTK | `4.1` development package for the desktop UI |
+| GTK / tray | GTK 3 and `libayatana-appindicator` for the desktop UI |
 | Python | `3.14` for the `Virtual_Input` bridge |
 
 Exact installed versions and their sources are in [`docs/stack.md`](docs/stack.md).
@@ -288,21 +296,25 @@ AUTOMATRON_HARNESS_SOCKET=/tmp/automatron-harness.sock ./target/debug/automatron
 `stdout` carries MCP JSON-RPC only; logs go to `stderr`. The server is a
 stateless client of the daemon and does not spawn it.
 
-### Qt UI
+### Desktop UI
+
+The palette is a separate Cargo workspace so root CI stays GUI-free. Build the
+harness first if the UI should spawn it:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+cargo build --bin automatron-harness
+cd crates/desktop-ui
+cargo run
 ```
 
-The UI binary is written to `build/bin/Voice-AI`. The root `CMakeLists.txt` is a
-convenience wrapper; [`ui/CMakeLists.txt`](ui/CMakeLists.txt) is authoritative
-for the UI.
+The crate's full gate is `sh crates/desktop-ui/scripts/test.sh`. Details,
+endpoints, and limits are in [`docs/ui.md`](docs/ui.md).
 
 ### Release
 
 `release.toml` holds the release name and version. The release workflow runs the
-Rust and CMake CI workflows first, then builds and publishes the artifacts. See
+Rust and Desktop UI CI workflows first, then builds the root binaries, the Tauri
+deb/rpm/AppImage bundles, and the archives. See
 [`docs/release.md`](docs/release.md).
 
 ---
@@ -317,9 +329,8 @@ Rust and CMake CI workflows first, then builds and publishes the artifacts. See
 | `crates/{tree-walker,node-arena,normalizer,tree-pruner,query-engine}` | Perception pipeline stages |
 | `crates/{mcp,mcp-host}` | MCP stdio adapter and the aggregated gateway |
 | `crates/harness-ipc` | Shared request, response, event, and v2 control payloads |
-| `ui/` | Qt 6 / C++20 desktop client |
+| `crates/desktop-ui/` | `automatron-ui`, the Tauri palette and tray (its own workspace) |
 | `Virtual_Input/` | Python and C prototypes for the virtual input device |
-| `packaging/` | nfpm and Flatpak configuration, launcher, desktop entry, icon |
 | `scripts/` | Release metadata and version-stamping helpers |
 | `config/` | Permission baseline and policy |
 | `audit/`, `memory/` | Runtime product artifacts, gitignored |

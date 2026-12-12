@@ -121,8 +121,8 @@ crates/
 - **Consumes:** platform accessibility APIs through `backend-trait`; no
   permission-gate decision (reads are perception, not filesystem access).
 - **Produces:** `ui-state-snapshot` — the `UITreeNode` / `FindResult` payload
-  consumed by `ui-action` (candidates and co-ordinates), `mcp-host`, and the Qt
-  UI.
+  consumed by `ui-action` (candidates and co-ordinates), `mcp-host`, and the
+  desktop UI.
 
 ## Excluded
 

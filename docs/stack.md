@@ -2,7 +2,8 @@
 
 This file is the single source of truth for the project's stack and versions.
 Every version below is taken from a manifest, a lockfile, or a command run on
-2026-12-09. Anything that could not be verified is marked **unverified**.
+2026-12-09 or 2026-12-12. Anything that could not be verified is marked
+**unverified**.
 
 When a dependency is added, removed, or upgraded, update this file in the same
 change. Other documents link here rather than restating versions.
@@ -13,15 +14,19 @@ change. Other documents link here rather than restating versions.
 
 | Component | Version | Source |
 |---|---|---|
-| Rust | edition 2021; MSRV `1.88` | `Cargo.toml` (`[package]`, `[workspace.package]`) |
+| Rust (root workspace) | edition 2021; MSRV `1.88` | `Cargo.toml` (`[package]`, `[workspace.package]`) |
+| Rust (desktop UI) | edition 2021; MSRV `1.90` | `crates/desktop-ui/Cargo.toml` |
 | Rust toolchain in use | `1.100.1` (`2026-11-25`) | `rustc --version`, `cargo --version` on 2026-12-09 |
-| C++ | `C++20` | `ui/CMakeLists.txt` (`CMAKE_CXX_STANDARD 20`) |
+| Node.js | `26.15.0` | `node --version` on 2026-12-12; test runner only, no npm dependencies |
 | Python | `3.14.10` | `python3 --version` on 2026-12-09 |
-| CMake | minimum `3.21`; installed `4.5.1` | `ui/CMakeLists.txt`; `cmake --version` on 2026-12-09 |
-| Qt | Qt 6, components `Core`, `Gui`, `Widgets`, `Network`; `Multimedia` optional | `ui/CMakeLists.txt` |
+| WebKitGTK | `4.1` ABI, `2.54.4` installed | `pkg-config --modversion webkit2gtk-4.1` on 2026-12-12 |
+| GTK | `3.24.52` installed | `pkg-config --modversion gtk+-3.0` on 2026-12-12 |
+| libayatana-appindicator | `0.6.1` installed | `pkg-config --modversion ayatana-appindicator3-0.1` on 2026-12-12 |
 
-The Rust MSRV and the installed toolchain are different facts: the crate must
-build on `1.88`, and the local toolchain is `1.100.1`.
+The root Rust MSRV, the desktop UI MSRV, and the installed toolchain are
+different facts: each crate must build on its own minimum, and the local
+toolchain is `1.100.1`. The desktop UI is its own workspace; see
+[D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md).
 
 ---
 
@@ -30,10 +35,11 @@ build on `1.88`, and the local toolchain is `1.100.1`.
 | Tool | Version | Source |
 |---|---|---|
 | Cargo | `1.100.1` | `cargo --version` on 2026-12-09 |
-| CMake | `4.5.1` installed; `3.21` minimum | `cmake --version`; `ui/CMakeLists.txt` |
+| Tauri CLI | `2.x` (`^2`), installed by the release workflow | `cargo install tauri-cli --version '^2'` |
 | Python package install | requirements file | `Virtual_Input/requirements.txt` |
 
-No Node.js package manager is present.
+Node.js is present only as a test runner. There is no npm or pnpm lockfile, no
+bundler, and no Node dependency for the shipped application.
 
 ---
 
@@ -41,11 +47,11 @@ No Node.js package manager is present.
 
 | Tool | Configuration | Purpose |
 |---|---|---|
-| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/cmake-single-platform.yml`, `.github/workflows/release.yml` | Rust CI, Linux CMake CI (both reusable), and the release.toml-driven release that runs them first |
-| Dependabot | `.github/dependabot.yml` | Weekly Cargo, pip, and GitHub Actions version updates |
-| nFPM | `2.49.1` Linux release tarball, downloaded by the release workflow into `/usr/local/bin` | deb and rpm packaging |
-| linuxdeploy | continuous `linuxdeploy`, `linuxdeploy-plugin-qt`, `linuxdeploy-plugin-appimage`, and `appimagetool` AppImages; downloaded by the release workflow | AppImage and bundled Qt runtime |
-| flatpak-builder | Ubuntu package; runtime `org.kde.Platform//6.11` | Flatpak bundle |
+| GitHub Actions | `.github/workflows/rust.yml`, `.github/workflows/desktop-ui.yml`, `.github/workflows/release.yml` | Root Rust CI and Desktop UI CI (both reusable), and the release.toml-driven release that runs them first |
+| Dependabot | `.github/dependabot.yml` | Weekly Cargo, pip, and GitHub Actions version updates; the desktop UI is a second Cargo directory |
+| Tauri bundler | `tauri-cli` `2.x` | deb, rpm, and AppImage bundling from `crates/desktop-ui` |
+| `appimagetool` and `linuxdeploy` | Downloaded by the Tauri bundler at bundle time | AppImage assembly |
+| System libraries | `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, GTK 3 | Build and runtime for the desktop UI |
 
 The product name and version are in the root `release.toml`, not a stack entry.
 The release contract is in [`release.md`](release.md) and
@@ -58,9 +64,11 @@ Dependabot policy is recorded in
 
 ## Major Rust dependencies
 
-The table lists direct workspace dependencies and the versions resolved in
-`Cargo.lock`. The full transitive tree is in `Cargo.lock`; third-party notices
-are in [`../THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
+The table lists direct dependencies and their resolved versions. Unless a row
+says otherwise, the version comes from the root `Cargo.lock`. The Tauri rows and
+`tauri-build` resolve from `crates/desktop-ui/Cargo.lock`. The desktop UI lock
+resolves `serde` 1.0.230 and `serde_json` 1.0.157. Third-party notices are in
+[`../THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
 
 | Dependency | Manifest requirement | Resolved | Role |
 |---|---|---|---|
@@ -77,6 +85,12 @@ are in [`../THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
 | `rmcp` | `=3.6.0` | `3.6.0` | Model-facing MCP server and client |
 | `rullama-permission` | `0.12.0` | `0.12.0` | Permission policy engine; measured pin |
 | `atspi` | `=0.30.0` | `0.30.0` | Linux AT-SPI2 backend prototype |
+| `tauri` | `=2.12.7` | `2.12.7` | Desktop UI shell, tray, and webview host |
+| `tauri-build` | `2` | `2.7.6` | Desktop UI build script |
+| `tauri-plugin-single-instance` | `2` | `2.5.5` | `--toggle` reaches the running instance |
+| `tauri-plugin-global-shortcut` | `2.4` | `2.4.1` | X11-only `Alt+Space` summon |
+| `image` | `0.25`, PNG only | `0.25.10` | Brand PNG decode for tray icons |
+| `tray-icon` | via `tauri` | `0.25.1` | Linux tray backend |
 
 `thiserror` also appears at `2.0.21` transitively through `rmcp`. The direct
 dependency stays at `1.0.x`; the two majors coexist by design.
@@ -121,7 +135,9 @@ Python dependency notices are in
 There is no database server and no hosted service. Runtime state is local
 files. The daemon communicates over a Unix domain socket on Unix
 (`/tmp/automatron-harness.sock` by default) or a Windows named pipe
-(`\\.\pipe\automatron-harness`).
+(`\\.\pipe\automatron-harness`). The desktop UI probes
+`$XDG_RUNTIME_DIR/automatron/ui.sock` before the development default; the full
+order is in [`ui.md`](ui.md).
 
 ---
 
@@ -148,4 +164,8 @@ The workspace root is the `fs-permission-gate` package with
 | `mcp` (`automatron-mcp`) | Model-facing MCP server |
 | `mcp-host` | Aggregated MCP gateway |
 
-The UI is a separate CMake/Qt6 target under `ui/`.
+`crates/desktop-ui` (`automatron-ui`) is intentionally outside this workspace: it
+is its own workspace with its own lockfile, because it needs the webview and tray
+libraries that root CI does not install. See
+[D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md). The UI's
+files and contracts are in [`ui.md`](ui.md).

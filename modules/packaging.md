@@ -13,8 +13,9 @@ verified model downloads. It is the only module allowed to install, upgrade, or
 remove files, and it never self-updates a binary.
 
 # In Use
-- [nfpm](https://nfpm.goreleaser.com/) — one config produces both `.deb` and
-  `.rpm`. MIT.
+- [Tauri bundler](https://v2.tauri.app/distribute/) — produces the `.deb`,
+  `.rpm`, and AppImage from `crates/desktop-ui`, with the desktop entry, icons,
+  and dependencies. MIT or Apache-2.0.
 - [systemd](https://systemd.io/) — user units for the harness and the agent,
   `RuntimeDirectory=`, restart policy, socket activation ready. LGPL-2.1+ as a
   runtime dependency.
@@ -34,14 +35,15 @@ the runtime dependencies are.
 
 | Item | License | Verdict | What it means here | Action |
 |---|---|---|---|---|
-| nfpm | `MIT` | Allowed | Build tool only. | None |
+| Tauri bundler | `MIT OR Apache-2.0` | Allowed | Build tool only. | None |
 | systemd (runtime dependency) | `LGPL-2.1-or-later` | Allowed as a distro component | Not linked; the units are configuration data. | Distro ships the licence |
 | GnuPG | `GPL-3.0-or-later` | Allowed as a build/host tool | Used to sign the repository; not linked into the product. | None |
 | minisign | `ISC` | Allowed | Signature verification is implemented in `minisign-verify`, not the CLI. | None |
 
 # Excluded
-- **Flatpak and Snap.** Neither can manage a nested seat, run user units, nest
-  the server sandbox, or reach `/dev/uinput` under strict confinement.
+- **Confinement-first app-store formats.** Neither a sandboxed store runtime nor
+  a snap can manage a nested seat, run user units, nest the server sandbox, or
+  reach `/dev/uinput` under strict confinement.
 - **A root daemon.** The harness and the agent run as the user. Root is used once
   by the package manager for the udev rule and the group.
 - **Self-update.** The distro package manager owns binaries. The app must not
@@ -54,7 +56,7 @@ the runtime dependencies are.
 # Exact Stack
 | Concern | Choice | Version | Why |
 |---|---|---|---|
-| Package builder | `nfpm` | 2.x | One YAML for deb and rpm; reproducible in CI. |
+| Package builder | Tauri bundler | Tauri 2.x | One configuration produces deb, rpm, and AppImage with the correct payload. |
 | Init | systemd **user** units | distro version | `RuntimeDirectory=automatron`, `Restart=on-failure`, no root. |
 | Repo signing | GnuPG detached signatures | — | apt and dnf both verify; the key is published with the repo. |
 | Device access | udev rule + `automatron` group | — | `KERNEL=="uinput", GROUP="automatron", MODE="0660"`. |
@@ -63,8 +65,9 @@ the runtime dependencies are.
 
 # File & Folder Layout
 ```
+crates/desktop-ui/tauri.conf.json   ← bundle targets and Linux payload
+.github/workflows/release.yml       ← build, bundle, archive, publish
 packaging/
-  nfpm.yaml                 ← both formats, shared file lists
   systemd/
     automatron-harness.service
     automatron-agent.service
@@ -119,12 +122,13 @@ no vendor proxy. This card assumes both and has no network endpoint of its own
 except the model CDN and the distro mirror.
 
 # Implementation Notes
-- **0.1.0 preview.** The repository ships an unsigned Linux preview built by
-  `.github/workflows/release.yml`: AppImage, `tar.gz`, `zip`, deb, rpm, and a
-  Flatpak bundle. It contains the Qt assistant, `automatron-harness`, and
-  `automatron-mcp`, not the agent desktop. See
+- **Current release pipeline.** `.github/workflows/release.yml` builds
+  `automatron-harness` and `automatron-mcp`, then uses the Tauri bundler in
+  `crates/desktop-ui` for deb, rpm, and AppImage. It stages `tar.gz` and `zip`
+  archives from the same three binaries, the permission baseline, and the
+  licences. It contains `automatron-ui`, not an agent desktop. See
   [`../docs/release.md`](../docs/release.md) and
-  [D32](../docs/decisions/0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md).
+  See decision record 0040.
   The signed repository, user units, udev rule, and clean-VM proof described on
   this card are still open.
 - **`RuntimeDirectory=automatron`** creates and owns

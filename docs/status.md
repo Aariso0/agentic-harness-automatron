@@ -19,13 +19,14 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP server (`crates/mcp`) | Built. `rmcp` stdio server, stateless client of the daemon |
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
-| Agent desktop (`ui/`) | Built as a CMake/Qt 6 target |
-| Packaging | Published for Linux on 2026-12-10: AppImage, tar.gz, zip, deb, rpm, Flatpak. Unsigned 0.1.0 preview |
+| Desktop UI (`crates/desktop-ui`) | Built. Tauri 2 palette and tray, clean-room; Rust socket/endpoint/state tests plus renderer tests |
+| Packaging | Release pipeline targets deb, rpm, AppImage, tar.gz and zip from the Tauri UI. The published `0.1.0` preview predates the UI replacement |
 
 `cargo test --workspace --all-targets --locked` reported 194 passed and 0 failed
-on 2026-12-11. The release workflow ran the full suites and published `v0.1.0`
-on 2026-12-10, when the suite reported 193 passed. The packaging contract is in
-[`release.md`](release.md).
+on 2026-12-11. The desktop UI adds 40 Rust tests and 11 renderer tests; the
+command is in [`testing.md`](testing.md). The release workflow ran the full
+suites and published `v0.1.0` on 2026-12-10, before the UI replacement. The
+packaging contract is in [`release.md`](release.md).
 
 ---
 
@@ -41,7 +42,7 @@ on 2026-12-10, when the suite reported 193 passed. The packaging contract is in
 5. Mount the filesystem permission gate behind the gateway's policy hook.
 6. Mount the gateway's UI server on the in-process tree to remove the extra IPC
    hop.
-7. Attach the tool-event feed to the UI.
+7. Publish the first release built with the Tauri UI.
 8. Decide the shell authorization path and the mapping from a refusal to an MCP
    error code.
 9. Build the file, shell, memory, voice, and system-utility MCP servers.
@@ -70,9 +71,13 @@ These are unresolved and make the documents that depend on them provisional.
 
 - Test runs append to the real `audit/audit.log`, because the audit path is not
   redirected in tests.
-- `cargo fmt --all -- --check` reports pre-existing differences. Formatting is
-  advisory in CI; `cargo test --workspace --all-targets --locked` is the
-  blocking gate.
+- `cargo fmt --all -- --check` reports pre-existing differences in the root
+  workspace. Formatting is advisory there; `cargo test --workspace
+  --all-targets --locked` is the blocking gate. The desktop UI is formatted and
+  linted with `-D warnings` by its own test script.
+- The desktop UI needs WebKitGTK 4.1, GTK 3, and a tray host at run time. Without
+  a StatusNotifier/AppIndicator host the palette runs but cannot be summoned
+  from a tray.
 - The absolute permission floor is measured against `rullama-permission`
   0.12.0. Do not bump it without re-measuring. See
   [D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).

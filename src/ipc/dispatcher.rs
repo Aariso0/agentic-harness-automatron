@@ -91,7 +91,7 @@ impl IpcDispatcher {
         });
     }
 
-    /// Dispatches a single incoming `UiMessage` received from the Qt UI.
+    /// Dispatches a single incoming `UiMessage` received from the desktop UI.
     pub async fn dispatch_message(
         &self,
         msg: UiMessage,

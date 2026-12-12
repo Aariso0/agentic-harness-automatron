@@ -124,7 +124,7 @@ crates/agent/
 - **Consumes:** `mcp-tool-catalog` and `mcp-tool-result` through `mcp-host`;
   `consent-request` events; `harness-runtime` for the control channel.
 - **Produces:** `agent-plan` (`plan_update`), `agent-transcript`, `tool-event`,
-  and `model-status` for the Qt UI.
+  and `model-status` for the desktop UI.
 
 # Open Questions
 Operator decisions, already surfaced in the build plan; none blocks this card:

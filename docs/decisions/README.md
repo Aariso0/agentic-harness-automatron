@@ -41,3 +41,6 @@ One file per durable decision, in the format required by the project rules.
 | 0035 | [The Flatpak runs the AppRun from the copied AppDir](0035-the-flatpak-runs-the-copied-appdir-apprun.md) | accepted |
 | 0036 | [The Flatpak exports the rendered PNG icon](0036-the-flatpak-exports-the-rendered-png-icon.md) | accepted |
 | 0037 | [Main merges require the repository owner's approval](0037-main-merges-require-the-owners-approval.md) | accepted |
+| 0038 | [The desktop client is a clean-room Tauri palette](0038-the-desktop-client-is-a-clean-room-tauri-palette.md) | accepted |
+| 0039 | [The desktop UI is its own Cargo workspace](0039-the-desktop-ui-is-its-own-cargo-workspace.md) | accepted |
+| 0040 | [Tauri-native packaging replaces nfpm and Flatpak](0040-tauri-native-packaging-replaces-nfpm-and-flatpak.md) | accepted |

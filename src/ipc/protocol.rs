@@ -2,7 +2,7 @@ use crate::fs_permissions::ScopeExpansion;
 use crate::ipc::ui::{UiRequest, UiResponse, WireError};
 use serde::{Deserialize, Serialize};
 
-/// Incoming messages sent from the Qt UI to the Rust Harness.
+/// Incoming messages sent from the desktop UI to the Rust Harness.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UiMessage {
@@ -53,7 +53,7 @@ pub enum UiMessage {
     Request { id: String, request: UiRequest },
 }
 
-/// Outgoing messages sent from the Rust Harness to the Qt UI.
+/// Outgoing messages sent from the Rust Harness to the desktop UI.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HarnessMessage {

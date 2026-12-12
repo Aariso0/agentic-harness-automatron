@@ -11,7 +11,6 @@ licenses, and this folder preserves every applicable notice and license text.
 |---|---|
 | [`rust-crates/`](rust-crates/) | One notice file per Rust crate resolved by `Cargo.lock`, with the license files published in that crate. |
 | [`python-dependencies.md`](python-dependencies.md) | Python packages listed in `Virtual_Input/requirements.txt`. |
-| [`qt-dependencies.md`](qt-dependencies.md) | Qt 6 modules used by the UI in `ui/`. |
 
 ## How this folder was produced
 
@@ -257,6 +256,6 @@ in the crate tarball. Their notice files reproduce the elected license text.
 
 ## Project source
 
-The Automatron source itself, including the Qt UI sources in `ui/` and the
-Python harness sources in `Virtual_Input/`, is licensed under SACL 1.0. This
-folder does not relicense any project source.
+The Automatron source itself, including the Rust desktop UI in
+`crates/desktop-ui` and the Python harness sources in `Virtual_Input/`, is
+licensed under SACL 1.0. This folder does not relicense any project source.

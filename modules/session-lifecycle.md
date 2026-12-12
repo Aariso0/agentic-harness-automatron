@@ -36,19 +36,19 @@ surface and no GUI toolkit.
 | serde / serde_json 1.0 | `MIT OR Apache-2.0` | Allowed | Elect MIT. | None |
 
 `adabraka-gpui` is **withdrawn** from this module. It was chosen for a tray and a
-floating status overlay, but the product's UI is Qt and the tray/orb belongs to
-it. Shipping a second GUI toolkit inside a headless daemon would add 700+
-transitive crates and an Apache-2.0 NOTICE duty for a surface the UI already
-draws.
+floating status overlay, but the product's UI is the Tauri palette and the
+tray/orb belongs to it. Shipping a second GUI toolkit inside a headless daemon
+would add 700+ transitive crates and an Apache-2.0 NOTICE duty for a surface the
+UI already draws.
 
 # Excluded
-- **A tray icon, floating overlay, or status window.** The Qt UI renders all
+- **A tray icon, floating overlay, or status window.** The desktop UI renders all
   three from `session_state`. A daemon that draws is a daemon that needs a
   display, and the harness must start before the UI.
-- **Global hotkey registration.** `Ctrl+Shift+K` is captured by the Qt UI, which
-  is a desktop application with a real window and an input context.
-- **Spawning the Qt UI.** The UI starts the units; the harness never launches a
-  GUI.
+- **Global hotkey registration.** `Alt+Space` is captured by the desktop UI,
+  which is a desktop application with a real window and an input context.
+- **Spawning the desktop UI.** The palette spawns the harness when no endpoint is
+  live; the harness never launches a GUI.
 - **Self-restart.** systemd restarts a failed unit; a daemon that restarts itself
   hides the crash.
 - **Per-session state in the daemon's memory only.** The state is broadcast and
@@ -95,8 +95,8 @@ src/
 
 # Why this shape
 - **The UI owns pixels; the daemon owns processes.** Moving the tray and hotkeys
-  to Qt removes a GUI dependency from a headless service and makes the daemon
-  startable from systemd before any session UI exists.
+  to the desktop UI removes a GUI dependency from a headless service and makes
+  the daemon startable from systemd before any session UI exists.
 - **One root token.** A kill that races a new task is the classic failure; a
   token hierarchy makes "no new work after kill" structural.
 - **Ordered teardown with deadlines.** Killing the compositor before the apps
@@ -109,7 +109,7 @@ src/
 - **Consumes:** `service-unit` (the systemd unit that starts and restarts it).
 - **Produces:** `harness-runtime` (the live process every other module runs in)
   and `session-state` (idle, starting, running, acting, needs-consent, stopping,
-  terminated, failed) for the Qt UI and the agent.
+  terminated, failed) for the desktop UI and the agent.
 
 # Open Questions
 None. The overlay-or-taskbar question is settled: the UI decides how to render

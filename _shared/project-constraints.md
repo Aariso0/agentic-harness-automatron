@@ -40,7 +40,7 @@ suggestions.
   from a closed candidate list. The harness derives any pointer target from node
   bounds and writes the method into the audit entry.
 - **Distribution is distro-native.** Signed deb/rpm, systemd user units, udev
-  for `/dev/uinput`. No Flatpak, no Snap, no root daemon, no binary
+  for `/dev/uinput`. No confinement-first app-store format, no root daemon, no binary
   self-update; models are signed data verified before load.
 
 ## Forbidden
