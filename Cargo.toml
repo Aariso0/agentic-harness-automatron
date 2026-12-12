@@ -8,6 +8,7 @@ description = "Agentic Desktop Automation Harness: permission gate, IPC daemon, 
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["crates/desktop-ui"]
 
 [workspace.package]
 version = "0.1.0"
