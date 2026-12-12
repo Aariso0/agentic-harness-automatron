@@ -1,4 +1,5 @@
 ---
+import DownloadMenu from './DownloadMenu.astro';
 ---
 
 <header class="navbar-wrapper">
@@ -16,7 +17,7 @@
         </div>
         <div class="brand-text">
           <span class="brand-name">Automatron</span>
-          <span class="version-tag">v0.1.0-alpha</span>
+          <span class="release-version brand-release-version" data-release-version>Latest</span>
         </div>
       </a>
 
@@ -26,7 +27,6 @@
         <li><a href="#capabilities">Capabilities</a></li>
         <li><a href="#security">Security Gate</a></li>
         <li><a href="#architecture">Architecture</a></li>
-        <li><a href="#code">SDK & API</a></li>
         <li><a href="#faq">FAQ</a></li>
       </ul>
 
@@ -46,14 +46,7 @@
           <span class="gh-text">GitHub</span>
         </a>
 
-        <a href="https://github.com/Aariso0/agentic-harness-automatron/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary nav-gh-btn" aria-label="Download Releases">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span class="gh-text">Download</span>
-        </a>
+        <DownloadMenu label="Download" className="btn btn-secondary nav-gh-btn" />
 
         <a href="#quickstart" class="btn btn-primary nav-cta">
           <span>Get Started</span>
@@ -124,16 +117,6 @@
     font-weight: 700;
     letter-spacing: -0.02em;
     color: #ffffff;
-  }
-
-  .version-tag {
-    font-size: 0.6875rem;
-    font-family: var(--font-mono);
-    color: var(--text-muted);
-    background: rgba(255, 255, 255, 0.06);
-    padding: 0.15rem 0.4rem;
-    border-radius: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .nav-links {

@@ -1,4 +1,5 @@
 ---
+import DownloadMenu from './DownloadMenu.astro';
 ---
 
 <section class="hero-section" id="overview">
@@ -52,14 +53,7 @@
         </button>
       </div>
 
-      <a href="https://github.com/Aariso0/agentic-harness-automatron/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary hero-download-btn">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span>Download Releases</span>
-      </a>
+      <DownloadMenu label="Download Releases" className="btn btn-primary hero-download-btn" />
 
       <a href="#architecture" class="btn btn-secondary hero-explore-btn">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -102,7 +96,7 @@
         <!-- Window title bar -->
         <div class="console-header">
           <div class="traffic-lights">
-            <span class="dot red" id="simKillBtn" title="Click to trigger emergency kill switch"></span>
+            <button class="dot red" id="simKillBtn" title="Click to trigger emergency kill switch" aria-label="Trigger emergency kill switch"></button>
             <span class="dot yellow"></span>
             <span class="dot green"></span>
           </div>
@@ -283,7 +277,6 @@
   .hero-section {
     position: relative;
     padding: 5rem 0 7rem;
-    overflow: hidden;
   }
 
   /* Angled light rays */
@@ -638,6 +631,8 @@
   .traffic-lights .dot {
     width: 11px;
     height: 11px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
   }
 
