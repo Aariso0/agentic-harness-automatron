@@ -5,7 +5,7 @@ that shows the agent state, takes prompts, answers consent requests, and carries
 the emergency stop. It replaces the retired desktop client and is built
 clean-room under `crates/desktop-ui`; the old tree is not a source.
 
-The crate is a Rust + Tauri 2 application. The window is a plain HTML, CSS, and
+The crate is a Rust and Tauri application. The window is a plain HTML, CSS, and
 ES-module webview with no Node build step, bundler, or npm dependency. Node's
 built-in test runner executes the renderer tests only. Versions are in
 [`stack.md`](stack.md).
@@ -63,6 +63,12 @@ The client speaks the daemon envelope in [`protocol.md`](protocol.md) §1. It
 decodes `state_change`, `response_chunk`, `response_complete`, `transcript`,
 `tool_event`, `consent_request`, `error`, `session_terminated`, and `pong`; an
 unknown `type` is ignored and a malformed line is reported locally and skipped.
+
+The envelope is the one in `src/ipc/protocol.rs`. `state_change` carries `state`;
+`tool_event` carries `event_kind` (`started`, `completed`, `failed`), `tool_name`,
+`args`, `risk_level` (`low`, `medium`, `high`), and optional `output` and `error`;
+`consent_request` carries `id`, `path`, `operation`, `reason`, `is_high_risk`,
+`requires_password`, and `tier` (1 general consent, 2 credential gate).
 Outbound lines are exactly one JSON object per `\n`:
 
 | Action | Line |
