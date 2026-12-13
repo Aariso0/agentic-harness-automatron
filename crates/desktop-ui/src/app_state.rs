@@ -111,7 +111,7 @@ pub fn handle_client_event(app: &AppHandle, event: ClientEvent) {
             });
         }
         ClientEvent::Daemon(event) => {
-            let consent = match event.as_ref() {
+            let consent = match &event {
                 HarnessEvent::ConsentRequest(request) => Some(request.clone()),
                 _ => None,
             };

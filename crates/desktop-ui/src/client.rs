@@ -16,10 +16,11 @@ const MAX_BACKOFF: Duration = Duration::from_secs(5);
 const MAX_BUFFER: usize = 1 << 20;
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum ClientEvent {
     Connected,
     Disconnected,
-    Daemon(Box<HarnessEvent>),
+    Daemon(HarnessEvent),
     SpawnFailed(String),
 }
 
@@ -152,7 +153,7 @@ fn serve(
                     let line: Vec<u8> = buffer.drain(..=position).collect();
                     let text = String::from_utf8_lossy(&line[..line.len() - 1]);
                     if let Some(event) = protocol::decode(&text) {
-                        if events.send(ClientEvent::Daemon(Box::new(event))).is_err() {
+                        if events.send(ClientEvent::Daemon(event)).is_err() {
                             return;
                         }
                     } else if !text.trim().is_empty() {

@@ -83,25 +83,20 @@ fn test_ac4_client_round_trip_and_disconnect() {
     assert_eq!(events.first(), Some(&ClientEvent::Connected));
     assert_eq!(events.last(), Some(&ClientEvent::Disconnected));
     assert!(
-        events.contains(&ClientEvent::Daemon(Box::new(HarnessEvent::StateChange {
+        events.contains(&ClientEvent::Daemon(HarnessEvent::StateChange {
             state: "Executing".to_string(),
             reason: None,
-        })))
+        }))
     );
     let chunks: Vec<&str> = events
         .iter()
         .filter_map(|event| match event {
-            ClientEvent::Daemon(event) => match event.as_ref() {
-                HarnessEvent::ResponseChunk { chunk } => Some(chunk.as_str()),
-                _ => None,
-            },
+            ClientEvent::Daemon(HarnessEvent::ResponseChunk { chunk }) => Some(chunk.as_str()),
             _ => None,
         })
         .collect();
     assert_eq!(chunks, vec!["hello ", "world"]);
-    assert!(events.contains(&ClientEvent::Daemon(Box::new(
-        HarnessEvent::ResponseComplete
-    ))));
+    assert!(events.contains(&ClientEvent::Daemon(HarnessEvent::ResponseComplete)));
 
     let lines = received.lock().expect("lock");
     assert_eq!(lines.len(), 1);
@@ -142,10 +137,10 @@ fn test_ac4_malformed_line_is_skipped() {
         events,
         vec![
             ClientEvent::Connected,
-            ClientEvent::Daemon(Box::new(HarnessEvent::StateChange {
+            ClientEvent::Daemon(HarnessEvent::StateChange {
                 state: "Idle".to_string(),
                 reason: None,
-            })),
+            }),
         ]
     );
 }
