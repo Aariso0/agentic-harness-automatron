@@ -21,12 +21,34 @@
   --radius-panel: 20px;
   --radius-card: 14px;
   --radius-control: 10px;
+  --radius-row: 9px;
+  --radius-chip: 7px;
+  --radius-pill: 999px;
+  --radius-key: 5px;
+  --radius-circle: 50%;
   --ease: cubic-bezier(0.31, 0.72, 0, 1);
   --fast: 180ms;
   --row: 260ms;
   --ambient: 380ms;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "SFMono-Regular", "JetBrains Mono", "Geist Mono", ui-monospace, monospace;
+  --on-tone: #0c0c0e;
+  --surface-control: rgba(255, 255, 255, 0.04);
+  --surface-control-hover: rgba(255, 255, 255, 0.09);
+  --surface-field: rgba(255, 255, 255, 0.035);
+  --surface-field-focus: rgba(255, 255, 255, 0.055);
+  --surface-answer: rgba(255, 255, 255, 0.03);
+  --surface-row: rgba(255, 255, 255, 0.025);
+  --surface-well: rgba(0, 0, 0, 0.28);
+  --surface-pressed: rgba(255, 255, 255, 0.1);
+  --surface-sheen: rgba(255, 255, 255, 0.02);
+  --danger-soft: rgba(255, 93, 117, 0.08);
+  --danger-border: rgba(255, 93, 117, 0.4);
+  --scrollbar: rgba(255, 255, 255, 0.18);
+  --shadow-panel: rgba(0, 0, 0, 0.55);
+  --shadow-near: rgba(0, 0, 0, 0.35);
+  --inset-highlight: rgba(255, 255, 255, 0.05);
+  --shadow-logo: rgba(0, 0, 0, 0.4);
 }
 
 body[data-tone="red"] {
@@ -54,6 +76,7 @@ body {
   min-height: 100%;
   background: transparent;
   font-family: var(--font);
+  font-size: 13px;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -75,9 +98,9 @@ body {
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.55),
-    0 2px 8px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 24px 60px var(--shadow-panel),
+    0 2px 8px var(--shadow-near),
+    inset 0 1px 0 var(--inset-highlight);
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   display: flex;
@@ -106,7 +129,7 @@ body {
   width: 34px;
   height: 34px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 4px 10px var(--shadow-logo));
 }
 
 .status-copy {
@@ -130,7 +153,7 @@ body {
 .status-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--tone);
   box-shadow: 0 0 8px var(--tone);
   transition: background var(--ambient) var(--ease), box-shadow var(--ambient) var(--ease);
@@ -154,7 +177,7 @@ button {
   font: inherit;
   color: var(--text);
   border: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-control);
   border-radius: var(--radius-control);
   padding: 5px 10px;
   font-size: 12px;
@@ -167,7 +190,7 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--surface-control-hover);
   border-color: var(--hairline-strong);
 }
 
@@ -191,14 +214,14 @@ button:disabled {
 
 .ghost.danger:hover:not(:disabled) {
   color: var(--danger);
-  border-color: rgba(255, 93, 117, 0.4);
-  background: rgba(255, 93, 117, 0.08);
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
 }
 
 .primary {
   background: var(--tone);
   border-color: transparent;
-  color: #0c0c0e;
+  color: var(--on-tone);
   font-weight: 600;
 }
 
@@ -216,7 +239,7 @@ button:disabled {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 .prompt-shell {
@@ -226,13 +249,13 @@ button:disabled {
   padding: 12px 14px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface-field);
   transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
 }
 
 .prompt-shell:focus-within {
   border-color: color-mix(in srgb, var(--tone) 45%, transparent);
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--surface-field-focus);
 }
 
 .prompt-mark {
@@ -273,7 +296,7 @@ button:disabled {
   padding: 12px 14px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-answer);
   font-size: 13px;
   line-height: 19px;
   white-space: pre-wrap;
@@ -295,8 +318,8 @@ button:disabled {
   align-items: baseline;
   gap: 8px;
   padding: 7px 10px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.025);
+  border-radius: var(--radius-row);
+  background: var(--surface-row);
   font-size: 12px;
   animation: row-in var(--row) var(--ease);
   user-select: text;
@@ -304,7 +327,7 @@ button:disabled {
 
 .row-title {
   color: var(--text);
-  font-family: var(--mono);
+  font-family: var(--font);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -317,7 +340,7 @@ button:disabled {
 }
 
 .row-error {
-  background: rgba(255, 93, 117, 0.08);
+  background: var(--danger-soft);
 }
 
 .row-error .row-title,
@@ -338,7 +361,7 @@ button:disabled {
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
   border-radius: var(--radius-card);
-  background: linear-gradient(180deg, var(--tone-soft), rgba(255, 255, 255, 0.02));
+  background: linear-gradient(180deg, var(--tone-soft), var(--surface-sheen));
   animation: row-in var(--row) var(--ease);
 }
 
@@ -357,7 +380,7 @@ button:disabled {
   text-transform: uppercase;
   color: var(--tone);
   border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 2px 7px;
 }
 
@@ -385,8 +408,8 @@ button:disabled {
   display: flex;
   gap: 4px;
   padding: 3px;
-  border-radius: 9px;
-  background: rgba(0, 0, 0, 0.28);
+  border-radius: var(--radius-row);
+  background: var(--surface-well);
   align-self: flex-start;
 }
 
@@ -396,18 +419,18 @@ button:disabled {
   color: var(--muted);
   padding: 3px 10px;
   font-size: 11px;
-  border-radius: 7px;
+  border-radius: var(--radius-chip);
 }
 
 .scope[aria-pressed="true"] {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-pressed);
   color: var(--text);
 }
 
 .consent-password {
   border: 1px solid var(--hairline);
-  border-radius: 9px;
-  background: rgba(0, 0, 0, 0.28);
+  border-radius: var(--radius-row);
+  background: var(--surface-well);
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -455,10 +478,10 @@ kbd {
   font-weight: 560;
   color: var(--muted);
   border: 1px solid var(--hairline);
-  border-bottom-color: rgba(255, 255, 255, 0.18);
-  border-radius: 5px;
+  border-bottom-color: var(--scrollbar);
+  border-radius: var(--radius-key);
   padding: 1px 5px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-control);
 }
 
 .signature {
