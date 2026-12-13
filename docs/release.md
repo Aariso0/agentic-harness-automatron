@@ -82,8 +82,9 @@ gateway under `$XDG_RUNTIME_DIR/automatron/mcp.sock`. The UI probes
 `AUTOMATRON_HARNESS_SOCKET` when a non-default endpoint is required. The full
 endpoint and spawn contract is in [`ui.md`](ui.md).
 
-The deb and rpm declare WebKitGTK 4.1, GTK 3, and libayatana-appindicator as
-runtime dependencies. The AppImage relies on the host's WebKitGTK and tray host.
+The deb and rpm declare the WebKitGTK ABI, GTK, and libayatana-appindicator as
+runtime dependencies; the versions are in [`stack.md`](stack.md). The AppImage
+relies on the host's WebKitGTK and tray host.
 The palette is X11-friendly; on Wayland the tray and `--toggle` are the guaranteed
 summon paths, because the global shortcut is X11-only.
 

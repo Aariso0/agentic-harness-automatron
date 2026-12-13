@@ -75,9 +75,9 @@ These are unresolved and make the documents that depend on them provisional.
   workspace. Formatting is advisory there; `cargo test --workspace
   --all-targets --locked` is the blocking gate. The desktop UI is formatted and
   linted with `-D warnings` by its own test script.
-- The desktop UI needs WebKitGTK 4.1, GTK 3, and a tray host at run time. Without
-  a StatusNotifier/AppIndicator host the palette runs but cannot be summoned
-  from a tray.
+- The desktop UI needs the WebKitGTK ABI, GTK, and a tray host at run time; the
+  versions are in [`stack.md`](stack.md). Without a StatusNotifier/AppIndicator
+  host the palette runs but cannot be summoned from a tray.
 - The absolute permission floor is measured against `rullama-permission`
   0.12.0. Do not bump it without re-measuring. See
   [D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).

@@ -6,7 +6,7 @@ the emergency stop. It replaces the retired desktop client and is built
 clean-room under `crates/desktop-ui`; the old tree is not a source.
 
 The crate is a Rust + Tauri 2 application. The window is a plain HTML, CSS, and
-ES-module webview with no Node build step, bundler, or npm dependency. Node 26's
+ES-module webview with no Node build step, bundler, or npm dependency. Node's
 built-in test runner executes the renderer tests only. Versions are in
 [`stack.md`](stack.md).
 
@@ -68,14 +68,15 @@ Outbound lines are exactly one JSON object per `\n`:
 | Action | Line |
 |---|---|
 | prompt | `{"type":"prompt_submit","text":"..."}` |
-| consent | `{"type":"consent_response","id":"...","approved":true,"scope":"once","password":"..."}` |
+| consent | `{"type":"consent_response","request_id":"...","approved":true,"scope_expansion":"once","password_provided":"...","operator_notes":null}` |
 | kill | `{"type":"kill"}` |
 | resume | `{"type":"resume"}` |
 | ping | `{"type":"ping"}` |
 
-A denial is `approved:false` with no password. Scope is `once`, `session`, or
-`persistent`. The Tier 2 password is held in the consent draft, sent once, and
-cleared immediately; it is never logged or written to disk. Stop takes effect in
+A denial is `approved:false` with `password_provided:null`. Scope is `once`,
+`session`, or `persistent` under the `scope_expansion` key. The Tier 2 password
+is held in the consent draft, sent once, and cleared immediately; it is never
+logged or written to disk. Stop takes effect in
 the UI at once: the palette shows grey Stopped, ignores late chunks and tool
 events, and refuses prompts until Resume.
 
@@ -150,7 +151,7 @@ a tray is not a crash.
 | `src/protocol.rs` | Harness events, consent payloads, `UiCommand` encoding |
 | `src/endpoint.rs` | Candidate list, resolution, data directory, seed, spawn spec |
 | `src/client.rs` | Background Unix socket client, reconnect, event stream |
-| `src/daemon.rs` | Sibling lookup, directory preparation, spawn |
+| `src/daemon.rs` | Directory preparation and process spawn |
 | `src/consent.rs` | Consent drafts, password gating, response construction |
 | `src/lifecycle.rs` | Lifecycle commands, visibility transitions, tray enablement |
 | `src/brand.rs` | PNG decode, background removal, crop, resize, tint, tooltip |

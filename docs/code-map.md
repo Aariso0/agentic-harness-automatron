@@ -157,7 +157,7 @@ are in [`ui.md`](ui.md).
 | `src/protocol.rs` | Harness event decoding, consent payloads, `UiCommand` line encoding |
 | `src/endpoint.rs` | Candidate order, resolution, data directory, seed, spawn spec |
 | `src/client.rs` | Background Unix socket client, reconnect backoff, `ClientEvent` stream |
-| `src/daemon.rs` | Sibling lookup, runtime directory preparation, process spawn |
+| `src/daemon.rs` | Runtime directory preparation and process spawn |
 | `src/consent.rs` | Consent queue, password gating, response construction |
 | `src/lifecycle.rs` | Lifecycle commands, visibility transitions, tray enablement |
 | `src/brand.rs` | Brand PNG decode, background removal, crop, square resize, tint, tooltip |
