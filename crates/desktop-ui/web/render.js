@@ -49,6 +49,9 @@ function pushConsent(model, request) {
 }
 
 function applyDaemon(model, event) {
+  if (model.stopped) {
+    return model;
+  }
   switch (event?.type) {
     case "state_change": {
       const visual = visualState(event.state);
@@ -109,6 +112,7 @@ export function reduce(model, action) {
         ...(payload.status ?? {}),
         consents: payload.consents?.requests ?? [],
         stopped: Boolean(payload.stopped),
+        connected: Boolean(payload.connected),
       };
     }
     case "status":

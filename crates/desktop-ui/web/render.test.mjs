@@ -122,6 +122,48 @@ test("ac8 session termination turns grey and blocks prompts", () => {
   assert.deepEqual(statusView(model).state, "stopped");
 });
 
+test("ac8 late events are ignored while stopped", () => {
+  let model = initialModel();
+  model = reduce(model, {
+    kind: "daemon",
+    event: { type: "session_terminated", reason: "kill_switch" },
+  });
+  model = reduce(model, {
+    kind: "daemon",
+    event: { type: "response_chunk", chunk: "late chunk" },
+  });
+  model = reduce(model, {
+    kind: "daemon",
+    event: { type: "tool_event", event_kind: "started", tool_name: "read_audit_log" },
+  });
+  model = reduce(model, {
+    kind: "daemon",
+    event: { type: "state_change", state: "Idle" },
+  });
+  assert.equal(model.answer, "");
+  assert.equal(model.rows.length, 0);
+  assert.equal(model.tone, "grey");
+  assert.equal(model.label, "Stopped");
+});
+
+test("ac8 ready restores the connected state", () => {
+  const payload = {
+    status: {
+      state: "idle",
+      label: "Idle",
+      detail: "Ready for a task",
+      tone: "red",
+    },
+    icons: { idle: "", working: "", stopped: "", offline: "" },
+    consents: { requests: [] },
+    stopped: false,
+    connected: true,
+  };
+  const view = statusView(reduce(initialModel(), { kind: "ready", payload }));
+  assert.equal(view.connected, true);
+  assert.equal(view.label, "Idle");
+});
+
 test("ac10 enter submits a non-empty prompt", () => {
   assert.deepEqual(
     keyAction({ key: "Enter" }, initialModel(), { prompt: "read the audit log" }),

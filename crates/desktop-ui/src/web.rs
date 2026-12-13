@@ -38,6 +38,7 @@ pub struct ReadyPayload {
     pub icons: IconSet,
     pub consents: ConsentList,
     pub stopped: bool,
+    pub connected: bool,
 }
 
 pub fn icons() -> IconSet {

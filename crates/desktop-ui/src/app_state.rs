@@ -277,6 +277,7 @@ pub fn ready(state: State<'_, AppState>) -> ReadyPayload {
         });
     ReadyPayload {
         stopped: status.state == VisualState::Stopped,
+        connected: status.state != VisualState::Offline,
         status,
         icons: state.icons.clone(),
         consents,

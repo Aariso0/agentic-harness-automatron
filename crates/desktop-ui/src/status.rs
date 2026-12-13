@@ -126,13 +126,10 @@ impl StatusModel {
     pub fn apply(&mut self, event: &HarnessEvent) {
         match event {
             HarnessEvent::StateChange { state, reason } => {
-                let next = VisualState::from_daemon(state);
-                if self.stopped && next == VisualState::Working {
+                if self.stopped {
                     return;
                 }
-                if next == VisualState::Idle {
-                    self.stopped = false;
-                }
+                let next = VisualState::from_daemon(state);
                 if next == VisualState::Stopped {
                     self.stopped = true;
                 }
@@ -229,6 +226,20 @@ mod tests {
         });
         assert_eq!(model.state(), VisualState::Stopped);
         assert_eq!(model.detail(), Some("Stopped by operator"));
+    }
+
+    #[test]
+    fn test_ac8_late_idle_after_kill_keeps_stopped() {
+        let mut model = StatusModel::default();
+        model.set_connected();
+        model.apply(&event("Terminated"));
+        model.apply(&HarnessEvent::SessionTerminated {
+            reason: "kill_switch".to_string(),
+        });
+        model.apply(&event("Idle"));
+        assert_eq!(model.state(), VisualState::Stopped);
+        assert_eq!(model.state().tone(), Tone::Grey);
+        assert!(!model.state().accepts_prompts());
     }
 
     #[test]
