@@ -21,9 +21,6 @@ use tokio::net::windows::named_pipe::ServerOptions;
 #[cfg(unix)]
 use tokio::net::UnixListener;
 
-/// How many broadcast messages are buffered per client before a slow client is
-/// told it lagged. UI events are small; a client that falls this far behind is
-/// not reading, and dropping old events is better than stalling the daemon.
 const BROADCAST_CAPACITY: usize = 256;
 
 struct IpcState {
@@ -34,18 +31,6 @@ struct IpcState {
     service: Arc<UiService>,
 }
 
-/// Runs the IPC server for Automatron.
-///
-/// On **Windows**: creates a Named Pipe at `pipe_name`
-/// (e.g. `\\.\pipe\automatron-harness`).
-/// On **Linux**: creates a Unix domain socket at `pipe_name`
-/// (e.g. `/tmp/automatron-harness.sock`).
-///
-/// The server serves **multiple concurrent clients** (the desktop UI and the MCP
-/// server) and **outlives them**: a client disconnect ends only that client's
-/// task. The loop stops on Ctrl-C (or, on Unix, when the listener fails), which
-/// is the process-level shutdown until `session-lifecycle` owns an explicit
-/// one.
 pub async fn run_ipc_server(
     pipe_name: &str,
     gate: Arc<FsPermissionGate>,
@@ -76,9 +61,6 @@ pub async fn run_ipc_server(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Windows Named Pipe transport
-// ---------------------------------------------------------------------------
 #[cfg(windows)]
 async fn run_ipc_server_windows(
     pipe_name: &str,
@@ -106,8 +88,6 @@ async fn run_ipc_server_windows(
                     }
                 });
 
-                // A new instance is required for each connection; the first
-                // one was created with `first_pipe_instance(true)`.
                 server = ServerOptions::new().max_instances(255).create(pipe_name)?;
             }
             Err(err) => eprintln!("[Harness IPC] Accept failed: {err}"),
@@ -115,19 +95,11 @@ async fn run_ipc_server_windows(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Linux / Unix domain socket transport
-// ---------------------------------------------------------------------------
 #[cfg(unix)]
 async fn run_ipc_server_unix(
     socket_path: &str,
     state: Arc<IpcState>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // A stale socket from a crashed daemon is unlinked only after a bind
-    // failure is not possible; the standard pattern is to try to bind, and on
-    // `AddrInUse` prove it is dead before removing it. Keeping the simple
-    // remove here matches the previous daemon and is safe because this process
-    // is the single owner of the path while running.
     let _ = std::fs::remove_file(socket_path);
 
     eprintln!(
@@ -167,9 +139,6 @@ async fn run_ipc_server_unix(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Shared protocol handler (transport-independent)
-// ---------------------------------------------------------------------------
 async fn serve_client<R>(
     pipe_writer: PipeWriter,
     reader: R,
@@ -178,10 +147,6 @@ async fn serve_client<R>(
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
 {
-    // Every client sees the daemon's broadcast stream (consent prompts, state
-    // changes, tool events). A per-client task serializes writes through the
-    // shared `PipeWriter` mutex, so request responses and broadcasts cannot
-    // interleave mid-line.
     let mut hub_rx = state.hub.subscribe();
     let broadcast_writer = pipe_writer.clone();
     let forwarder = tokio::spawn(async move {
@@ -207,7 +172,6 @@ where
         Arc::clone(&state.is_terminated),
     );
 
-    // Initial ready state, sent only to this client.
     pipe_writer
         .send_message(&HarnessMessage::StateChange {
             state: "Idle".to_string(),

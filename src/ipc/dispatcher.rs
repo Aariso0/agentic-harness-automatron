@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
-/// Coordinates communication between the Windows Named Pipe and the harness engine.
 #[derive(Clone)]
 pub struct IpcDispatcher {
     writer: PipeWriter,
@@ -47,13 +46,6 @@ impl IpcDispatcher {
         }
     }
 
-    /// Spawns a background task that drains consent requests from `ChannelConsentBridge`
-    /// and broadcasts them to every connected client.
-    ///
-    /// A consent prompt belongs to the operator, not to the connection that
-    /// happened to start the operation. Any client may answer it; the pending
-    /// map is keyed by request id, so the answer is routed back to the waiting
-    /// `oneshot` regardless of which connection carried it.
     pub fn start_consent_forwarder(
         hub: broadcast::Sender<HarnessMessage>,
         mut rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
@@ -91,7 +83,6 @@ impl IpcDispatcher {
         });
     }
 
-    /// Dispatches a single incoming `UiMessage` received from the desktop UI.
     pub async fn dispatch_message(
         &self,
         msg: UiMessage,
@@ -106,7 +97,6 @@ impl IpcDispatcher {
                     .await?;
                 return Ok(());
             }
-            // Ignore messages while terminated except Resume
             return Ok(());
         }
 
@@ -249,8 +239,6 @@ impl IpcDispatcher {
         Ok(())
     }
 
-    /// Handles a user prompt submission with state transitions, permission checking,
-    /// and streaming response chunks.
     async fn handle_prompt_submission(
         &self,
         text: String,
@@ -261,12 +249,10 @@ impl IpcDispatcher {
             })
             .await?;
 
-        // Small simulation delay to mimic controller reasoning
         tokio::time::sleep(Duration::from_millis(350)).await;
 
         let lower = text.to_lowercase();
 
-        // Check if the prompt requests inspecting a sensitive path or normal path
         let (target_path, target_op, tool_name) = if lower.contains("audit")
             || lower.contains("log")
         {
@@ -286,14 +272,12 @@ impl IpcDispatcher {
             ("README.md", PathOperation::Read, "list_directory")
         };
 
-        // 2. Transition to Executing
         self.writer
             .send_message(&HarnessMessage::StateChange {
                 state: "Executing".to_string(),
             })
             .await?;
 
-        // 3. Emit tool started event
         self.writer
             .send_message(&HarnessMessage::ToolEvent {
                 event_kind: "started".to_string(),
@@ -305,7 +289,6 @@ impl IpcDispatcher {
             })
             .await?;
 
-        // 4. Check permission with the FsPermissionGate (will trigger Tier 1 or Tier 2 consent if needed!)
         let decision = self
             .gate
             .check_permission(Some("agent-ui"), Path::new(target_path), target_op)
@@ -323,7 +306,6 @@ impl IpcDispatcher {
             }
         };
 
-        // 5. Emit tool completed/failed event
         self.writer
             .send_message(&HarnessMessage::ToolEvent {
                 event_kind: if allowed {
@@ -347,7 +329,6 @@ impl IpcDispatcher {
             })
             .await?;
 
-        // 6. Stream response chunks back to the chat transcript
         let response_text = if allowed {
             format!(
                 "I have processed your request: \"{}\".\n\nSecurity Gate: Access to `{}` was verified and permitted.\nDetails: {}\nStatus: Ready for next task.",
@@ -360,7 +341,6 @@ impl IpcDispatcher {
             )
         };
 
-        // Stream in natural-sized token chunks
         for word in response_text.split_inclusive(' ') {
             if self.is_terminated.load(Ordering::Acquire) {
                 break;
@@ -373,7 +353,6 @@ impl IpcDispatcher {
             tokio::time::sleep(Duration::from_millis(40)).await;
         }
 
-        // 7. Complete response and transition back to Idle
         self.writer
             .send_message(&HarnessMessage::ResponseComplete)
             .await?;
