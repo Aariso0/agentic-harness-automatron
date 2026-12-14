@@ -8,7 +8,7 @@
 
 :root {
   color-scheme: dark;
-  --surface: rgba(18, 18, 21, 0.76);
+  --surface: rgba(18, 18, 21, 0.96);
   --surface-strong: rgba(28, 28, 32, 0.86);
   --hairline: rgba(255, 255, 255, 0.09);
   --hairline-strong: rgba(255, 255, 255, 0.16);
@@ -73,7 +73,7 @@ body[data-tone="grey"] {
 html,
 body {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
   background: transparent;
   font-family: var(--font);
   font-size: 13px;
@@ -101,8 +101,6 @@ body {
     0 24px 60px var(--shadow-panel),
     0 2px 8px var(--shadow-near),
     inset 0 1px 0 var(--inset-highlight);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
   display: flex;
   flex-direction: column;
 }
@@ -173,6 +171,19 @@ body {
   gap: 6px;
 }
 
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+.icon svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
 button {
   font: inherit;
   color: var(--text);
@@ -233,6 +244,7 @@ button:disabled {
 .workspace {
   position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
   padding: 14px 18px;
@@ -486,6 +498,103 @@ kbd {
 
 .signature {
   letter-spacing: 0.01em;
+}
+
+.settings {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 18px 20px 16px;
+  border-radius: inherit;
+  background: var(--surface);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.settings[hidden] {
+  display: none;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+
+.settings-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  user-select: text;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.field input,
+.field select {
+  width: 100%;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--surface-field);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  letter-spacing: normal;
+  text-transform: none;
+  padding: 9px 11px;
+  outline: 0;
+  user-select: text;
+}
+
+.field input:focus,
+.field select:focus {
+  border-color: color-mix(in srgb, var(--tone) 45%, transparent);
+  background: var(--surface-field-focus);
+}
+
+.field input::placeholder {
+  color: var(--muted);
+}
+
+.settings-status {
+  margin: 0;
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  user-select: text;
+}
+
+.settings-status[data-tone="error"] {
+  color: var(--danger);
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 @keyframes row-in {

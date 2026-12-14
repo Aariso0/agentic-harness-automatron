@@ -138,15 +138,11 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. } => {
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            WindowEvent::Focused(false) => {
-                let _ = window.hide();
-            }
-            _ => {}
         })
         .build(web::context());
 
