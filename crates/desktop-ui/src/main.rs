@@ -122,6 +122,10 @@ fn main() {
         .manage(AppState::new(client))
         .invoke_handler(tauri::generate_handler![
             app_state::submit_prompt,
+            app_state::llm_settings,
+            app_state::save_llm_settings,
+            app_state::clear_llm_settings,
+            app_state::chat_prompt,
             app_state::answer_consent,
             app_state::stop_agent,
             app_state::resume_agent,

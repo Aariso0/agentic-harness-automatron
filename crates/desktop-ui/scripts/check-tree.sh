@@ -22,7 +22,7 @@ scan "Qt" '(^|[^[:alnum:]_])Qt([^[:alnum:]_]|$)'
 scan "flatpak" '(^|[^[:alnum:]_])[Ff]latpak([^[:alnum:]_]|$)'
 scan "ui/" '(^|[^[:alnum:]_-])ui/'
 
-find crates/desktop-ui -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name 'CMakeLists.txt' \) -print >/tmp/automatron-check-tree.out
+find crates/desktop-ui -path '*/target' -prune -o -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name 'CMakeLists.txt' \) -print >/tmp/automatron-check-tree.out
 if [ -s /tmp/automatron-check-tree.out ]; then
   echo "unexpected legacy source files:" >&2
   cat /tmp/automatron-check-tree.out >&2

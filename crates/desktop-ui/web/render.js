@@ -127,6 +127,38 @@ export function reduce(model, action) {
       return { ...model, consents: action.payload?.requests ?? [] };
     case "daemon":
       return applyDaemon(model, action.event);
+    case "chat-start": {
+      const provider = String(action.payload?.provider ?? "the model");
+      return {
+        ...model,
+        state: "working",
+        label: "Working",
+        tone: "blue",
+        detail: `Talking to ${provider}`,
+        answer: "",
+        complete: false,
+      };
+    }
+    case "chat-complete": {
+      const status = action.payload?.status ?? {};
+      return {
+        ...model,
+        ...status,
+        answer: String(action.payload?.text ?? ""),
+        complete: true,
+      };
+    }
+    case "chat-error": {
+      const status = action.payload?.status ?? {};
+      return appendRow(
+        { ...model, ...status },
+        {
+          kind: "error",
+          title: "Error",
+          detail: String(action.payload?.message ?? "the model request failed"),
+        },
+      );
+    }
     default:
       return model;
   }

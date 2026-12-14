@@ -23,6 +23,32 @@
           <button id="resume" class="ghost" type="button" title="Resume the agent" disabled>
             Resume
           </button>
+          <button
+            id="settings-toggle"
+            class="ghost icon"
+            type="button"
+            title="LLM settings"
+            aria-label="LLM settings"
+            aria-expanded="false"
+            aria-controls="settings"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h8"></path>
+              <path d="M16 7h4"></path>
+              <circle cx="14" cy="7" r="2"></circle>
+              <path d="M4 17h4"></path>
+              <path d="M12 17h8"></path>
+              <circle cx="10" cy="17" r="2"></circle>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -55,6 +81,53 @@
         </div>
         <span class="signature">Automatron</span>
       </footer>
+
+      <section id="settings" class="settings" aria-label="LLM settings" hidden>
+        <header class="settings-head">
+          <h2>LLM settings</h2>
+          <button id="settings-close" class="ghost" type="button" title="Close settings">
+            Close
+          </button>
+        </header>
+        <p class="settings-note">
+          Paste a provider key to talk to the model from the palette. The key is stored
+          in your system keyring and never reaches the harness, a log, or the audit
+          trail.
+        </p>
+        <label class="field">
+          <span>Provider</span>
+          <select id="settings-provider">
+            <option value="openai" data-model="gpt-6.3-astra">OpenAI</option>
+            <option value="anthropic" data-model="claude-sonnet-5-5">Anthropic</option>
+            <option value="openrouter" data-model="openrouter/auto">OpenRouter</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <input
+            id="settings-model"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="gpt-6.3-astra"
+          />
+        </label>
+        <label class="field">
+          <span>API key</span>
+          <input
+            id="settings-key"
+            type="password"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Paste the provider key"
+          />
+        </label>
+        <p id="settings-status" class="settings-status" role="status"></p>
+        <div class="settings-actions">
+          <button id="settings-clear" class="ghost danger" type="button">Clear key</button>
+          <button id="settings-save" class="primary" type="button">Save</button>
+        </div>
+      </section>
     </main>
     <script type="module" src="app.js"></script>
   </body>

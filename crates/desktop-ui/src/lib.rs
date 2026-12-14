@@ -5,6 +5,7 @@ pub mod consent;
 pub mod daemon;
 pub mod endpoint;
 pub mod lifecycle;
+pub mod llm;
 pub mod protocol;
 pub mod status;
 pub mod tray;

@@ -15,6 +15,15 @@ const elements = {
   notice: document.querySelector("#notice"),
   stop: document.querySelector("#stop"),
   resume: document.querySelector("#resume"),
+  settings: document.querySelector("#settings"),
+  settingsToggle: document.querySelector("#settings-toggle"),
+  settingsClose: document.querySelector("#settings-close"),
+  settingsProvider: document.querySelector("#settings-provider"),
+  settingsModel: document.querySelector("#settings-model"),
+  settingsKey: document.querySelector("#settings-key"),
+  settingsStatus: document.querySelector("#settings-status"),
+  settingsSave: document.querySelector("#settings-save"),
+  settingsClear: document.querySelector("#settings-clear"),
 };
 
 const ui = {
@@ -22,10 +31,19 @@ const ui = {
   passwords: {},
   scopes: {},
   notice: "",
+  chatting: false,
 };
 
 let model = initialModel();
 let icons = { idle: "", working: "", stopped: "", offline: "" };
+let llm = {
+  provider: "openai",
+  provider_label: "OpenAI",
+  model: "gpt-6.3-astra",
+  default_model: "gpt-6.3-astra",
+  has_key: false,
+  persisted: false,
+};
 
 function iconFor(state) {
   return icons[state] || icons.offline;
@@ -52,6 +70,107 @@ function setNotice(message) {
   ui.notice = message;
   elements.notice.textContent = message;
   elements.notice.hidden = message.length === 0;
+}
+
+function setSettingsStatus(message, tone = "") {
+  elements.settingsStatus.textContent = message;
+  if (tone) {
+    elements.settingsStatus.dataset.tone = tone;
+  } else {
+    delete elements.settingsStatus.dataset.tone;
+  }
+}
+
+function settingsSummary() {
+  if (!llm.has_key) {
+    return "No key yet. Prompts run the built-in harness demo.";
+  }
+  return llm.persisted
+    ? `Key saved in the system keyring for ${llm.provider_label}.`
+    : `Key held for this session only for ${llm.provider_label}.`;
+}
+
+function applySettings(view) {
+  if (!view) {
+    return;
+  }
+  llm = { ...llm, ...view };
+  elements.settingsProvider.value = llm.provider;
+  elements.settingsModel.value = llm.model;
+  elements.settingsModel.placeholder = llm.default_model;
+  elements.settingsKey.value = "";
+  elements.settingsKey.placeholder = llm.has_key
+    ? "Paste a new key to replace the saved one"
+    : "Paste the provider key";
+  setSettingsStatus(settingsSummary());
+}
+
+function settingsOpen() {
+  return !elements.settings.hidden;
+}
+
+function openSettings() {
+  applySettings(llm);
+  elements.settings.hidden = false;
+  elements.settingsToggle.setAttribute("aria-expanded", "true");
+  if (llm.has_key) {
+    elements.settingsProvider.focus();
+  } else {
+    elements.settingsKey.focus();
+  }
+}
+
+function closeSettings() {
+  elements.settings.hidden = true;
+  elements.settingsToggle.setAttribute("aria-expanded", "false");
+  elements.prompt.focus();
+}
+
+function toggleSettings() {
+  if (settingsOpen()) {
+    closeSettings();
+  } else {
+    openSettings();
+  }
+}
+
+async function saveSettings() {
+  const provider = elements.settingsProvider.value;
+  const model = elements.settingsModel.value.trim();
+  const apiKey = elements.settingsKey.value.trim();
+  if (apiKey.length === 0) {
+    setSettingsStatus("Paste an API key first.", "error");
+    elements.settingsKey.focus();
+    return;
+  }
+  try {
+    const view = await invoke("save_llm_settings", {
+      provider,
+      model: model.length > 0 ? model : null,
+      apiKey,
+    });
+    applySettings(view);
+    setSettingsStatus(
+      view.persisted
+        ? "Saved to the system keyring."
+        : "Saved for this session; the system keyring is not available.",
+      view.persisted ? "" : "error",
+    );
+    render();
+  } catch (error) {
+    setSettingsStatus(String(error), "error");
+  }
+}
+
+async function clearSettings() {
+  try {
+    const view = await invoke("clear_llm_settings");
+    applySettings(view);
+    setSettingsStatus("API key cleared.");
+    render();
+  } catch (error) {
+    setSettingsStatus(String(error), "error");
+  }
 }
 
 function renderRow(row) {
@@ -169,12 +288,18 @@ function render() {
   elements.consents.replaceChildren(...model.consents.map(renderConsent));
   elements.consents.hidden = model.consents.length === 0;
 
-  const accepts = view.state === "idle" || view.state === "working";
-  elements.prompt.disabled = !view.connected || view.stopped || !accepts;
-  elements.prompt.placeholder = accepts
-    ? "Ask Automatron to do something"
-    : "The agent is not accepting prompts";
-  elements.stop.disabled = !view.connected || view.stopped || !accepts;
+  const daemonAccepts = view.connected && (view.state === "idle" || view.state === "working");
+  const localChat = llm.has_key;
+  const canPrompt = !view.stopped && !ui.chatting && (localChat || daemonAccepts);
+  elements.prompt.disabled = !canPrompt;
+  elements.prompt.placeholder = ui.chatting
+    ? "Waiting for the model"
+    : localChat
+      ? `Ask ${llm.provider_label}`
+      : daemonAccepts
+        ? "Ask Automatron to do something"
+        : "The agent is not accepting prompts";
+  elements.stop.disabled = !view.connected || view.stopped || !daemonAccepts;
   elements.resume.disabled = !view.stopped;
 
   setNotice(ui.notice);
@@ -208,7 +333,35 @@ async function hide() {
 
 async function submitPrompt() {
   const text = ui.prompt.trim();
-  if (text.length === 0) {
+  if (text.length === 0 || ui.chatting) {
+    return;
+  }
+  if (llm.has_key && !model.stopped) {
+    const previous = statusView(model);
+    ui.prompt = "";
+    elements.prompt.value = "";
+    setNotice("");
+    ui.chatting = true;
+    model = reduce(model, {
+      kind: "chat-start",
+      payload: { provider: llm.provider_label },
+    });
+    render();
+    try {
+      const reply = await invoke("chat_prompt", { text });
+      model = reduce(model, {
+        kind: "chat-complete",
+        payload: { text: reply, status: previous },
+      });
+    } catch (error) {
+      model = reduce(model, {
+        kind: "chat-error",
+        payload: { message: String(error), status: previous },
+      });
+    } finally {
+      ui.chatting = false;
+      render();
+    }
     return;
   }
   try {
@@ -274,7 +427,11 @@ function handleKey(event) {
       break;
     case "hide":
       event.preventDefault();
-      hide();
+      if (settingsOpen()) {
+        closeSettings();
+      } else {
+        hide();
+      }
       break;
     case "focus-next":
       event.preventDefault();
@@ -299,13 +456,50 @@ elements.prompt.addEventListener("input", () => {
 
 elements.root.addEventListener("keydown", handleKey);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    event.preventDefault();
+  if (event.defaultPrevented || event.key !== "Escape") {
+    return;
+  }
+  event.preventDefault();
+  if (settingsOpen()) {
+    closeSettings();
+  } else {
     hide();
   }
 });
 
+elements.settings.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeSettings();
+    return;
+  }
+  if (event.key === "Enter") {
+    event.stopPropagation();
+    if (event.target.matches("input")) {
+      event.preventDefault();
+      saveSettings();
+    }
+  }
+});
+
 elements.root.addEventListener("click", (event) => {
+  if (event.target.closest("#settings-toggle")) {
+    toggleSettings();
+    return;
+  }
+  if (event.target.closest("#settings-close")) {
+    closeSettings();
+    return;
+  }
+  if (event.target.closest("#settings-save")) {
+    saveSettings();
+    return;
+  }
+  if (event.target.closest("#settings-clear")) {
+    clearSettings();
+    return;
+  }
   const scope = event.target.closest("[data-scope]");
   if (scope) {
     ui.scopes[scope.dataset.request] = scope.dataset.scope;
@@ -324,6 +518,12 @@ elements.root.addEventListener("click", (event) => {
   if (event.target.closest("#resume")) {
     resumeAgent();
   }
+});
+
+elements.settingsProvider.addEventListener("change", () => {
+  const selected = elements.settingsProvider.options[elements.settingsProvider.selectedIndex];
+  elements.settingsModel.value = "";
+  elements.settingsModel.placeholder = selected?.dataset?.model ?? llm.default_model;
 });
 
 elements.root.addEventListener("input", (event) => {
@@ -370,6 +570,7 @@ async function boot() {
 
   const payload = await invoke("ready");
   icons = payload.icons;
+  applySettings(payload.settings);
   model = reduce(model, { kind: "ready", payload });
   render();
   elements.prompt.focus();

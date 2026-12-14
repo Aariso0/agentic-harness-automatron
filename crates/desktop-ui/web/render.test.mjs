@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   MAX_ROWS,
@@ -9,6 +10,61 @@ import {
   statusView,
   visualState,
 } from "./render.js";
+
+const STYLES = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+
+function declarations(selector) {
+  const match = STYLES.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`));
+  assert.ok(match, `missing rule ${selector}`);
+  return match[1];
+}
+
+test("ac13 the palette fills the window with the footer at the bottom", () => {
+  assert.match(declarations("html,\\s*body"), /height:\s*100%/);
+  assert.match(declarations("\\.workspace"), /flex:\s*1/);
+});
+
+test("ac13 the panel is opaque without a window blur", () => {
+  const surface = declarations(":root").match(/--surface:\s*rgba\([^;]*?,\s*(0?\.\d+)\)/);
+  assert.ok(surface, "missing --surface");
+  assert.ok(Number(surface[1]) >= 0.9, `surface alpha ${surface[1]} is too transparent`);
+  assert.doesNotMatch(STYLES, /backdrop-filter/);
+});
+
+test("ac14 chat start turns the palette blue and clears the old answer", () => {
+  const idle = { ...initialModel(), state: "idle", label: "Idle", tone: "red", answer: "old" };
+  const model = reduce(idle, { kind: "chat-start", payload: { provider: "OpenAI" } });
+  assert.equal(model.state, "working");
+  assert.equal(model.tone, "blue");
+  assert.match(model.detail, /OpenAI/);
+  assert.equal(model.answer, "");
+});
+
+test("ac14 chat complete restores the previous status and shows the reply", () => {
+  const idle = { ...initialModel(), state: "idle", label: "Idle", tone: "red", connected: true };
+  const working = reduce(idle, { kind: "chat-start", payload: { provider: "Anthropic" } });
+  const done = reduce(working, {
+    kind: "chat-complete",
+    payload: { text: "hello from the model", status: statusView(idle) },
+  });
+  assert.equal(done.state, "idle");
+  assert.equal(done.tone, "red");
+  assert.equal(done.answer, "hello from the model");
+  assert.equal(done.complete, true);
+});
+
+test("ac14 chat error restores the status and records the failure", () => {
+  const idle = { ...initialModel(), state: "idle", label: "Idle", tone: "red", connected: true };
+  const working = reduce(idle, { kind: "chat-start", payload: { provider: "OpenRouter" } });
+  const failed = reduce(working, {
+    kind: "chat-error",
+    payload: { message: "invalid api key", status: statusView(idle) },
+  });
+  assert.equal(failed.state, "idle");
+  assert.equal(failed.tone, "red");
+  assert.equal(failed.rows.at(-1).kind, "error");
+  assert.equal(failed.rows.at(-1).detail, "invalid api key");
+});
 
 test("ac1 every daemon state maps to one visual status", () => {
   assert.deepEqual(visualState("Idle"), { state: "idle", label: "Idle", tone: "red" });

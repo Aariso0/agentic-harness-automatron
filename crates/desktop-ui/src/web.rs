@@ -1,5 +1,6 @@
 use crate::brand;
 use crate::consent::ConsentDraft;
+use crate::llm::LlmSettingsView;
 use crate::protocol::{ConsentRequestData, Scope};
 use crate::status::StatusView;
 use serde::Serialize;
@@ -39,6 +40,7 @@ pub struct ReadyPayload {
     pub consents: ConsentList,
     pub stopped: bool,
     pub connected: bool,
+    pub settings: LlmSettingsView,
 }
 
 pub fn icons() -> IconSet {

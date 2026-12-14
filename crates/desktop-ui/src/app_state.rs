@@ -1,5 +1,6 @@
 use crate::client::{ClientEvent, ClientHandle};
 use crate::consent::ConsentQueue;
+use crate::llm::{self, LlmSettingsView, LlmState, Provider};
 use crate::protocol::{HarnessEvent, Scope, UiCommand};
 use crate::status::{StatusModel, StatusView, VisualState};
 use crate::tray;
@@ -14,6 +15,7 @@ pub struct AppState {
     pub consents: Mutex<ConsentQueue>,
     pub icons: IconSet,
     pub tray: Mutex<Option<tray::TrayHandles>>,
+    pub llm: Mutex<LlmState>,
 }
 
 impl AppState {
@@ -24,6 +26,7 @@ impl AppState {
             consents: Mutex::new(ConsentQueue::default()),
             icons: web::icons(),
             tray: Mutex::new(None),
+            llm: Mutex::new(LlmState::load()),
         }
     }
 
@@ -207,6 +210,46 @@ pub fn submit_prompt(state: State<'_, AppState>, text: String) -> Result<(), Str
 }
 
 #[tauri::command]
+pub fn llm_settings(state: State<'_, AppState>) -> LlmSettingsView {
+    state
+        .llm
+        .lock()
+        .map(|llm| llm.view())
+        .unwrap_or_else(|_| LlmState::default().view())
+}
+
+#[tauri::command]
+pub fn save_llm_settings(
+    state: State<'_, AppState>,
+    provider: String,
+    model: Option<String>,
+    api_key: String,
+) -> Result<LlmSettingsView, String> {
+    let provider = Provider::parse(&provider).ok_or("unknown provider")?;
+    let mut llm = state.llm.lock().map_err(|_| "settings lock poisoned")?;
+    llm.save(provider, model.as_deref().unwrap_or_default(), &api_key)
+}
+
+#[tauri::command]
+pub fn clear_llm_settings(state: State<'_, AppState>) -> Result<LlmSettingsView, String> {
+    let mut llm = state.llm.lock().map_err(|_| "settings lock poisoned")?;
+    Ok(llm.clear())
+}
+
+#[tauri::command]
+pub async fn chat_prompt(state: State<'_, AppState>, text: String) -> Result<String, String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("prompt is empty".to_string());
+    }
+    let settings = {
+        let llm = state.llm.lock().map_err(|_| "settings lock poisoned")?;
+        llm.settings().ok_or("no api key configured")?
+    };
+    llm::complete(&settings, &text).await
+}
+
+#[tauri::command]
 pub fn answer_consent(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -275,11 +318,17 @@ pub fn ready(state: State<'_, AppState>) -> ReadyPayload {
         .unwrap_or(ConsentList {
             requests: Vec::new(),
         });
+    let settings = state
+        .llm
+        .lock()
+        .map(|llm| llm.view())
+        .unwrap_or_else(|_| LlmState::default().view());
     ReadyPayload {
         stopped: status.state == VisualState::Stopped,
         connected: status.state != VisualState::Offline,
         status,
         icons: state.icons.clone(),
         consents,
+        settings,
     }
 }
