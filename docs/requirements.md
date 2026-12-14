@@ -367,9 +367,15 @@ never renumbered.
   consecutive failures, then asks.
 - **R25.2** Kill cancels in-flight work in under 500 ms.
 - **R25.3** A denied consent is a normal branch, not a crash or a retry.
-- **R25.4** The provider key is never written to disk; no key means local-only
-  mode with a clear state.
+- **R25.4** The provider key is stored only in the OS keyring — never in a
+  project-owned file, log, event payload, or harness process; no key means
+  local-only mode with a clear state.
 - **R25.5** Tool arguments are validated against the live schema before dispatch.
+- **R25.6** A saved key routes prompts to the selected provider: the palette
+  turns blue while waiting, then shows the reply and restores the previous
+  status.
+- **R25.7** A provider failure is a typed error: its message is shown with the
+  key redacted, and the previous status and tone return.
 
 ## R26 — Local grounding
 
@@ -407,6 +413,7 @@ never renumbered.
 | R23 | `crates/sandbox/tests/escape_suite.rs` | `sandbox` |
 | R24 | `crates/desktop-session/tests/isolation.rs` | `desktop-session` |
 | R25 | `crates/agent/tests/loop_conformance.rs` | `agent` |
+| R25.4, R25.6, R25.7 | `crates/desktop-ui/src/llm.rs`, `crates/desktop-ui/web/render.test.mjs` | `desktop-ui` |
 | R26 | `crates/model-runtime/tests/eval_set.rs` | `model-runtime` |
 | R27 | `crates/voice/tests/local_audio.rs` | `voice` |
 | R28 | `packaging/tests/clean-vm.sh` | `packaging` |

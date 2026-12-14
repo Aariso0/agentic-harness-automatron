@@ -65,8 +65,9 @@ Dependabot policy is recorded in
 ## Major Rust dependencies
 
 The table lists direct dependencies and their resolved versions. Unless a row
-says otherwise, the version comes from the root `Cargo.lock`. The Tauri rows and
-`tauri-build` resolve from `crates/desktop-ui/Cargo.lock`. The desktop UI lock
+says otherwise, the version comes from the root `Cargo.lock`. The Tauri rows,
+`tauri-build`, `reqwest`, and `keyring` resolve from
+`crates/desktop-ui/Cargo.lock`. The desktop UI lock
 resolves `serde` 1.0.230 and `serde_json` 1.0.157. Third-party notices are in
 [`../THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
 
@@ -90,6 +91,8 @@ resolves `serde` 1.0.230 and `serde_json` 1.0.157. Third-party notices are in
 | `tauri-plugin-single-instance` | `2` | `2.5.5` | `--toggle` reaches the running instance |
 | `tauri-plugin-global-shortcut` | `2.4` | `2.4.1` | X11-only `Alt+Space` summon |
 | `image` | `0.25`, PNG only | `0.25.10` | Brand PNG decode for tray icons |
+| `reqwest` | `0.13` | `0.13.5` | Provider HTTP calls from the desktop UI; rustls with aws-lc-rs |
+| `keyring` | `4.2` | `4.2.0` | OS keyring storage for the provider key; Secret Service on Linux |
 | `tray-icon` | via `tauri` | `0.25.1` | Linux tray backend |
 
 `thiserror` also appears at `2.0.21` transitively through `rmcp`. The direct

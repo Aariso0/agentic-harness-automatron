@@ -263,6 +263,36 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-14 — The palette stays usable, and takes a provider key
+
+- The palette stopped hiding itself on focus loss and became 96% opaque with no
+  `backdrop-filter`; the footer is pinned to the bottom of the window. On the
+  Linux target a compositor can move focus to a tray menu, and a window cannot
+  blur the desktop behind it, so the Raycast dismissal and frost patterns were
+  unusable. See
+  [D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md).
+- A settings pane now takes an OpenAI, Anthropic, or OpenRouter key, a model, and
+  a provider choice. The key is stored through the `keyring` crate at the
+  `automatron` / `planner` coordinates the planner card already names; the
+  `secret-tool` subprocess prototype was removed. Without a keyring the key is
+  session-only and the pane says so.
+- With a key saved, a prompt is one provider HTTP call from the UI process. The
+  palette turns blue while waiting, then shows the reply or a redacted typed
+  error and restores the previous status. The harness still never sees the key.
+  See
+  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md).
+- R25.4 was rewritten to require the keyring and forbid every other sink.
+  R25.6 and R25.7 add the provider reply and typed-error restore.
+- `scripts/states.sh` captures red Idle, blue Working, and grey Stopped/Offline
+  in headless Chrome and asserts the painted dot pixel, so the four states can be
+  reviewed by a bot from screenshots instead of by eye. `docs/testing.md` has the
+  prompt to give the reviewer.
+- `scripts/check-tree.sh` now prunes `target/`: the new TLS dependency vendors
+  `.h` files under `crates/desktop-ui/target`, and the retired-source scan was
+  treating build output as source.
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated

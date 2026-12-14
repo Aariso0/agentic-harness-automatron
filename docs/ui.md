@@ -27,8 +27,16 @@ webview (web/)                     Rust process                        daemon
 ```
 
 The window is 680 px wide, content-driven up to 520 px, frameless, transparent,
-always on top, centred, and hidden at launch. It has no taskbar entry. Close,
-Escape, and losing focus hide it; the tray is the way back. Quit is the only exit.
+always on top, centred, and hidden at launch. It has no taskbar entry. Close and
+Escape hide it; losing focus does not, because a Wayland compositor or a tray
+menu can take focus mid-interaction. The tray is the way back. Quit is the only
+exit.
+
+The panel is 96% opaque and does not use a backdrop blur. A Linux window cannot
+blur the desktop behind it, so a frosted panel would let every bright window show
+through. The workspace fills the window, which keeps the keycap footer at the
+bottom. [D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md)
+records why.
 
 ---
 
@@ -47,9 +55,10 @@ brand tone, the ambient tint, the tray icon, and the header label.
 
 Red means the agent is idle and can accept a prompt. Blue means it is working.
 Grey means stopped, offline, errored, or unknown. Grey is never labelled Idle and
-never uses the idle red brand. The tray uses the same mapping: the red and blue
-logos are embedded from `assets/`, the grey variant is a neutral tint of the red
-logo, and the tooltip carries the label plus the latest detail.
+never uses the idle red brand. A provider request reuses the Working blue while
+it waits, then returns to the previous status. The tray uses the same mapping:
+the red and blue logos are embedded from `assets/`, the grey variant is a neutral
+tint of the red logo, and the tooltip carries the label plus the latest detail.
 
 The renderer receives `harness://status` with `{state, label, detail, tone}` and
 `harness://control` with `{stopped, connected}`. Consent requests arrive on
@@ -128,6 +137,42 @@ All daemon text is inserted with `textContent`, never `innerHTML`.
 
 ---
 
+## LLM settings
+
+The gear button opens a settings pane inside the palette. It carries three
+fields — provider (OpenAI, Anthropic, OpenRouter), model, and API key — plus Save,
+Clear, and a one-line status. The model field falls back to the provider default
+when blank, and the placeholder follows the selected provider.
+
+The key lives in the OS keyring, not in a file the UI owns. The entry is
+`automatron` / `planner`, the same coordinates `modules/agent.md` specifies, and
+its value is a JSON blob with the provider, the model, and the key. The Secret
+Service (GNOME Keyring, KWallet, or KeePassXC with its Secret Service bridge)
+encrypts it at rest and owns the unlock policy. If no keyring is available the
+key is held in memory for the session only, and the pane says so instead of
+claiming a save. Clear deletes the keyring entry and returns the UI to local
+demo mode. The view passed to the renderer (`LlmSettingsView`) has
+`has_key`/`persisted` booleans and never the key itself, so no key can reach the
+webview, an event payload, or a log line. [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)
+records why the UI process owns this rather than the harness.
+
+With a key saved, Enter on a prompt is a provider request instead of the daemon
+demo. The palette turns blue (the same Working tone the daemon uses) while the
+call is in flight, then shows the reply in the answer area and returns to the
+previous status and tone. A provider failure is shown as text with the same
+restore; a 401, a timeout, a non-JSON body, and an empty reply all arrive as
+messages, never as a silent empty answer. The request is one HTTP call from the
+UI process: `/v1/chat/completions` for OpenAI and OpenRouter,
+`/v1/messages` for Anthropic. The key is sent only on that request, and error
+text is redacted against the key before it reaches the UI.
+
+The harness and the daemon never see the key or the provider call. That keeps
+the trust boundary in `modules/agent.md` intact while the agent crate does not
+exist yet; when it lands, the planner call moves into the agent process and the
+UI becomes a settings surface over the same keyring entry.
+
+---
+
 ## Summoning and tray
 
 The tray is the guaranteed summon path, plus an X11-only best-effort
@@ -163,12 +208,16 @@ a tray is not a crash.
 | `src/brand.rs` | PNG decode, background removal, crop, resize, tint, tooltip |
 | `src/tray.rs` | Tray icon and menu wiring |
 | `src/app_state.rs` | Shared model, fan-out, Tauri commands |
+| `src/llm.rs` | Providers, keyring bridge, request builders, reply parsing, redaction |
 | `src/web.rs` | Embedded assets and webview payload types |
 | `web/` | Palette markup, styles, renderer model, IPC wiring, font |
 | `tests/` | Socket round trip and endpoint/spawn contracts |
 | `scripts/test.sh` | Rust + Node + format + lint + tree check |
 | `scripts/check-tree.sh` | Fails on retired UI references or sources |
 | `scripts/capture.sh` | Builds, toggles the palette, and takes a screenshot |
+| `scripts/states.sh` | Captures the four visual states in headless Chrome |
+| `scripts/states.mjs` | Drives Chrome over CDP and reads computed styles |
+| `scripts/states_check.py` | Asserts tone, label, painted dot pixel, and no scroll |
 
 ---
 
@@ -200,6 +249,11 @@ workspace suite; see [`testing.md`](testing.md).
 the screen with `grim` (Wayland) or `gnome-screenshot` (X11). It is a manual
 visual check, not part of the gate.
 
+`scripts/states.sh` runs headless Chrome against the renderer with a mock Tauri
+bridge and checks red Idle, blue Working, grey Stopped, and grey Offline from the
+painted pixels; see [`testing.md`](testing.md) for the report and the reviewer
+prompt.
+
 ---
 
 ## Limits
@@ -209,9 +263,16 @@ visual check, not part of the gate.
 - The global hotkey is X11-only. Wayland relies on the tray and `--toggle`.
 - The palette does not persist conversations, play audio, show notifications, or
   render the agent desktop.
+- A saved provider key needs a running Secret Service collection; without one the
+  key lasts for the session and the pane says so. The keyring holds the key, so
+  the UI process no longer needs it in a config file.
+- The provider call runs from the UI process and is billed to the operator's
+  provider account. It is sent only while a key is saved and a prompt is
+  submitted.
 - Tray availability depends on a StatusNotifier/AppIndicator host. Without one
   the palette still runs, but summoning is limited to launching the binary again
   or `--toggle`.
 - The decision records are [D38](decisions/0038-the-desktop-client-is-a-clean-room-tauri-palette.md),
-  [D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md), and
-  decision record 0040.
+  [D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md),
+  decision record 0040, and
+  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md).

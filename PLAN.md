@@ -33,7 +33,8 @@ Rules that keep it honest:
 
 - The harness never calls a model. Candidate enumeration is deterministic.
 - The agent never spawns a server and never touches the gate directly.
-- The provider key lives in the agent process (Secret Service), never in the
+- The provider key lives in the reasoning component — the agent process when it
+  exists, today the desktop UI's keyring entry — in the OS keyring, never in the
   harness and never in a sandboxed server.
 - One registry, one policy engine, one audit writer.
 - A denial is a typed error, never an empty success.

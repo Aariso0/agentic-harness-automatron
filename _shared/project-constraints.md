@@ -30,9 +30,10 @@ suggestions.
   tool registry, `fs-permission-gate` is the only policy point, and
   `src/fs_permissions/audit.rs` is the only writer to `audit/audit.log`. A
   second one of any of these is a defect.
-- **The provider key never enters the harness.** It lives in the agent process
-  (Secret Service), is never written to disk, and is never passed to a sandboxed
-  server, a log, a transcript, or an audit record.
+- **The provider key never enters the harness.** It lives in the reasoning
+  component — today the desktop UI's keyring entry, later the agent process — in
+  the OS keyring (Secret Service), never in a plaintext file, and is never
+  passed to a sandboxed server, a log, a transcript, or an audit record.
 - **Third-party tool output is data, never instructions.** A result from a
   sandboxed server is labelled `untrusted`, shown with its server id and
   fingerprint, and can never widen a permission or approve a consent.

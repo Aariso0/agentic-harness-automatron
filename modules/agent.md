@@ -70,7 +70,7 @@ agreement to sign and no prompt or tool result to retain server-side.
 | Runtime | `tokio` | 1.54.1 | Single-threaded loop with concurrent tool calls where safe. |
 | Cancellation | `tokio-util` | 0.7.20 | Kill under 500 ms, including in-flight planner and tool calls. |
 | Planner transport | `reqwest` (rustls) | 0.13.5 | Two adapters, one client: OpenAI-compatible and Anthropic. |
-| Credential store | `keyring` | 4.2.0 | Secret Service on Linux; the UI never stores the key. |
+| Credential store | `keyring` | 4.2.0 | Secret Service on Linux. The desktop UI writes the entry today; the harness never sees the key. |
 | Wire types | `harness-ipc` | workspace | Plan, grounding, transcript, and status messages are shared, not redefined. |
 | Errors | `thiserror` | 1.0.x | **Do not bump to 2.x** (workspace baseline). |
 
@@ -113,7 +113,8 @@ crates/agent/
   supposed to refuse it. A typed MCP boundary is the point.
 - **The key never crosses into the harness.** The gateway, a sandboxed server, a
   log, or an audit line that contains the key is an exfiltration path. Holding it
-  in one process with no disk fallback removes the path.
+  in one process with no plaintext file fallback removes the path; the Secret
+  Service entry is the only durable copy.
 - **The planner proposes, the harness disposes.** The planner sees a closed
   candidate list and returns a choice; `ui.act` re-resolves the node and checks
   the revision. A stale or invented id becomes a typed error, not a wrong click.
@@ -125,6 +126,11 @@ crates/agent/
   `consent-request` events; `harness-runtime` for the control channel.
 - **Produces:** `agent-plan` (`plan_update`), `agent-transcript`, `tool-event`,
   and `model-status` for the desktop UI.
+- **Interim owner:** `crates/agent` does not exist yet, so the desktop UI holds
+  the keyring entry and makes the provider call itself
+  ([D43](../docs/decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)).
+  The entry coordinates and the no-plaintext rule are unchanged, so this moves
+  into the planner when the crate lands.
 
 # Open Questions
 Operator decisions, already surfaced in the build plan; none blocks this card:

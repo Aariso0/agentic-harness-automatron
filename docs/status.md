@@ -19,12 +19,14 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP server (`crates/mcp`) | Built. `rmcp` stdio server, stateless client of the daemon |
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
-| Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state tests plus renderer tests |
+| Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state/LLM tests plus renderer tests. Settings pane and direct provider call are new; the key lives in the OS keyring |
 | Packaging | Release pipeline targets deb, rpm, AppImage, tar.gz and zip from the Tauri UI. The published `0.1.0` preview predates the UI replacement |
 
-`cargo test --workspace --all-targets --locked` reported 194 passed and 0 failed
-on 2026-12-11. The desktop UI adds 40 Rust tests and 11 renderer tests; the
-command is in [`testing.md`](testing.md). The release workflow ran the full
+`cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
+on 2026-12-14. The desktop UI adds 55 Rust tests (51 unit, one of them ignored,
+plus 4 integration) and 18 renderer tests; the command is in
+[`testing.md`](testing.md). The live provider call and the four-state screenshot
+check are manual or headless, not part of the gate. The release workflow ran the full
 suites and published `v0.1.0` on 2026-12-10, before the UI replacement. The
 packaging contract is in [`release.md`](release.md).
 
@@ -78,6 +80,13 @@ These are unresolved and make the documents that depend on them provisional.
 - The desktop UI needs the WebKitGTK ABI, GTK, and a tray host at run time; the
   versions are in [`stack.md`](stack.md). Without a StatusNotifier/AppIndicator
   host the palette runs but cannot be summoned from a tray.
+- A saved provider key needs a running Secret Service collection; otherwise the
+  key is session-only. The live call from settings to a provider reply needs a
+  real key and network, so the suite proves request shape, parsing, and the
+  renderer transitions instead. The ignored keyring test asserts the read/write/
+  clear path against the real keyring.
+- `THIRD_PARTY_LICENSES/` covers only the root `Cargo.lock`. The desktop UI's
+  Tauri, `reqwest`, `keyring`, and bionic TLS dependencies are not listed there.
 - The absolute permission floor is measured against `rullama-permission`
   0.12.0. Do not bump it without re-measuring. See
   [D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).

@@ -14,7 +14,8 @@ Three processes make the product:
    calls a model.
 2. **`automatron-agent`** — the reasoner. Owns the agent loop, the planner
    adapters, the local decision grounder, and the MCP client. It holds the
-   provider key; the harness never sees it.
+   provider key; the harness never sees it. Until the crate exists, the desktop
+   UI holds the keyring entry.
 3. **`automatron-ui`** (`crates/desktop-ui`) — the operator surface. A Tauri
    palette that shows state, streams the answer and activity, answers consent
    requests, and carries the emergency stop. The tray is always present: red when

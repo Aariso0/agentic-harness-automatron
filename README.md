@@ -100,7 +100,9 @@ built; see [`docs/status.md`](docs/status.md).
    calls a model.
 2. **`automatron-agent`** — the reasoner. Owns the agent loop, the planner
    adapters, the local closed-candidate grounder, and the MCP client. The
-   provider key lives here, never in the harness. Designed, not built.
+   provider key lives here, never in the harness. Designed, not built; until it
+   exists, the desktop UI holds the keyring entry and makes the provider call
+   ([D43](docs/decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)).
 3. **`automatron-ui` (`crates/desktop-ui`)** — the operator surface. A Tauri
    palette that shows the daemon state, streams the answer and tool feed, answers
    consent requests, and carries the emergency stop. The tray is always present:
