@@ -300,14 +300,37 @@ stateless client of the daemon and does not spawn it.
 
 ### Desktop UI
 
-The palette is a separate Cargo workspace so root CI stays GUI-free. Build the
-harness first if the UI should spawn it:
+The palette is a separate Cargo workspace so root CI stays GUI-free. On a fresh
+clone, install the webview and tray libraries first (Debian/Ubuntu names; the
+versions are in [`docs/stack.md`](docs/stack.md)):
 
 ```bash
+sudo apt install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev librsvg2-dev libgtk-3-dev libxdo-dev libssl-dev
 cargo build --bin automatron-harness
-cd crates/desktop-ui
-cargo run
 ```
+
+Then run the daemon and the palette in two terminals:
+
+```bash
+# terminal 1
+./target/debug/automatron-harness \
+  --pipe-name /tmp/automatron-harness.sock \
+  --ui-backend fixture
+
+# terminal 2
+cd crates/desktop-ui
+cargo run -- --no-spawn --socket /tmp/automatron-harness.sock
+```
+
+The UI does not build or spawn the harness from `crates/desktop-ui/target`; it
+looks for a sibling `automatron-harness` next to its own binary. `--no-spawn`
+plus the explicit socket is the reliable fresh-clone path. If the palette starts
+hidden, use the tray icon, `Alt+Space` on X11, or
+`cargo run -- --toggle`.
+
+Without a provider key, prompts return the fixture demo. Open the gear to paste
+an OpenAI, Anthropic, or OpenRouter key; see [`docs/ui.md`](docs/ui.md#llm-settings).
 
 The crate's full gate is `sh crates/desktop-ui/scripts/test.sh`. Details,
 endpoints, and limits are in [`docs/ui.md`](docs/ui.md).

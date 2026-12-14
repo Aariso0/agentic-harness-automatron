@@ -223,16 +223,39 @@ a tray is not a crash.
 
 ## Run and test
 
-Build the harness first if the UI should spawn it:
+A fresh clone needs the webview and tray libraries before the palette can
+build: `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`,
+`librsvg2-dev`, `libgtk-3-dev`, `libxdo-dev`, and `libssl-dev` on
+Debian/Ubuntu, plus `build-essential` and `pkg-config`. Versions are in
+[`stack.md`](stack.md).
+
+Build the harness first:
 
 ```sh
 cargo build --bin automatron-harness
-cd crates/desktop-ui
-cargo run
 ```
 
-Use `cargo run -- --no-spawn --socket /tmp/automatron-harness.sock` to attach to a
-harness you started yourself. `--toggle` shows or hides the running instance.
+Then run the daemon and the palette in two terminals:
+
+```sh
+# terminal 1
+./target/debug/automatron-harness \
+  --pipe-name /tmp/automatron-harness.sock \
+  --ui-backend fixture
+
+# terminal 2
+cd crates/desktop-ui
+cargo run -- --no-spawn --socket /tmp/automatron-harness.sock
+```
+
+The UI spawns a harness only when one sits beside its own binary
+(`crates/desktop-ui/target/debug/automatron-harness`), which a fresh clone does
+not produce. It finds a live harness through `--socket`,
+`AUTOMATRON_HARNESS_SOCKET`, `$XDG_RUNTIME_DIR/automatron/ui.sock`, or the
+default `/tmp/automatron-harness.sock`; with none live and no sibling binary, the
+palette opens Offline. `--no-spawn` with the explicit socket is the reliable
+fresh-clone path. `--toggle` shows or hides a running instance, and the tray is
+the summon path on Wayland.
 
 The crate's full gate:
 
