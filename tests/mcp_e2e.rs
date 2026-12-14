@@ -27,7 +27,14 @@ use rmcp::ServiceExt;
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 fn temp_socket_path() -> String {
-    std::env::temp_dir()
+    // macOS uses a deeply nested per-user temp directory. Combined with the
+    // socket filename, it can exceed sockaddr_un's path limit.
+    let temp_dir = if cfg!(target_os = "macos") {
+        std::path::PathBuf::from("/tmp")
+    } else {
+        std::env::temp_dir()
+    };
+    temp_dir
         .join(format!("automatron-mcp-e2e-{}.sock", uuid::Uuid::new_v4()))
         .to_string_lossy()
         .to_string()
