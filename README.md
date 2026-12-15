@@ -11,13 +11,14 @@ It is **not** the agent. It does not plan, reason, rank, or summarise. That work
 belongs to the controller, which runs in its own process. The harness only
 exposes primitives and enforces the boundary.
 
-**Status:** `0.1.0` unsigned Linux preview, published 2026-12-10. The desktop
-client is now `automatron-ui`, a clean-room Tauri palette at
-[`crates/desktop-ui`](crates/desktop-ui); the published `0.1.0` artifacts predate
-that replacement. The verified state of the tree, including which modules are
-built and what remains open, is [`docs/status.md`](docs/status.md). The design
-blueprints are the module cards under [`modules/`](modules/CONTEXT.md). The
-contracts are [`docs/requirements.md`](docs/requirements.md); where documents
+**Status:** `0.1.1` in this tree (unreleased). The latest published preview is
+`v0.1.0` (2026-12-10, unsigned Linux). The desktop client is now `automatron-ui`,
+a clean-room Tauri palette at [`crates/desktop-ui`](crates/desktop-ui); the
+published `0.1.0` artifacts predate that replacement. The verified state of the
+tree, including which modules are built and what remains open, is
+[`docs/status.md`](docs/status.md). The design blueprints are the module cards
+under [`modules/`](modules/CONTEXT.md). The contracts are
+[`docs/requirements.md`](docs/requirements.md); where documents
 disagree, the requirements win.
 
 ---

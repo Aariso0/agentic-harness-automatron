@@ -20,14 +20,15 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
 | Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state/LLM tests plus renderer tests. Settings pane and direct provider call are new; the key lives in the OS keyring |
-| Packaging | Release pipeline targets deb, rpm, AppImage, tar.gz and zip from the Tauri UI. The published `0.1.0` preview predates the UI replacement |
+| Packaging | Release pipeline targets deb, rpm, AppImage, tar.gz and zip from the Tauri UI. `release.toml` is `0.1.1`; the latest published preview is `v0.1.0` (2026-12-10), which predates the UI replacement |
 
 `cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
 on 2026-12-14. The desktop UI adds 55 Rust tests (51 unit, one of them ignored,
 plus 4 integration) and 18 renderer tests; the command is in
 [`testing.md`](testing.md). The live provider call and the four-state screenshot
 check are manual or headless, not part of the gate. The release workflow ran the full
-suites and published `v0.1.0` on 2026-12-10, before the UI replacement. The
+suites and published `v0.1.0` on 2026-12-10, before the UI replacement. Bumping
+`release.toml` to `0.1.1` has not been released yet. The
 packaging contract is in [`release.md`](release.md).
 
 ---
