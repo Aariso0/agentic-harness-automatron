@@ -139,32 +139,34 @@ All daemon text is inserted with `textContent`, never `innerHTML`.
 
 ## LLM settings
 
-The gear button opens a settings pane inside the palette. It carries three
-fields — provider (OpenAI, Anthropic, OpenRouter), model, and API key — plus Save,
-Clear, and a one-line status. The model field falls back to the provider default
-when blank, and the placeholder follows the selected provider.
+The gear button opens a settings pane inside the palette. It carries provider
+(OpenAI, Anthropic, OpenRouter, OpenAI-compatible), model, API key, and (for
+OpenAI-compatible) a Base URL, plus Save, Clear, and a one-line status. The model
+field falls back to the provider default when blank, except OpenAI-compatible
+where the model is required.
 
-The key lives in the OS keyring, not in a file the UI owns. The entry is
+The settings live in the OS keyring, not in a file the UI owns. The entry is
 `automatron` / `planner`, the same coordinates `modules/agent.md` specifies, and
-its value is a JSON blob with the provider, the model, and the key. The Secret
+its value is a JSON blob with the provider, model, key, and base URL. The Secret
 Service (GNOME Keyring, KWallet, or KeePassXC with its Secret Service bridge)
 encrypts it at rest and owns the unlock policy. If no keyring is available the
-key is held in memory for the session only, and the pane says so instead of
+settings are held in memory for the session only, and the pane says so instead of
 claiming a save. Clear deletes the keyring entry and returns the UI to local
-demo mode. The view passed to the renderer (`LlmSettingsView`) has
-`has_key`/`persisted` booleans and never the key itself, so no key can reach the
-webview, an event payload, or a log line. [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)
+demo mode. The view passed to the renderer (`LlmSettingsView`) carries
+`has_key`/`configured`/`persisted` and never the key itself, so no key can reach
+the webview, an event payload, or a log line. [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)
 records why the UI process owns this rather than the harness.
 
-With a key saved, Enter on a prompt is a provider request instead of the daemon
-demo. The palette turns blue (the same Working tone the daemon uses) while the
-call is in flight, then shows the reply in the answer area and returns to the
-previous status and tone. A provider failure is shown as text with the same
+With a configured provider, Enter on a prompt is a provider request instead of
+the daemon demo. OpenAI, Anthropic, and OpenRouter require a key. OpenAI-compatible
+requires a base URL and model and may omit the key for local no-auth endpoints; in
+that case the UI posts to `<base_url>/chat/completions` (or uses the URL as-is
+when it already ends with `/chat/completions`) without an Authorization header.
+The palette turns blue while the call is in flight, then shows the reply and
+returns to the previous status. A provider failure is shown as text with the same
 restore; a 401, a timeout, a non-JSON body, and an empty reply all arrive as
-messages, never as a silent empty answer. The request is one HTTP call from the
-UI process: `/v1/chat/completions` for OpenAI and OpenRouter,
-`/v1/messages` for Anthropic. The key is sent only on that request, and error
-text is redacted against the key before it reaches the UI.
+messages, never as a silent empty answer. The key, when present, is sent only on
+that request, and error text is redacted against the key before it reaches the UI.
 
 The harness and the daemon never see the key or the provider call. That keeps
 the trust boundary in `modules/agent.md` intact while the agent crate does not
@@ -286,12 +288,12 @@ prompt.
 - The global hotkey is X11-only. Wayland relies on the tray and `--toggle`.
 - The palette does not persist conversations, play audio, show notifications, or
   render the agent desktop.
-- A saved provider key needs a running Secret Service collection; without one the
-  key lasts for the session and the pane says so. The keyring holds the key, so
-  the UI process no longer needs it in a config file.
+- Saved provider settings need a running Secret Service collection; without one
+  they last for the session and the pane says so. The keyring holds the settings,
+  so the UI process no longer needs them in a config file.
 - The provider call runs from the UI process and is billed to the operator's
-  provider account. It is sent only while a key is saved and a prompt is
-  submitted.
+  provider account (or to a local compatible endpoint). It is sent only while a
+  provider is configured and a prompt is submitted.
 - Tray availability depends on a StatusNotifier/AppIndicator host. Without one
   the palette still runs, but summoning is limited to launching the binary again
   or `--toggle`.

@@ -19,7 +19,7 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP server (`crates/mcp`) | Built. `rmcp` stdio server, stateless client of the daemon |
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
-| Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state/LLM tests plus renderer tests. Settings pane and direct provider call are new; the key lives in the OS keyring |
+| Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state/LLM tests plus renderer tests. Settings pane and direct provider call are new; keys/settings live in the OS keyring (OpenAI, Anthropic, OpenRouter, OpenAI-compatible) |
 | Packaging | Release pipeline targets deb, rpm, AppImage, tar.gz and zip from the Tauri UI. `release.toml` is `0.1.1`; the latest published preview is `v0.1.0` (2026-12-10), which predates the UI replacement |
 
 `cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed

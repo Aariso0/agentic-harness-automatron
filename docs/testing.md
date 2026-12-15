@@ -128,9 +128,11 @@ machine-checkable half of the same contract.
 
 ### LLM settings and a live reply
 
-The gear button opens the settings pane. Provider, model, and key are the
-inputs; Save writes the key to the OS keyring and Clear removes it. With a key
-saved, Enter on a prompt calls the provider from the UI process.
+The gear button opens the settings pane. Provider, model, key, and (for
+OpenAI-compatible) base URL are the inputs; Save writes the settings to the OS
+keyring and Clear removes them. With a configured provider, Enter on a prompt
+calls the provider from the UI process. OpenAI-compatible allows an empty key for
+local endpoints but requires a base URL and model.
 
 Manual check on a real display:
 
@@ -151,7 +153,8 @@ Start a harness on that socket with `--ui-backend fixture`, then verify:
 6. The gear opens settings. Paste a provider key and Save. The pane reports
    "Saved to the system keyring." and the key field is empty again. Without a
    keyring it reports "Saved for this session; the system keyring is not
-   available." instead.
+   available." instead. For OpenAI-compatible, enter a base URL and model and
+   leave the key empty to confirm the no-auth local path.
 7. Confirm the entry exists in the same Secret Service. The `keyring` crate
    writes the attributes `service` and `username`, so:
    `secret-tool lookup service automatron username planner` prints the stored

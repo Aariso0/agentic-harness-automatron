@@ -224,16 +224,22 @@ pub fn save_llm_settings(
     provider: String,
     model: Option<String>,
     api_key: String,
+    base_url: Option<String>,
 ) -> Result<LlmSettingsView, String> {
     let provider = Provider::parse(&provider).ok_or("unknown provider")?;
     let mut llm = state.llm.lock().map_err(|_| "settings lock poisoned")?;
-    llm.save(provider, model.as_deref().unwrap_or_default(), &api_key)
+    llm.save(
+        provider,
+        model.as_deref().unwrap_or_default(),
+        &api_key,
+        base_url.as_deref().unwrap_or_default(),
+    )
 }
 
 #[tauri::command]
 pub fn clear_llm_settings(state: State<'_, AppState>) -> Result<LlmSettingsView, String> {
     let mut llm = state.llm.lock().map_err(|_| "settings lock poisoned")?;
-    Ok(llm.clear())
+    llm.clear()
 }
 
 #[tauri::command]
@@ -244,7 +250,7 @@ pub async fn chat_prompt(state: State<'_, AppState>, text: String) -> Result<Str
     }
     let settings = {
         let llm = state.llm.lock().map_err(|_| "settings lock poisoned")?;
-        llm.settings().ok_or("no api key configured")?
+        llm.settings().ok_or("no model configured")?
     };
     llm::complete(&settings, &text).await
 }

@@ -12,6 +12,7 @@ pub enum Provider {
     OpenAi,
     Anthropic,
     OpenRouter,
+    OpenAiCompatible,
 }
 
 impl Provider {
@@ -20,6 +21,9 @@ impl Provider {
             "openai" | "open_ai" => Some(Self::OpenAi),
             "anthropic" => Some(Self::Anthropic),
             "openrouter" | "open_router" => Some(Self::OpenRouter),
+            "openai_compatible" | "openaicompatible" | "openai-compatible" => {
+                Some(Self::OpenAiCompatible)
+            }
             _ => None,
         }
     }
@@ -29,6 +33,7 @@ impl Provider {
             Self::OpenAi => "openai",
             Self::Anthropic => "anthropic",
             Self::OpenRouter => "openrouter",
+            Self::OpenAiCompatible => "openai_compatible",
         }
     }
 
@@ -37,6 +42,7 @@ impl Provider {
             Self::OpenAi => "OpenAI",
             Self::Anthropic => "Anthropic",
             Self::OpenRouter => "OpenRouter",
+            Self::OpenAiCompatible => "OpenAI-compatible",
         }
     }
 
@@ -45,6 +51,7 @@ impl Provider {
             Self::OpenAi => "gpt-6.3-astra",
             Self::Anthropic => "claude-sonnet-5-5",
             Self::OpenRouter => "openrouter/auto",
+            Self::OpenAiCompatible => "",
         }
     }
 
@@ -53,7 +60,20 @@ impl Provider {
             Self::OpenAi => "https://api.openai.com/v1/chat/completions",
             Self::Anthropic => "https://api.anthropic.com/v1/messages",
             Self::OpenRouter => "https://openrouter.ai/api/v1/chat/completions",
+            Self::OpenAiCompatible => "",
         }
+    }
+
+    pub fn needs_model(self) -> bool {
+        matches!(self, Self::OpenAiCompatible)
+    }
+
+    pub fn needs_base_url(self) -> bool {
+        matches!(self, Self::OpenAiCompatible)
+    }
+
+    pub fn needs_key(self) -> bool {
+        !matches!(self, Self::OpenAiCompatible)
     }
 }
 
@@ -86,7 +106,8 @@ impl std::fmt::Debug for ApiKey {
 pub struct LlmSettings {
     pub provider: Provider,
     pub model: String,
-    pub key: ApiKey,
+    pub key: Option<ApiKey>,
+    pub base_url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -95,7 +116,9 @@ pub struct LlmSettingsView {
     pub provider_label: String,
     pub model: String,
     pub default_model: String,
+    pub base_url: String,
     pub has_key: bool,
+    pub configured: bool,
     pub persisted: bool,
 }
 
@@ -104,12 +127,15 @@ struct Stored {
     provider: Provider,
     model: String,
     key: String,
+    #[serde(default)]
+    base_url: String,
 }
 
 pub struct LlmState {
     provider: Provider,
     model: String,
     key: Option<ApiKey>,
+    base_url: String,
     persisted: bool,
 }
 
@@ -120,6 +146,7 @@ impl Default for LlmState {
             provider,
             model: provider.default_model().to_string(),
             key: None,
+            base_url: String::new(),
             persisted: false,
         }
     }
@@ -128,10 +155,11 @@ impl Default for LlmState {
 impl LlmState {
     pub fn load() -> Self {
         match load_keyring() {
-            Some((provider, model, key)) => Self {
-                provider,
-                model: normalize_model(&model, provider),
-                key: Some(key),
+            Some(stored) => Self {
+                model: normalize_model(&stored.model, stored.provider),
+                provider: stored.provider,
+                key: ApiKey::new(&stored.key),
+                base_url: normalize_base_url(&stored.base_url),
                 persisted: true,
             },
             None => Self::default(),
@@ -139,21 +167,29 @@ impl LlmState {
     }
 
     pub fn view(&self) -> LlmSettingsView {
+        let configured = self.is_configured();
         LlmSettingsView {
             provider: self.provider.id().to_string(),
             provider_label: self.provider.label().to_string(),
             model: normalize_model(&self.model, self.provider),
             default_model: self.provider.default_model().to_string(),
-            has_key: self.key.is_some(),
+            base_url: self.base_url.clone(),
+            has_key: self.key.is_some()
+                || (self.provider == Provider::OpenAiCompatible && configured),
+            configured,
             persisted: self.persisted,
         }
     }
 
     pub fn settings(&self) -> Option<LlmSettings> {
-        self.key.as_ref().map(|key| LlmSettings {
+        if !self.is_configured() {
+            return None;
+        }
+        Some(LlmSettings {
             provider: self.provider,
             model: normalize_model(&self.model, self.provider),
-            key: key.clone(),
+            key: self.key.clone(),
+            base_url: self.base_url.clone(),
         })
     }
 
@@ -162,26 +198,59 @@ impl LlmState {
         provider: Provider,
         model: &str,
         api_key: &str,
+        base_url: &str,
     ) -> Result<LlmSettingsView, String> {
-        let key = ApiKey::new(api_key).ok_or_else(|| "api key is empty".to_string())?;
+        let entered = ApiKey::new(api_key);
+        let base_url = normalize_base_url(base_url);
         let model = normalize_model(model, provider);
+        let key = if let Some(value) = entered {
+            Some(value)
+        } else if provider.needs_key() && self.provider == provider {
+            self.key.clone()
+        } else {
+            None
+        };
+        if provider.needs_key() && key.is_none() {
+            return Err("api key is empty".to_string());
+        }
+        if provider.needs_base_url() && base_url.is_empty() {
+            return Err("base url is required for an OpenAI-compatible provider".to_string());
+        }
+        if provider.needs_model() && model.is_empty() {
+            return Err("model is required for an OpenAI-compatible provider".to_string());
+        }
         self.provider = provider;
         self.model = model.clone();
-        self.key = Some(key.clone());
+        self.key = key.clone();
+        self.base_url = base_url.clone();
         let stored = Stored {
             provider,
             model,
-            key: key.expose().to_string(),
+            key: key
+                .as_ref()
+                .map(ApiKey::expose)
+                .unwrap_or_default()
+                .to_string(),
+            base_url,
         };
         self.persisted = store_keyring(&stored).is_ok();
         Ok(self.view())
     }
 
-    pub fn clear(&mut self) -> LlmSettingsView {
+    pub fn clear(&mut self) -> Result<LlmSettingsView, String> {
+        clear_keyring()?;
         self.key = None;
+        self.base_url.clear();
         self.persisted = false;
-        let _ = clear_keyring();
-        self.view()
+        Ok(self.view())
+    }
+
+    fn is_configured(&self) -> bool {
+        let key_ok = !self.provider.needs_key() || self.key.is_some();
+        let base_ok = !self.provider.needs_base_url() || !self.base_url.trim().is_empty();
+        let model_ok =
+            !self.provider.needs_model() || !normalize_model(&self.model, self.provider).is_empty();
+        key_ok && base_ok && model_ok
     }
 }
 
@@ -194,6 +263,30 @@ fn normalize_model(model: &str, provider: Provider) -> String {
     }
 }
 
+fn normalize_base_url(value: &str) -> String {
+    value.trim().trim_end_matches('/').to_string()
+}
+
+fn chat_completions_url(base_url: &str) -> String {
+    let base = normalize_base_url(base_url);
+    let lower = base.to_ascii_lowercase();
+    let marker = "/chat/completions";
+    if let Some(index) = lower.rfind(marker) {
+        let tail = &lower[index + marker.len()..];
+        if tail.is_empty() || tail.starts_with('?') || tail.starts_with('#') {
+            return base;
+        }
+    }
+    format!("{base}/chat/completions")
+}
+
+fn endpoint_for(settings: &LlmSettings) -> String {
+    match settings.provider {
+        Provider::OpenAiCompatible => chat_completions_url(&settings.base_url),
+        _ => settings.provider.endpoint().to_string(),
+    }
+}
+
 struct ProviderRequest {
     headers: Vec<(&'static str, String)>,
     body: serde_json::Value,
@@ -203,7 +296,15 @@ fn build_request(settings: &LlmSettings, prompt: &str) -> ProviderRequest {
     match settings.provider {
         Provider::Anthropic => ProviderRequest {
             headers: vec![
-                ("x-api-key", settings.key.expose().to_string()),
+                (
+                    "x-api-key",
+                    settings
+                        .key
+                        .as_ref()
+                        .map(ApiKey::expose)
+                        .unwrap_or_default()
+                        .to_string(),
+                ),
                 ("anthropic-version", "2026-10-21".to_string()),
             ],
             body: serde_json::json!({
@@ -213,16 +314,22 @@ fn build_request(settings: &LlmSettings, prompt: &str) -> ProviderRequest {
                 "messages": [{ "role": "user", "content": prompt }],
             }),
         },
-        Provider::OpenAi | Provider::OpenRouter => ProviderRequest {
-            headers: vec![("authorization", format!("Bearer {}", settings.key.expose()))],
-            body: serde_json::json!({
-                "model": settings.model.as_str(),
-                "messages": [
-                    { "role": "system", "content": SYSTEM_PROMPT },
-                    { "role": "user", "content": prompt },
-                ],
-            }),
-        },
+        Provider::OpenAi | Provider::OpenRouter | Provider::OpenAiCompatible => {
+            let mut headers = Vec::new();
+            if let Some(key) = &settings.key {
+                headers.push(("authorization", format!("Bearer {}", key.expose())));
+            }
+            ProviderRequest {
+                headers,
+                body: serde_json::json!({
+                    "model": settings.model.as_str(),
+                    "messages": [
+                        { "role": "system", "content": SYSTEM_PROMPT },
+                        { "role": "user", "content": prompt },
+                    ],
+                }),
+            }
+        }
     }
 }
 
@@ -255,7 +362,7 @@ pub fn parse_reply(provider: Provider, value: &serde_json::Value) -> Result<Stri
                     .join("")
             })
             .unwrap_or_default(),
-        Provider::OpenAi | Provider::OpenRouter => value
+        Provider::OpenAi | Provider::OpenRouter | Provider::OpenAiCompatible => value
             .pointer("/choices/0/message/content")
             .and_then(|content| content.as_str())
             .unwrap_or_default()
@@ -268,21 +375,21 @@ pub fn parse_reply(provider: Provider, value: &serde_json::Value) -> Result<Stri
     }
 }
 
-fn redact(message: String, key: &str) -> String {
-    if key.is_empty() {
-        message
-    } else {
-        message.replace(key, "***")
+fn redact(message: String, key: Option<&str>) -> String {
+    match key {
+        Some(value) if !value.is_empty() => message.replace(value, "***"),
+        _ => message,
     }
 }
 
 pub async fn complete(settings: &LlmSettings, prompt: &str) -> Result<String, String> {
     let request = build_request(settings, prompt);
+    let key = settings.key.as_ref().map(ApiKey::expose);
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .map_err(|error| format!("could not build the http client: {error}"))?;
-    let mut builder = client.post(settings.provider.endpoint());
+    let mut builder = client.post(endpoint_for(settings));
     for (name, value) in request.headers {
         builder = builder.header(name, value);
     }
@@ -290,31 +397,29 @@ pub async fn complete(settings: &LlmSettings, prompt: &str) -> Result<String, St
         .json(&request.body)
         .send()
         .await
-        .map_err(|error| redact(format!("request failed: {error}"), settings.key.expose()))?;
+        .map_err(|error| redact(format!("request failed: {error}"), key))?;
     let status = response.status();
     let body = response
         .text()
         .await
-        .map_err(|error| redact(format!("response failed: {error}"), settings.key.expose()))?;
+        .map_err(|error| redact(format!("response failed: {error}"), key))?;
     let value: serde_json::Value = serde_json::from_str(&body)
         .map_err(|_| format!("provider returned HTTP {status} with a non-JSON body"))?;
     if !status.is_success() {
         let message =
             provider_error(&value).unwrap_or_else(|| format!("provider returned HTTP {status}"));
-        return Err(redact(message, settings.key.expose()));
+        return Err(redact(message, key));
     }
-    parse_reply(settings.provider, &value).map_err(|message| redact(message, settings.key.expose()))
+    parse_reply(settings.provider, &value).map_err(|message| redact(message, key))
 }
 
 fn secret_entry(service: &str, user: &str) -> Result<Entry, String> {
     Entry::new(service, user).map_err(|error| format!("the system keyring is unavailable: {error}"))
 }
 
-fn load_from(service: &str, user: &str) -> Option<(Provider, String, ApiKey)> {
+fn load_from(service: &str, user: &str) -> Option<Stored> {
     let raw = secret_entry(service, user).ok()?.get_password().ok()?;
-    let stored: Stored = serde_json::from_str(&raw).ok()?;
-    let key = ApiKey::new(stored.key)?;
-    Some((stored.provider, stored.model, key))
+    serde_json::from_str(&raw).ok()
 }
 
 fn store_to(service: &str, user: &str, stored: &Stored) -> Result<(), String> {
@@ -332,7 +437,7 @@ fn clear_from(service: &str, user: &str) -> Result<(), String> {
     }
 }
 
-fn load_keyring() -> Option<(Provider, String, ApiKey)> {
+fn load_keyring() -> Option<Stored> {
     load_from(KEYRING_SERVICE, KEYRING_USER)
 }
 
@@ -353,17 +458,27 @@ mod tests {
         LlmSettings {
             provider,
             model: provider.default_model().to_string(),
-            key: ApiKey::new(key).expect("test key"),
+            key: ApiKey::new(key),
+            base_url: String::new(),
         }
     }
 
     #[test]
-    fn test_provider_parses_the_three_supported_ids() {
+    fn test_ac1_provider_parses_openai_compatible() {
         assert_eq!(Provider::parse("openai"), Some(Provider::OpenAi));
         assert_eq!(Provider::parse("OpenAI"), Some(Provider::OpenAi));
         assert_eq!(Provider::parse("anthropic"), Some(Provider::Anthropic));
         assert_eq!(Provider::parse("openrouter"), Some(Provider::OpenRouter));
         assert_eq!(Provider::parse("OpenRouter"), Some(Provider::OpenRouter));
+        assert_eq!(
+            Provider::parse("openai_compatible"),
+            Some(Provider::OpenAiCompatible)
+        );
+        assert_eq!(
+            Provider::parse("openai-compatible"),
+            Some(Provider::OpenAiCompatible)
+        );
+        assert_eq!(Provider::OpenAiCompatible.label(), "OpenAI-compatible");
         assert_eq!(Provider::parse("ollama"), None);
     }
 
@@ -374,6 +489,7 @@ mod tests {
         }
         assert_eq!(Provider::OpenAi.default_model(), "gpt-6.3-astra");
         assert_eq!(Provider::OpenRouter.default_model(), "openrouter/auto");
+        assert_eq!(Provider::OpenAiCompatible.default_model(), "");
     }
 
     #[test]
@@ -393,10 +509,87 @@ mod tests {
     fn test_empty_key_is_rejected_before_storage() {
         let mut state = LlmState::default();
         let error = state
-            .save(Provider::OpenAi, "", "   ")
+            .save(Provider::OpenAi, "", "   ", "")
             .expect_err("empty key");
         assert_eq!(error, "api key is empty");
         assert!(!state.view().has_key);
+        assert!(!state.view().configured);
+    }
+
+    #[test]
+    fn test_ac2_openai_compatible_requires_base_url_and_model() {
+        let mut state = LlmState::default();
+        let missing_url = state
+            .save(Provider::OpenAiCompatible, "llama3", "", "")
+            .expect_err("missing base url");
+        assert_eq!(
+            missing_url,
+            "base url is required for an OpenAI-compatible provider"
+        );
+        let missing_model = state
+            .save(
+                Provider::OpenAiCompatible,
+                "",
+                "",
+                "http://localhost:11434/v1",
+            )
+            .expect_err("missing model");
+        assert_eq!(
+            missing_model,
+            "model is required for an OpenAI-compatible provider"
+        );
+        assert!(!state.view().configured);
+    }
+
+    #[test]
+    fn test_ac2_openai_compatible_allows_empty_key() {
+        let mut state = LlmState::default();
+        let view = state
+            .save(
+                Provider::OpenAiCompatible,
+                "llama3",
+                "",
+                "http://localhost:11434/v1/",
+            )
+            .expect("save");
+        assert!(view.configured);
+        assert!(view.has_key);
+        assert_eq!(view.base_url, "http://localhost:11434/v1");
+        assert_eq!(view.model, "llama3");
+    }
+
+    #[test]
+    fn test_ac2_existing_key_can_update_model_without_reentry() {
+        let mut state = LlmState::default();
+        state
+            .save(Provider::OpenAi, "gpt-6.3-astra", "sk-openai", "")
+            .expect("save");
+        let view = state
+            .save(Provider::OpenAi, "gpt-4.1-mini", "", "")
+            .expect("update");
+        assert_eq!(view.model, "gpt-4.1-mini");
+        assert!(view.has_key);
+        assert_eq!(
+            state
+                .settings()
+                .expect("settings")
+                .key
+                .as_ref()
+                .map(ApiKey::expose),
+            Some("sk-openai")
+        );
+    }
+
+    #[test]
+    fn test_ac4_openai_compatible_base_url_is_case_insensitive() {
+        assert_eq!(
+            chat_completions_url("http://localhost:11434/v1/Chat/Completions/"),
+            "http://localhost:11434/v1/Chat/Completions"
+        );
+        assert_eq!(
+            chat_completions_url("http://localhost:11434/v1/chat/completions?api-version=1"),
+            "http://localhost:11434/v1/chat/completions?api-version=1"
+        );
     }
 
     #[test]
@@ -420,6 +613,49 @@ mod tests {
             Provider::OpenRouter.endpoint(),
             "https://openrouter.ai/api/v1/chat/completions"
         );
+    }
+
+    #[test]
+    fn test_ac4_openai_compatible_builds_chat_completions_url() {
+        let request = build_request(
+            &LlmSettings {
+                provider: Provider::OpenAiCompatible,
+                model: "llama3".to_string(),
+                key: None,
+                base_url: "http://localhost:11434/v1".to_string(),
+            },
+            "hello",
+        );
+        assert!(request.headers.is_empty());
+        assert_eq!(request.body["model"], "llama3");
+        assert_eq!(
+            endpoint_for(&LlmSettings {
+                provider: Provider::OpenAiCompatible,
+                model: "llama3".to_string(),
+                key: None,
+                base_url: "http://localhost:11434/v1".to_string(),
+            }),
+            "http://localhost:11434/v1/chat/completions"
+        );
+        assert_eq!(
+            chat_completions_url("http://localhost:11434/v1/chat/completions/"),
+            "http://localhost:11434/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn test_ac4_openai_compatible_sends_auth_only_when_key_present() {
+        let request = build_request(
+            &LlmSettings {
+                provider: Provider::OpenAiCompatible,
+                model: "groq-model".to_string(),
+                key: ApiKey::new("sk-groq"),
+                base_url: "https://api.groq.com/openai/v1".to_string(),
+            },
+            "hello",
+        );
+        assert_eq!(request.headers.len(), 1);
+        assert_eq!(request.headers[0].1, "Bearer sk-groq");
     }
 
     #[test]
@@ -482,36 +718,58 @@ mod tests {
         assert!(!debug.contains("sk-very-secret"));
         assert!(debug.contains("***"));
         assert_eq!(
-            redact("failed with sk-very-secret".to_string(), "sk-very-secret"),
+            redact(
+                "failed with sk-very-secret".to_string(),
+                Some("sk-very-secret")
+            ),
             "failed with ***"
         );
+        assert_eq!(redact("plain".to_string(), None), "plain");
     }
 
     #[test]
-    fn test_settings_view_never_serializes_the_key() {
+    fn test_ac3_settings_view_never_serializes_the_key() {
         let state = LlmState {
-            provider: Provider::OpenAi,
-            model: "gpt-6.3-astra".to_string(),
+            provider: Provider::OpenAiCompatible,
+            model: "llama3".to_string(),
             key: ApiKey::new("sk-very-secret"),
+            base_url: "http://localhost:11434/v1".to_string(),
             persisted: false,
         };
         let value = serde_json::to_value(state.view()).expect("view json");
         assert_eq!(value["has_key"], true);
+        assert_eq!(value["configured"], true);
+        assert_eq!(value["base_url"], "http://localhost:11434/v1");
         assert!(!value.to_string().contains("sk-very-secret"));
     }
 
     #[test]
-    fn test_stored_settings_round_trip() {
+    fn test_ac3_stored_settings_round_trip() {
         let stored = Stored {
-            provider: Provider::Anthropic,
-            model: "claude-sonnet-5-5".to_string(),
-            key: "sk-ant".to_string(),
+            provider: Provider::OpenAiCompatible,
+            model: "llama3".to_string(),
+            key: String::new(),
+            base_url: "http://localhost:11434/v1".to_string(),
         };
         let encoded = serde_json::to_string(&stored).expect("encode");
         let decoded: Stored = serde_json::from_str(&encoded).expect("decode");
-        assert_eq!(decoded.provider, Provider::Anthropic);
-        assert_eq!(decoded.model, "claude-sonnet-5-5");
-        assert_eq!(decoded.key, "sk-ant");
+        assert_eq!(decoded.provider, Provider::OpenAiCompatible);
+        assert_eq!(decoded.model, "llama3");
+        assert_eq!(decoded.key, "");
+        assert_eq!(decoded.base_url, "http://localhost:11434/v1");
+
+        let old = json!({"provider":"anthropic","model":"claude-sonnet-5-5","key":"sk-ant"});
+        let decoded_old: Stored = serde_json::from_value(old).expect("old decode");
+        assert_eq!(decoded_old.base_url, "");
+    }
+
+    #[test]
+    fn test_ac4_openai_compatible_reply_uses_openai_shape() {
+        let reply = json!({"choices":[{"message":{"role":"assistant","content":"hello"}}]});
+        assert_eq!(
+            parse_reply(Provider::OpenAiCompatible, &reply).expect("reply"),
+            "hello"
+        );
     }
 
     #[test]
@@ -520,15 +778,17 @@ mod tests {
         let service = "automatron-test";
         let user = "llm-settings-round-trip";
         let stored = Stored {
-            provider: Provider::OpenRouter,
-            model: "openrouter/auto".to_string(),
-            key: "sk-or-test".to_string(),
+            provider: Provider::OpenAiCompatible,
+            model: "llama3".to_string(),
+            key: String::new(),
+            base_url: "http://localhost:11434/v1".to_string(),
         };
         store_to(service, user, &stored).expect("store");
-        let (provider, model, key) = load_from(service, user).expect("load");
-        assert_eq!(provider, Provider::OpenRouter);
-        assert_eq!(model, "openrouter/auto");
-        assert_eq!(key.expose(), "sk-or-test");
+        let loaded = load_from(service, user).expect("load");
+        assert_eq!(loaded.provider, Provider::OpenAiCompatible);
+        assert_eq!(loaded.model, "llama3");
+        assert_eq!(loaded.key, "");
+        assert_eq!(loaded.base_url, "http://localhost:11434/v1");
         clear_from(service, user).expect("clear");
         assert!(load_from(service, user).is_none());
     }

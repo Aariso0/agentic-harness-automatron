@@ -367,13 +367,14 @@ never renumbered.
   consecutive failures, then asks.
 - **R25.2** Kill cancels in-flight work in under 500 ms.
 - **R25.3** A denied consent is a normal branch, not a crash or a retry.
-- **R25.4** The provider key is stored only in the OS keyring — never in a
-  project-owned file, log, event payload, or harness process; no key means
-  local-only mode with a clear state.
+- **R25.4** Provider settings (key, model, and any base URL) are stored only in
+  the OS keyring — never in a project-owned file, log, event payload, or harness
+  process; no configured provider means local-only mode with a clear state.
 - **R25.5** Tool arguments are validated against the live schema before dispatch.
-- **R25.6** A saved key routes prompts to the selected provider: the palette
-  turns blue while waiting, then shows the reply and restores the previous
-  status.
+- **R25.6** A configured provider routes prompts to the selected endpoint: the
+  palette turns blue while waiting, then shows the reply and restores the
+  previous status. An OpenAI-compatible endpoint may be keyless but must supply a
+  base URL and model.
 - **R25.7** A provider failure is a typed error: its message is shown with the
   key redacted, and the previous status and tone return.
 

@@ -19,8 +19,11 @@ const elements = {
   settingsToggle: document.querySelector("#settings-toggle"),
   settingsClose: document.querySelector("#settings-close"),
   settingsProvider: document.querySelector("#settings-provider"),
+  settingsBaseUrlField: document.querySelector("#settings-base-url-field"),
+  settingsBaseUrl: document.querySelector("#settings-base-url"),
   settingsModel: document.querySelector("#settings-model"),
   settingsKey: document.querySelector("#settings-key"),
+  settingsKeyLabel: document.querySelector("#settings-key-label"),
   settingsStatus: document.querySelector("#settings-status"),
   settingsSave: document.querySelector("#settings-save"),
   settingsClear: document.querySelector("#settings-clear"),
@@ -41,7 +44,9 @@ let llm = {
   provider_label: "OpenAI",
   model: "gpt-6.3-astra",
   default_model: "gpt-6.3-astra",
+  base_url: "",
   has_key: false,
+  configured: false,
   persisted: false,
 };
 
@@ -82,12 +87,28 @@ function setSettingsStatus(message, tone = "") {
 }
 
 function settingsSummary() {
-  if (!llm.has_key) {
-    return "No key yet. Prompts run the built-in harness demo.";
+  if (!llm.configured) {
+    return "No model configured yet. Prompts run the built-in harness demo.";
+  }
+  if (llm.provider === "openai_compatible") {
+    return llm.persisted
+      ? `Saved in the system keyring for ${llm.provider_label}.`
+      : `Held for this session only for ${llm.provider_label}.`;
   }
   return llm.persisted
     ? `Key saved in the system keyring for ${llm.provider_label}.`
     : `Key held for this session only for ${llm.provider_label}.`;
+}
+
+function syncProviderFields() {
+  const provider = elements.settingsProvider.value;
+  const compatible = provider === "openai_compatible";
+  elements.settingsBaseUrlField.hidden = !compatible;
+  elements.settingsKeyLabel.textContent = compatible ? "API key (optional)" : "API key";
+  elements.settingsKey.placeholder = compatible
+    ? "Optional for local endpoints"
+    : (llm.has_key ? "Paste a new key to replace the saved one" : "Paste the provider key");
+  elements.settingsModel.placeholder = compatible ? "model-name (required)" : llm.default_model;
 }
 
 function applySettings(view) {
@@ -96,12 +117,10 @@ function applySettings(view) {
   }
   llm = { ...llm, ...view };
   elements.settingsProvider.value = llm.provider;
+  elements.settingsBaseUrl.value = llm.base_url || "";
   elements.settingsModel.value = llm.model;
-  elements.settingsModel.placeholder = llm.default_model;
+  syncProviderFields();
   elements.settingsKey.value = "";
-  elements.settingsKey.placeholder = llm.has_key
-    ? "Paste a new key to replace the saved one"
-    : "Paste the provider key";
   setSettingsStatus(settingsSummary());
 }
 
@@ -113,8 +132,10 @@ function openSettings() {
   applySettings(llm);
   elements.settings.hidden = false;
   elements.settingsToggle.setAttribute("aria-expanded", "true");
-  if (llm.has_key) {
+  if (llm.configured) {
     elements.settingsProvider.focus();
+  } else if (elements.settingsProvider.value === "openai_compatible") {
+    elements.settingsBaseUrl.focus();
   } else {
     elements.settingsKey.focus();
   }
@@ -138,7 +159,19 @@ async function saveSettings() {
   const provider = elements.settingsProvider.value;
   const model = elements.settingsModel.value.trim();
   const apiKey = elements.settingsKey.value.trim();
-  if (apiKey.length === 0) {
+  const baseUrl = elements.settingsBaseUrl.value.trim();
+  if (provider === "openai_compatible" && baseUrl.length === 0) {
+    setSettingsStatus("Enter a base URL for the OpenAI-compatible provider.", "error");
+    elements.settingsBaseUrl.focus();
+    return;
+  }
+  if (provider === "openai_compatible" && model.length === 0) {
+    setSettingsStatus("Enter a model name for the OpenAI-compatible provider.", "error");
+    elements.settingsModel.focus();
+    return;
+  }
+  const keepExistingKey = provider !== "openai_compatible" && apiKey.length === 0 && llm.has_key && provider === llm.provider;
+  if (provider !== "openai_compatible" && apiKey.length === 0 && !keepExistingKey) {
     setSettingsStatus("Paste an API key first.", "error");
     elements.settingsKey.focus();
     return;
@@ -148,6 +181,7 @@ async function saveSettings() {
       provider,
       model: model.length > 0 ? model : null,
       apiKey,
+      baseUrl: baseUrl.length > 0 ? baseUrl : null,
     });
     applySettings(view);
     setSettingsStatus(
@@ -289,7 +323,7 @@ function render() {
   elements.consents.hidden = model.consents.length === 0;
 
   const daemonAccepts = view.connected && (view.state === "idle" || view.state === "working");
-  const localChat = llm.has_key;
+  const localChat = llm.configured;
   const canPrompt = !view.stopped && !ui.chatting && (localChat || daemonAccepts);
   elements.prompt.disabled = !canPrompt;
   elements.prompt.placeholder = ui.chatting
@@ -336,7 +370,7 @@ async function submitPrompt() {
   if (text.length === 0 || ui.chatting) {
     return;
   }
-  if (llm.has_key && !model.stopped) {
+  if (llm.configured && !model.stopped) {
     const previous = statusView(model);
     ui.prompt = "";
     elements.prompt.value = "";
@@ -523,7 +557,9 @@ elements.root.addEventListener("click", (event) => {
 elements.settingsProvider.addEventListener("change", () => {
   const selected = elements.settingsProvider.options[elements.settingsProvider.selectedIndex];
   elements.settingsModel.value = "";
-  elements.settingsModel.placeholder = selected?.dataset?.model ?? llm.default_model;
+  elements.settingsBaseUrl.value = llm.provider === elements.settingsProvider.value ? (llm.base_url || "") : "";
+  llm.default_model = selected?.dataset?.model ?? "";
+  syncProviderFields();
 });
 
 elements.root.addEventListener("input", (event) => {

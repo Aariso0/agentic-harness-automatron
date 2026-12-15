@@ -271,11 +271,12 @@ The advice was recorded, not implemented.
   blur the desktop behind it, so the Raycast dismissal and frost patterns were
   unusable. See
   [D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md).
-- A settings pane now takes an OpenAI, Anthropic, or OpenRouter key, a model, and
-  a provider choice. The key is stored through the `keyring` crate at the
-  `automatron` / `planner` coordinates the planner card already names; the
-  `secret-tool` subprocess prototype was removed. Without a keyring the key is
-  session-only and the pane says so.
+- A settings pane now takes an OpenAI, Anthropic, OpenRouter, or OpenAI-compatible
+  provider, a model, an optional base URL, and a key. Settings are stored through
+  the `keyring` crate at the `automatron` / `planner` coordinates the planner card
+  already names; the `secret-tool` subprocess prototype was removed. Without a
+  keyring the settings are session-only and the pane says so. OpenAI-compatible
+  may omit the key for local no-auth endpoints but requires a base URL and model.
 - With a key saved, a prompt is one provider HTTP call from the UI process. The
   palette turns blue while waiting, then shows the reply or a redacted typed
   error and restores the previous status. The harness still never sees the key.

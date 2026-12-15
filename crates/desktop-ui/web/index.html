@@ -100,7 +100,18 @@
             <option value="openai" data-model="gpt-6.3-astra">OpenAI</option>
             <option value="anthropic" data-model="claude-sonnet-5-5">Anthropic</option>
             <option value="openrouter" data-model="openrouter/auto">OpenRouter</option>
+            <option value="openai_compatible" data-model="">OpenAI-compatible</option>
           </select>
+        </label>
+        <label class="field" id="settings-base-url-field" hidden>
+          <span>Base URL</span>
+          <input
+            id="settings-base-url"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="https://api.example.com/v1"
+          />
         </label>
         <label class="field">
           <span>Model</span>
@@ -113,7 +124,7 @@
           />
         </label>
         <label class="field">
-          <span>API key</span>
+          <span id="settings-key-label">API key</span>
           <input
             id="settings-key"
             type="password"
