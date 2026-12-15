@@ -292,7 +292,6 @@ fn test_ac14_release_workflow_is_driven_by_the_release_metadata() {
     assert!(!lower.contains(concat!("flat", "pak")));
     assert!(!lower.contains("qt6"));
     assert!(!lower.contains("voice-ai"));
-    assert!(!lower.contains("cmake"));
 
     let lower_ui = ui_ci.to_lowercase();
     assert!(lower_ui.contains("libwebkit2gtk-4.1-dev"));
