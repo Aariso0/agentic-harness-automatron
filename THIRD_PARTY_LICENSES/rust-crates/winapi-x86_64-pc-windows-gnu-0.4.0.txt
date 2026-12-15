@@ -1,0 +1,15 @@
+Crate: winapi-x86_64-pc-windows-gnu
+Version: 0.4.0
+License: MIT/Apache-2.0
+Repository: https://github.com/retep998/winapi-rs
+Authors: Peter Atashian <retep998@gmail.com>
+Source: https://crates.io/crates/winapi-x86_64-pc-windows-gnu/0.4.0
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+elected license option is reproduced below, followed by any
+authors file the crate does ship.
+
+===== MIT (elected; text not shipped by crate) =====
+The crate did not ship this license text. See the project election
+recorded in THIRD_PARTY_LICENSES/README.md and docs/dependencies.md.

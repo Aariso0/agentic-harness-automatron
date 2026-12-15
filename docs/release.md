@@ -28,6 +28,11 @@ that the `v<version>` tag does not exist, reads the name and version with
 `scripts/release-metadata.sh`, stamps the Cargo manifests with
 `scripts/sync-version.sh`, and creates the GitHub release and tag.
 
+The release build uses the same system packages as desktop UI CI, including
+`cmake` for the TLS stack the UI now links (`reqwest` / `aws-lc-sys`). The list
+in [`.github/workflows/desktop-ui.yml`](../.github/workflows/desktop-ui.yml) is
+the reference.
+
 `workflow_dispatch` repeats the process for the current `release.toml` version
 when no tag exists. It does not overwrite an existing release.
 

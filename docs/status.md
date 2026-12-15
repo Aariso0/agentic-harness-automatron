@@ -85,8 +85,9 @@ These are unresolved and make the documents that depend on them provisional.
   real key and network, so the suite proves request shape, parsing, and the
   renderer transitions instead. The ignored keyring test asserts the read/write/
   clear path against the real keyring.
-- `THIRD_PARTY_LICENSES/` covers only the root `Cargo.lock`. The desktop UI's
-  Tauri, `reqwest`, `keyring`, and bionic TLS dependencies are not listed there.
+- `THIRD_PARTY_LICENSES/` covers the root and desktop UI lockfiles. Regenerate
+  it with `python3 scripts/generate-third-party-licenses.py` after dependency
+  changes (after the crates have been fetched into the local Cargo registry).
 - The absolute permission floor is measured against `rullama-permission`
   0.12.0. Do not bump it without re-measuring. See
   [D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).

@@ -1,0 +1,13 @@
+Crate: dlopen2
+Version: 0.8.2
+License: MIT
+Repository: https://github.com/OpenByteDev/dlopen2
+Authors: Szymon Wieloch <szymon.wieloch@gmail.com>, Ahmed Masud <ahmed.masud@saf.ai>, OpenByte <development.openbyte@gmail.com>
+Source: https://crates.io/crates/dlopen2/0.8.2
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== MIT (declared; text not shipped by crate) =====
+The crate did not ship this license text.

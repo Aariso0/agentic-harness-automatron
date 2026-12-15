@@ -1,0 +1,13 @@
+Crate: selectors
+Version: 0.41.0
+License: MPL-2.0
+Repository: https://github.com/servo/stylo
+Authors: The Servo Project Developers
+Source: https://crates.io/crates/selectors/0.41.0
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== MPL-2.0 (declared; text not shipped by crate) =====
+The crate did not ship this license text.

@@ -1,0 +1,13 @@
+Crate: alloc-stdlib
+Version: 0.3.0
+License: BSD-3-Clause
+Repository: https://github.com/dropbox/rust-alloc-no-stdlib
+Authors: Daniel Reiter Horn <danielrh@dropbox.com>
+Source: https://crates.io/crates/alloc-stdlib/0.3.0
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== BSD-3-Clause (declared; text not shipped by crate) =====
+The crate did not ship this license text.
