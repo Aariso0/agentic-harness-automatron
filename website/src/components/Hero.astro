@@ -982,7 +982,8 @@ import DownloadMenu from './DownloadMenu.astro';
   // Copy command to clipboard
   const copyBtn = document.getElementById('copyInstallBtn');
   const copyTooltip = document.getElementById('copyTooltip');
-  const commandText = 'curl -sSL https://github.com/Aariso0/agentic-harness-automatron/releases/latest/download/automatron-install.sh | sh';
+  const baseUrl = import.meta.env.BASE_URL || '/agentic-harness-automatron/';
+  const commandText = `curl -sSL https://${window.location.host}${baseUrl}install.sh | sh`;
 
   if (copyBtn && copyTooltip) {
     copyBtn.addEventListener('click', async () => {
