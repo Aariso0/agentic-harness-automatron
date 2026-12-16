@@ -22,13 +22,15 @@ enum ActiveStream {
     Stderr,
 }
 
-/// Streaming bounded spill writer used by `shell.rs` so full captured output
-/// (beyond `DEFAULT_MAX_INLINE_BYTES`, up to `MAX_SPILL_CAPTURE_BYTES`) is saved
-/// directly in `<workspace_root>/.automatron/spill/`.
+/// Streaming bounded spill writer used by `shell.rs` so `fs-command-exec` owns
+/// both the bounded inline preview (`<= DEFAULT_MAX_INLINE_BYTES` per stream) and
+/// the single workspace-confined spill file (`<= MAX_SPILL_CAPTURE_BYTES`).
 pub(crate) struct SpillCapture {
     workspace_root: PathBuf,
-    inline_out: Vec<u8>,
-    inline_err: Vec<u8>,
+    preview_out: Vec<u8>,
+    preview_err: Vec<u8>,
+    initial_out: Vec<u8>,
+    initial_err: Vec<u8>,
     total_bytes: usize,
     spill_dir: Option<Dir>,
     file_name: Option<String>,
@@ -42,6 +44,8 @@ pub(crate) struct SpillCapture {
 
 #[derive(Debug)]
 pub(crate) struct CaptureOutcome {
+    pub stdout_preview: String,
+    pub stderr_preview: String,
     pub spill_path: Option<String>,
     pub storage_limit_hit: bool,
     pub capture_error: Option<String>,
@@ -51,8 +55,10 @@ impl SpillCapture {
     pub(crate) fn new(workspace_root: PathBuf) -> Self {
         Self {
             workspace_root,
-            inline_out: Vec::new(),
-            inline_err: Vec::new(),
+            preview_out: Vec::new(),
+            preview_err: Vec::new(),
+            initial_out: Vec::new(),
+            initial_err: Vec::new(),
             total_bytes: 0,
             spill_dir: None,
             file_name: None,
@@ -86,6 +92,8 @@ impl SpillCapture {
             self.full_spill_path = None;
         }
         CaptureOutcome {
+            stdout_preview: String::from_utf8_lossy(&self.preview_out).into_owned(),
+            stderr_preview: String::from_utf8_lossy(&self.preview_err).into_owned(),
             spill_path: self.full_spill_path,
             storage_limit_hit: self.storage_limit_hit,
             capture_error: self.capture_error,
@@ -93,7 +101,23 @@ impl SpillCapture {
     }
 
     fn push_chunk(&mut self, stream: ActiveStream, chunk: &[u8]) {
-        if chunk.is_empty() || self.capture_error.is_some() || self.storage_limit_hit {
+        if chunk.is_empty() {
+            return;
+        }
+
+        // Keep at most DEFAULT_MAX_INLINE_BYTES per stream in memory for rendering previews.
+        let preview_buf = match stream {
+            ActiveStream::Stdout => &mut self.preview_out,
+            ActiveStream::Stderr => &mut self.preview_err,
+            ActiveStream::None => return,
+        };
+        let preview_rem = DEFAULT_MAX_INLINE_BYTES.saturating_sub(preview_buf.len());
+        if preview_rem > 0 {
+            let take = preview_rem.min(chunk.len());
+            preview_buf.extend_from_slice(&chunk[..take]);
+        }
+
+        if self.capture_error.is_some() || self.storage_limit_hit {
             return;
         }
 
@@ -102,8 +126,8 @@ impl SpillCapture {
         if self.file.is_none() {
             if self.total_bytes <= DEFAULT_MAX_INLINE_BYTES {
                 match stream {
-                    ActiveStream::Stdout => self.inline_out.extend_from_slice(chunk),
-                    ActiveStream::Stderr => self.inline_err.extend_from_slice(chunk),
+                    ActiveStream::Stdout => self.initial_out.extend_from_slice(chunk),
+                    ActiveStream::Stderr => self.initial_err.extend_from_slice(chunk),
                     ActiveStream::None => {}
                 }
                 return;
@@ -135,8 +159,8 @@ impl SpillCapture {
         self.file = Some(file);
         self.full_spill_path = Some(full_path);
 
-        let initial_out = std::mem::take(&mut self.inline_out);
-        let initial_err = std::mem::take(&mut self.inline_err);
+        let initial_out = std::mem::take(&mut self.initial_out);
+        let initial_err = std::mem::take(&mut self.initial_err);
         if !initial_out.is_empty() {
             self.write_stream_chunk(ActiveStream::Stdout, &initial_out);
         }

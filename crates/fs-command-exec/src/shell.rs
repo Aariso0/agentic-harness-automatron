@@ -1,5 +1,3 @@
-///Purpose
-///Wraps harness-bash to execute validated commands asynchronously with workspace-confined cwd, wall-clock timeouts, and output.rs spill handling.
 use crate::output::{self, CaptureOutcome, SpillCapture};
 use crate::{validator, ExecError, ExecOutcome, ExecStatus, ExecutionResult};
 use harness_bash::{
@@ -24,9 +22,9 @@ const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 120_000;
 /// Grace period after killing a process before force-dropping its handle.
 const KILL_GRACE_MS: u64 = 250;
 
-/// Cap `harness-bash`'s internal inline buffer at 1 MiB while `WorkspaceBashExecutor`
-/// streams complete bytes (up to 16 MiB) into `.automatron/spill/` when > 64 KiB.
-const HARNESS_INLINE_CAP_BYTES: usize = 1024 * 1024;
+/// Keep `harness-bash`'s upstream `HeadTailBuffer` strictly below this cap per stream so it
+/// stays memory-only and never creates secondary spill files in the system temp directory.
+const HARNESS_INLINE_CAP_BYTES: usize = output::DEFAULT_MAX_INLINE_BYTES;
 
 fn shell_program() -> &'static str {
     #[cfg(unix)]
@@ -115,6 +113,8 @@ impl BashExecutor for WorkspaceBashExecutor {
             let mut out_buf = [0u8; 4096];
             let mut err_buf = [0u8; 4096];
             let mut capture = SpillCapture::new(self.workspace_root.clone());
+            let mut upstream_out_bytes = 0usize;
+            let mut upstream_err_bytes = 0usize;
 
             let deadline = Instant::now() + self.wallclock_deadline;
             let sleep = tokio::time::sleep_until(deadline);
@@ -149,7 +149,12 @@ impl BashExecutor for WorkspaceBashExecutor {
                                 Ok(n) => {
                                     let chunk = &out_buf[..n];
                                     capture.push_stdout(chunk);
-                                    (input.on_stdout)(chunk);
+                                    let rem = HARNESS_INLINE_CAP_BYTES.saturating_sub(upstream_out_bytes);
+                                    if rem > 0 {
+                                        let forward = rem.min(chunk.len());
+                                        (input.on_stdout)(&chunk[..forward]);
+                                        upstream_out_bytes += forward;
+                                    }
                                 }
                             }
                         }
@@ -159,7 +164,12 @@ impl BashExecutor for WorkspaceBashExecutor {
                                 Ok(n) => {
                                     let chunk = &err_buf[..n];
                                     capture.push_stderr(chunk);
-                                    (input.on_stderr)(chunk);
+                                    let rem = HARNESS_INLINE_CAP_BYTES.saturating_sub(upstream_err_bytes);
+                                    if rem > 0 {
+                                        let forward = rem.min(chunk.len());
+                                        (input.on_stderr)(&chunk[..forward]);
+                                        upstream_err_bytes += forward;
+                                    }
                                 }
                             }
                         }
@@ -269,7 +279,7 @@ fn signal_name(status: &std::process::ExitStatus) -> Option<String> {
 }
 
 /// Executes a shell command asynchronously with workspace-confined `cwd`, deadline-enforced
-/// pipe draining, real spawn-error reporting, and bounded workspace spill capture.
+/// pipe draining, real spawn-error reporting, and single workspace spill capture.
 pub(crate) async fn execute_command(
     workspace_root: &Path,
     command: &str,
@@ -307,6 +317,7 @@ pub(crate) async fn execute_command(
         permissions,
         Arc::clone(&executor) as Arc<dyn BashExecutor>,
     );
+    session.default_inactivity_timeout_ms = Some(DEFAULT_COMMAND_TIMEOUT_MS);
     session.wallclock_backstop_ms = Some(DEFAULT_COMMAND_TIMEOUT_MS);
     session.max_output_bytes_inline = Some(HARNESS_INLINE_CAP_BYTES);
 
@@ -411,8 +422,8 @@ pub(crate) async fn execute_command(
 
         return output::build_result_from_captured(
             status,
-            stdout,
-            stderr,
+            capture.stdout_preview,
+            capture.stderr_preview,
             exit_code,
             duration_ms,
             capture.spill_path,

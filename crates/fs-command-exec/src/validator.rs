@@ -1,5 +1,3 @@
-///Purpose
-///Implements the fail-fast "No Sudo / No Destructive" filter for shell commands before PolicyGate authorization and shell execution.
 use std::path::Path;
 
 const MAX_VALIDATION_DEPTH: usize = 8;
@@ -15,7 +13,8 @@ fn validate_at_depth(command: &str, depth: usize) -> bool {
         return false;
     }
 
-    let Ok(segments) = split_command_segments(command) else {
+    let remaining_depth = MAX_VALIDATION_DEPTH - depth;
+    let Ok(segments) = split_command_segments(command, remaining_depth) else {
         return false;
     };
 
@@ -46,7 +45,7 @@ struct Token {
     has_unquoted_var: bool,
 }
 
-fn split_command_segments(input: &str) -> Result<Vec<CommandSegment>, ()> {
+fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<CommandSegment>, ()> {
     let mut segments = Vec::new();
     let mut current = CommandSegment::default();
     let mut tok = String::new();
@@ -120,7 +119,7 @@ fn split_command_segments(input: &str) -> Result<Vec<CommandSegment>, ()> {
                             continue;
                         }
                     } else if chars[i] == '$' && i + 1 < chars.len() && chars[i + 1] == '(' {
-                        let (sub, next_i) = read_paren_subshell(&chars, i + 2)?;
+                        let (sub, next_i) = read_paren_subshell(&chars, i + 2, remaining_depth)?;
                         current.subshells.push(sub);
                         tok.push_str("$()");
                         i = next_i;
@@ -142,7 +141,7 @@ fn split_command_segments(input: &str) -> Result<Vec<CommandSegment>, ()> {
             }
             '$' if i + 1 < chars.len() && chars[i + 1] == '(' => {
                 in_token = true;
-                let (sub, next_i) = read_paren_subshell(&chars, i + 2)?;
+                let (sub, next_i) = read_paren_subshell(&chars, i + 2, remaining_depth)?;
                 current.subshells.push(sub);
                 tok.push_str("$()");
                 i = next_i;
@@ -192,8 +191,16 @@ fn split_command_segments(input: &str) -> Result<Vec<CommandSegment>, ()> {
 }
 
 /// Reads the body of `$(...)` up to its matching unquoted `)`, respecting single quotes,
-/// double quotes, backslash escapes, and nested subshells.
-fn read_paren_subshell(chars: &[char], start: usize) -> Result<(String, usize), ()> {
+/// double quotes, backslash escapes, and a strict nesting bound before recursing.
+fn read_paren_subshell(
+    chars: &[char],
+    start: usize,
+    remaining_depth: usize,
+) -> Result<(String, usize), ()> {
+    if remaining_depth == 0 {
+        return Err(());
+    }
+
     let mut i = start;
     let mut depth = 1usize;
     let mut out = String::new();
@@ -225,7 +232,7 @@ fn read_paren_subshell(chars: &[char], start: usize) -> Result<(String, usize), 
                 continue;
             }
             if c == '$' && i + 1 < chars.len() && chars[i + 1] == '(' {
-                let (nested, next_i) = read_paren_subshell(chars, i + 2)?;
+                let (nested, next_i) = read_paren_subshell(chars, i + 2, remaining_depth - 1)?;
                 out.push_str("$(");
                 out.push_str(&nested);
                 out.push(')');
@@ -405,7 +412,6 @@ fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
                 continue;
             }
             if !arg.starts_with('-') && !arg.starts_with('+') {
-                // First non-option operand (script file); remaining tokens are script arguments.
                 break;
             }
             if arg.starts_with('-') && has_short_flag(arg, 'c') {
@@ -414,7 +420,6 @@ fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
                         return false;
                     }
                 }
-                // Once `-c` consumes its script operand, remaining tokens are positional data ($0, $1...).
                 break;
             }
             i += 1;
@@ -495,6 +500,7 @@ mod tests {
         assert!(is_command_safe("git diff --format=short"));
         assert!(is_command_safe("rm -- -rf"));
         assert!(is_command_safe(r#"echo "$(printf ')')""#));
+        assert!(is_command_safe(r#"echo "$(echo "$(echo ok)")""#));
         assert!(is_command_safe(
             r#"bash -c 'printf "%s\n" "$1"' label -c format"#
         ));
@@ -519,5 +525,8 @@ mod tests {
         assert!(!is_command_safe("echo $(sudo id)"));
         assert!(!is_command_safe(r#"echo "$(printf ')'; sudo id)""#));
         assert!(!is_command_safe("format C:"));
+
+        let deeply_nested = format!("{}{}{}", "\"$(".repeat(500), "echo hi", ")\"".repeat(500));
+        assert!(!is_command_safe(&deeply_nested));
     }
 }
