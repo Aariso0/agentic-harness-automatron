@@ -1,8 +1,7 @@
-///Purpose
-///Manages command output sizing and workspace-confined spill files so large outputs neither exhaust harness memory nor silently truncate.
+use crate::fs::open_dir_nofollow;
 use crate::{ExecError, ExecOutcome, ExecStatus, ExecutionResult};
 use cap_std::ambient_authority;
-use cap_std::fs::{Dir, OpenOptions};
+use cap_std::fs::{Dir, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,7 +10,226 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Default combined inline limit (64 KiB) before command output spills to disk.
 pub const DEFAULT_MAX_INLINE_BYTES: usize = 64 * 1024;
 
+/// Hard storage cap per spilled command log (16 MiB).
+pub const MAX_SPILL_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
+
 static SPILL_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ActiveStream {
+    None,
+    Stdout,
+    Stderr,
+}
+
+/// Streaming bounded spill writer used by `shell.rs` so full captured output
+/// (beyond `DEFAULT_MAX_INLINE_BYTES`, up to `MAX_SPILL_CAPTURE_BYTES`) is saved
+/// directly in `<workspace_root>/.automatron/spill/`.
+pub(crate) struct SpillCapture {
+    workspace_root: PathBuf,
+    inline_out: Vec<u8>,
+    inline_err: Vec<u8>,
+    total_bytes: usize,
+    spill_dir: Option<Dir>,
+    file_name: Option<String>,
+    file: Option<File>,
+    full_spill_path: Option<String>,
+    active_stream: ActiveStream,
+    bytes_written: usize,
+    storage_limit_hit: bool,
+    capture_error: Option<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct CaptureOutcome {
+    pub spill_path: Option<String>,
+    pub storage_limit_hit: bool,
+    pub capture_error: Option<String>,
+}
+
+impl SpillCapture {
+    pub(crate) fn new(workspace_root: PathBuf) -> Self {
+        Self {
+            workspace_root,
+            inline_out: Vec::new(),
+            inline_err: Vec::new(),
+            total_bytes: 0,
+            spill_dir: None,
+            file_name: None,
+            file: None,
+            full_spill_path: None,
+            active_stream: ActiveStream::None,
+            bytes_written: 0,
+            storage_limit_hit: false,
+            capture_error: None,
+        }
+    }
+
+    pub(crate) fn push_stdout(&mut self, chunk: &[u8]) {
+        self.push_chunk(ActiveStream::Stdout, chunk);
+    }
+
+    pub(crate) fn push_stderr(&mut self, chunk: &[u8]) {
+        self.push_chunk(ActiveStream::Stderr, chunk);
+    }
+
+    pub(crate) fn finish(mut self) -> CaptureOutcome {
+        if let Some(mut file) = self.file.take() {
+            if let Err(e) = file.flush() {
+                self.capture_error = Some(format!("Failed to flush spill file: {}", e));
+            }
+        }
+        if self.capture_error.is_some() {
+            if let (Some(dir), Some(name)) = (&self.spill_dir, &self.file_name) {
+                let _ = dir.remove_file(Path::new(name));
+            }
+            self.full_spill_path = None;
+        }
+        CaptureOutcome {
+            spill_path: self.full_spill_path,
+            storage_limit_hit: self.storage_limit_hit,
+            capture_error: self.capture_error,
+        }
+    }
+
+    fn push_chunk(&mut self, stream: ActiveStream, chunk: &[u8]) {
+        if chunk.is_empty() || self.capture_error.is_some() || self.storage_limit_hit {
+            return;
+        }
+
+        self.total_bytes = self.total_bytes.saturating_add(chunk.len());
+
+        if self.file.is_none() {
+            if self.total_bytes <= DEFAULT_MAX_INLINE_BYTES {
+                match stream {
+                    ActiveStream::Stdout => self.inline_out.extend_from_slice(chunk),
+                    ActiveStream::Stderr => self.inline_err.extend_from_slice(chunk),
+                    ActiveStream::None => {}
+                }
+                return;
+            }
+
+            if let Err(err) = self.open_spill_and_flush_buffers() {
+                self.capture_error = Some(err);
+                return;
+            }
+        }
+
+        self.write_stream_chunk(stream, chunk);
+    }
+
+    fn open_spill_and_flush_buffers(&mut self) -> Result<(), String> {
+        let (dir, file_name, file) =
+            open_confined_spill_file(&self.workspace_root).map_err(|e| e.to_string())?;
+        let full_path = self
+            .workspace_root
+            .join(".automatron")
+            .join("spill")
+            .join(&file_name)
+            .into_os_string()
+            .into_string()
+            .map_err(|_| "Spill path is not valid UTF-8".to_string())?;
+
+        self.spill_dir = Some(dir);
+        self.file_name = Some(file_name);
+        self.file = Some(file);
+        self.full_spill_path = Some(full_path);
+
+        let initial_out = std::mem::take(&mut self.inline_out);
+        let initial_err = std::mem::take(&mut self.inline_err);
+        if !initial_out.is_empty() {
+            self.write_stream_chunk(ActiveStream::Stdout, &initial_out);
+        }
+        if !initial_err.is_empty() && self.capture_error.is_none() && !self.storage_limit_hit {
+            self.write_stream_chunk(ActiveStream::Stderr, &initial_err);
+        }
+        if let Some(err) = self.capture_error.take() {
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    fn write_stream_chunk(&mut self, stream: ActiveStream, chunk: &[u8]) {
+        if self.capture_error.is_some() || self.storage_limit_hit {
+            return;
+        }
+        let Some(file) = self.file.as_mut() else {
+            return;
+        };
+
+        if self.active_stream != stream {
+            let header: &[u8] = match stream {
+                ActiveStream::Stdout => b"\n=== STDOUT ===\n",
+                ActiveStream::Stderr => b"\n=== STDERR ===\n",
+                ActiveStream::None => b"",
+            };
+            if self.bytes_written.saturating_add(header.len()) > MAX_SPILL_CAPTURE_BYTES {
+                self.storage_limit_hit = true;
+                return;
+            }
+            if let Err(e) = file.write_all(header) {
+                self.capture_error = Some(format!("Failed to write spill header: {}", e));
+                return;
+            }
+            self.bytes_written += header.len();
+            self.active_stream = stream;
+        }
+
+        let remaining = MAX_SPILL_CAPTURE_BYTES.saturating_sub(self.bytes_written);
+        if chunk.len() > remaining {
+            if remaining > 0 {
+                if let Err(e) = file.write_all(&chunk[..remaining]) {
+                    self.capture_error = Some(format!("Failed to write spill chunk: {}", e));
+                    return;
+                }
+                self.bytes_written += remaining;
+            }
+            self.storage_limit_hit = true;
+            return;
+        }
+
+        if let Err(e) = file.write_all(chunk) {
+            self.capture_error = Some(format!("Failed to write spill chunk: {}", e));
+            return;
+        }
+        self.bytes_written += chunk.len();
+    }
+}
+
+/// Formats command output when the caller already produced (or did not need) a workspace spill file.
+pub(crate) fn build_result_from_captured(
+    status: ExecStatus,
+    stdout: String,
+    stderr: String,
+    exit_code: Option<i32>,
+    duration_ms: u64,
+    spill_path: Option<String>,
+) -> ExecOutcome<ExecutionResult> {
+    match spill_path {
+        Some(path) => {
+            let (stdout_budget, stderr_budget) =
+                allocate_inline_budgets(stdout.len(), stderr.len(), DEFAULT_MAX_INLINE_BYTES);
+            let inline_stdout = truncate_utf8(&stdout, stdout_budget).to_string();
+            let inline_stderr = truncate_utf8(&stderr, stderr_budget).to_string();
+            ExecutionResult::new(
+                status,
+                inline_stdout,
+                inline_stderr,
+                exit_code,
+                duration_ms,
+                true,
+                Some(path),
+            )
+            .map_err(|msg| ExecError::Internal {
+                message: msg.to_string(),
+            })
+        }
+        None => ExecutionResult::new(status, stdout, stderr, exit_code, duration_ms, false, None)
+            .map_err(|msg| ExecError::Internal {
+                message: msg.to_string(),
+            }),
+    }
+}
 
 /// Formats command output into an `ExecutionResult`, spilling full `stdout`/`stderr`
 /// to `<workspace_root>/.automatron/spill/` when the combined size exceeds `DEFAULT_MAX_INLINE_BYTES`.
@@ -110,21 +328,18 @@ fn ensure_confined_dir(root_dir: &Dir, components: &[&str]) -> ExecOutcome<Dir> 
                 });
             }
         }
-        // `open_dir` refuses symlinks, blocking symlink redirection out of workspace_root.
-        current = current
-            .open_dir(seg)
-            .map_err(|e| ExecError::PolicyBlocked {
-                rule: format!(
-                    "Spill directory component '{}' rejected (symlink or outside workspace): {}",
-                    comp, e
-                ),
-            })?;
+        current = open_dir_nofollow(&current, seg).map_err(|e| ExecError::PolicyBlocked {
+            rule: format!(
+                "Spill directory component '{}' rejected (symlink or outside workspace): {}",
+                comp, e
+            ),
+        })?;
     }
 
     Ok(current)
 }
 
-fn write_confined_spill(workspace_root: &Path, stdout: &str, stderr: &str) -> ExecOutcome<PathBuf> {
+fn open_confined_spill_file(workspace_root: &Path) -> ExecOutcome<(Dir, String, File)> {
     let root_dir =
         Dir::open_ambient_dir(workspace_root, ambient_authority()).map_err(|e| ExecError::Io {
             path: workspace_root.to_string_lossy().to_string(),
@@ -144,12 +359,18 @@ fn write_confined_spill(workspace_root: &Path, stdout: &str, stderr: &str) -> Ex
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
 
-    let mut file = spill_dir
+    let file = spill_dir
         .open_with(Path::new(&file_name), &opts)
         .map_err(|e| ExecError::Io {
             path: file_name.clone(),
             message: format!("Failed to create spill file: {}", e),
         })?;
+
+    Ok((spill_dir, file_name, file))
+}
+
+fn write_confined_spill(workspace_root: &Path, stdout: &str, stderr: &str) -> ExecOutcome<PathBuf> {
+    let (spill_dir, file_name, mut file) = open_confined_spill_file(workspace_root)?;
 
     let write_res: std::io::Result<()> = (|| {
         file.write_all(b"=== STDOUT ===\n")?;
@@ -292,5 +513,32 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&ws);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn in_workspace_relative_symlink_automatron_dir_is_blocked() {
+        let ws = temp_workspace("in-ws-symlink");
+        let target_inside = ws.join("redirect_target");
+        std::fs::create_dir_all(&target_inside).expect("create inside dir");
+        std::os::unix::fs::symlink("redirect_target", ws.join(".automatron"))
+            .expect("create relative symlink");
+
+        let err = build_execution_result_with_limit(
+            &ws,
+            ExecStatus::Completed,
+            "x".repeat(100),
+            String::new(),
+            Some(0),
+            5,
+            10,
+        )
+        .await
+        .expect_err("in-workspace symlinked spill parent must be blocked");
+
+        assert!(matches!(err, ExecError::PolicyBlocked { .. }));
+        assert!(!target_inside.join("spill").exists());
+
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }

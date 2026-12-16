@@ -11,7 +11,9 @@ mod output;
 mod shell;
 pub mod validator;
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -125,11 +127,19 @@ pub struct FileReadResult {
     pub byte_count: usize,
 }
 
-/// Dependency Inversion: allows `ExecutionEngine` to consult `FsPermissionGate`
-/// without introducing a circular dependency.
+/// Dependency Inversion: allows `ExecutionEngine` to await `FsPermissionGate`
+/// in the root crate without introducing a circular dependency.
 pub trait PolicyGate: Send + Sync {
-    fn check_shell(&self, command: &str) -> Result<(), ExecError>;
-    fn check_fs(&self, path: &str, is_write: bool) -> Result<(), ExecError>;
+    fn check_shell<'a>(
+        &'a self,
+        command: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>>;
+
+    fn check_fs<'a>(
+        &'a self,
+        path: &'a str,
+        is_write: bool,
+    ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>>;
 }
 
 /// Primary coordinator holding a canonicalized workspace root and policy gate.
@@ -178,7 +188,7 @@ impl ExecutionEngine {
         }
 
         // 2. Ask the PolicyGate at the exact moment of execution.
-        self.gate.check_shell(command)?;
+        self.gate.check_shell(command).await?;
 
         // 3. Execute safely via harness-bash + confined output spilling.
         shell::execute_command(&self.workspace_root, command).await
@@ -187,28 +197,145 @@ impl ExecutionEngine {
     /// Safely reads up to `MAX_READ_BYTES` from a workspace-confined file.
     pub async fn read_file(&self, target_path: &str) -> ExecOutcome<FileReadResult> {
         let rel = fs::normalize_relative_path(target_path)?;
-        let gate_path = rel.to_string_lossy();
-        self.gate.check_fs(&gate_path, false)?;
+        let gate_path = rel.to_string_lossy().into_owned();
+        self.gate.check_fs(&gate_path, false).await?;
         fs::read_file(&self.workspace_root, &rel).await
     }
 
     /// Safely writes bytes to a workspace-confined file.
     pub async fn write_file(&self, target_path: &str, data: &[u8]) -> ExecOutcome<()> {
         let rel = fs::normalize_relative_path(target_path)?;
-        let gate_path = rel.to_string_lossy();
-        self.gate.check_fs(&gate_path, true)?;
+        let gate_path = rel.to_string_lossy().into_owned();
+        self.gate.check_fs(&gate_path, true).await?;
         fs::write_file(&self.workspace_root, &rel, data).await
     }
 
-    /// Safely lists entries inside a workspace-confined directory.
+    /// Safely lists sorted UTF-8 entries inside a workspace-confined directory.
     pub async fn list_directory(&self, target_path: &str) -> ExecOutcome<Vec<String>> {
         let rel = fs::normalize_relative_path(target_path)?;
         let gate_path = if rel.as_os_str().is_empty() {
-            "."
+            ".".to_string()
         } else {
-            &*rel.to_string_lossy()
+            rel.to_string_lossy().into_owned()
         };
-        self.gate.check_fs(gate_path, false)?;
+        self.gate.check_fs(&gate_path, false).await?;
         fs::list_directory(&self.workspace_root, &rel).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    struct RecordingGate {
+        calls: AtomicUsize,
+        last_fs_path: Mutex<Option<String>>,
+    }
+
+    impl RecordingGate {
+        fn new() -> Self {
+            Self {
+                calls: AtomicUsize::new(0),
+                last_fs_path: Mutex::new(None),
+            }
+        }
+    }
+
+    impl PolicyGate for RecordingGate {
+        fn check_shell<'a>(
+            &'a self,
+            _command: &'a str,
+        ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+        }
+
+        fn check_fs<'a>(
+            &'a self,
+            path: &'a str,
+            _is_write: bool,
+        ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                *self.last_fs_path.lock().unwrap() = Some(path.to_string());
+                Ok(())
+            })
+        }
+    }
+
+    #[test]
+    fn execution_result_enforces_spill_invariant() {
+        assert!(ExecutionResult::new(
+            ExecStatus::Completed,
+            "out".into(),
+            String::new(),
+            Some(0),
+            1,
+            true,
+            None,
+        )
+        .is_err());
+
+        assert!(ExecutionResult::new(
+            ExecStatus::Completed,
+            "out".into(),
+            String::new(),
+            Some(0),
+            1,
+            false,
+            Some("spill.log".into()),
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn run_shell_blocks_destructive_before_calling_gate() {
+        let ws = std::env::temp_dir().join(format!("exec-engine-test-{}", std::process::id()));
+        std::fs::create_dir_all(&ws).expect("create workspace");
+        let gate = Arc::new(RecordingGate::new());
+        let engine = ExecutionEngine::new(ws.clone(), gate.clone()).expect("init engine");
+
+        let err = engine
+            .run_shell("rm -fr build")
+            .await
+            .expect_err("destructive command must fail");
+
+        assert!(matches!(err, ExecError::PolicyBlocked { .. }));
+        assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[tokio::test]
+    async fn fs_ops_normalize_path_before_calling_gate() {
+        let ws = std::env::temp_dir().join(format!("exec-engine-fs-test-{}", std::process::id()));
+        std::fs::create_dir_all(&ws).expect("create workspace");
+        let gate = Arc::new(RecordingGate::new());
+        let engine = ExecutionEngine::new(ws.clone(), gate.clone()).expect("init engine");
+
+        let err = engine
+            .read_file("../../secret.txt")
+            .await
+            .expect_err("traversal must fail");
+        assert!(matches!(err, ExecError::PolicyBlocked { .. }));
+        assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
+
+        engine
+            .write_file("sub/../notes.txt", b"hello")
+            .await
+            .expect("write normalized path");
+        assert_eq!(
+            gate.last_fs_path.lock().unwrap().as_deref(),
+            Some("notes.txt")
+        );
+
+        let read = engine.read_file("./notes.txt").await.expect("read file");
+        assert_eq!(read.content, b"hello");
+
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }

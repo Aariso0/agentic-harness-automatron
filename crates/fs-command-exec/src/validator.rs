@@ -16,7 +16,6 @@ fn validate_at_depth(command: &str, depth: usize) -> bool {
     }
 
     let Ok(segments) = split_command_segments(command) else {
-        // Fail closed on unclosed quotes or malformed nesting.
         return false;
     };
 
@@ -82,7 +81,6 @@ fn split_command_segments(input: &str) -> Result<Vec<CommandSegment>, ()> {
         match c {
             '\\' => {
                 if i + 1 < chars.len() && chars[i + 1] == '\n' {
-                    // Line continuation: join lines transparently.
                     i += 2;
                     continue;
                 }
@@ -193,28 +191,101 @@ fn split_command_segments(input: &str) -> Result<Vec<CommandSegment>, ()> {
     Ok(segments)
 }
 
+/// Reads the body of `$(...)` up to its matching unquoted `)`, respecting single quotes,
+/// double quotes, backslash escapes, and nested subshells.
 fn read_paren_subshell(chars: &[char], start: usize) -> Result<(String, usize), ()> {
     let mut i = start;
     let mut depth = 1usize;
     let mut out = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+
     while i < chars.len() {
         let c = chars[i];
-        if c == '\\' && i + 1 < chars.len() {
+        if in_single {
+            if c == '\'' {
+                in_single = false;
+            }
             out.push(c);
-            out.push(chars[i + 1]);
-            i += 2;
+            i += 1;
             continue;
         }
-        if c == '(' {
-            depth += 1;
-        } else if c == ')' {
-            depth -= 1;
-            if depth == 0 {
-                return Ok((out, i + 1));
+
+        if in_double {
+            if c == '\\' && i + 1 < chars.len() {
+                out.push(c);
+                out.push(chars[i + 1]);
+                i += 2;
+                continue;
+            }
+            if c == '"' {
+                in_double = false;
+                out.push(c);
+                i += 1;
+                continue;
+            }
+            if c == '$' && i + 1 < chars.len() && chars[i + 1] == '(' {
+                let (nested, next_i) = read_paren_subshell(chars, i + 2)?;
+                out.push_str("$(");
+                out.push_str(&nested);
+                out.push(')');
+                i = next_i;
+                continue;
+            }
+            if c == '`' {
+                let (nested, next_i) = read_backtick_subshell(chars, i + 1)?;
+                out.push('`');
+                out.push_str(&nested);
+                out.push('`');
+                i = next_i;
+                continue;
+            }
+            out.push(c);
+            i += 1;
+            continue;
+        }
+
+        match c {
+            '\\' if i + 1 < chars.len() => {
+                out.push(c);
+                out.push(chars[i + 1]);
+                i += 2;
+            }
+            '\'' => {
+                in_single = true;
+                out.push(c);
+                i += 1;
+            }
+            '"' => {
+                in_double = true;
+                out.push(c);
+                i += 1;
+            }
+            '`' => {
+                let (nested, next_i) = read_backtick_subshell(chars, i + 1)?;
+                out.push('`');
+                out.push_str(&nested);
+                out.push('`');
+                i = next_i;
+            }
+            '(' => {
+                depth += 1;
+                out.push(c);
+                i += 1;
+            }
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Ok((out, i + 1));
+                }
+                out.push(c);
+                i += 1;
+            }
+            _ => {
+                out.push(c);
+                i += 1;
             }
         }
-        out.push(c);
-        i += 1;
     }
     Err(())
 }
@@ -251,7 +322,6 @@ fn is_env_assignment(s: &str) -> bool {
 fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
     let mut idx = 0;
 
-    // Skip leading `VAR=val` assignments and transparent command wrappers.
     while idx < tokens.len() {
         let val = tokens[idx].value.as_str();
         if is_env_assignment(val) {
@@ -285,7 +355,6 @@ fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
         return true;
     };
 
-    // Block dynamic/variable executable names like `$CMD -rf /`.
     if cmd_tok.has_unquoted_var {
         return false;
     }
@@ -293,7 +362,6 @@ fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
     let cmd = executable_basename(&cmd_tok.value);
     let args = &tokens[idx + 1..];
 
-    // Privilege escalation and unconditionally destructive tools.
     if matches!(
         cmd.as_str(),
         "sudo"
@@ -326,17 +394,30 @@ fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
     }
 
     if matches!(cmd.as_str(), "sh" | "bash" | "dash" | "zsh") {
-        for (offset, arg) in args.iter().enumerate() {
-            if arg.value == "--" {
+        let mut i = 0;
+        while i < args.len() {
+            let arg = args[i].value.as_str();
+            if arg == "--" {
                 break;
             }
-            if has_short_flag(&arg.value, 'c') {
-                if let Some(script) = args.get(offset + 1) {
+            if arg == "-o" || arg == "+o" {
+                i += 2;
+                continue;
+            }
+            if !arg.starts_with('-') && !arg.starts_with('+') {
+                // First non-option operand (script file); remaining tokens are script arguments.
+                break;
+            }
+            if arg.starts_with('-') && has_short_flag(arg, 'c') {
+                if let Some(script) = args.get(i + 1) {
                     if !validate_at_depth(&script.value, depth + 1) {
                         return false;
                     }
                 }
+                // Once `-c` consumes its script operand, remaining tokens are positional data ($0, $1...).
+                break;
             }
+            i += 1;
         }
     }
 
@@ -413,6 +494,11 @@ mod tests {
         assert!(is_command_safe("echo format"));
         assert!(is_command_safe("git diff --format=short"));
         assert!(is_command_safe("rm -- -rf"));
+        assert!(is_command_safe(r#"echo "$(printf ')')""#));
+        assert!(is_command_safe(
+            r#"bash -c 'printf "%s\n" "$1"' label -c format"#
+        ));
+        assert!(is_command_safe("bash script.sh -c format"));
     }
 
     #[test]
@@ -429,7 +515,9 @@ mod tests {
         assert!(!is_command_safe("mkfs.ext4 /dev/sda1"));
         assert!(!is_command_safe("chmod 777 -R /"));
         assert!(!is_command_safe("bash -c 'rm -fr /'"));
+        assert!(!is_command_safe("bash -o errexit -c 'rm -fr /'"));
         assert!(!is_command_safe("echo $(sudo id)"));
+        assert!(!is_command_safe(r#"echo "$(printf ')'; sudo id)""#));
         assert!(!is_command_safe("format C:"));
     }
 }

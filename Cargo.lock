@@ -562,6 +562,7 @@ dependencies = [
  "cap-std",
  "harness-bash",
  "harness-core",
+ "libc",
  "serde_json",
  "thiserror 1.0.69",
  "tokio",
