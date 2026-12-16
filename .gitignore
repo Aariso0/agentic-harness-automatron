@@ -7,8 +7,15 @@ memory/records.jsonl
 
 # IDE & Editor settings
 .vscode/
-
+./crates/text_to_speech/__pycache__/*
+./crates/text_to_speech
 # Screenshots & image dumps
 *.png
 *.jpg
 *.jpeg
+
+# Python cache, virtualenvs & model weights
+__pycache__/
+*.pyc
+text_to_speech/ko/
+*.pth
