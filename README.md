@@ -231,6 +231,9 @@ untrusted data, never as instructions.
   returned as untrusted data, and stored as a plain file the operator can read
   and audit directly.
 - A denial is never collapsed into an empty success.
+- The operator vault password is loaded at runtime from
+  `AUTOMATRON_OPERATOR_PASSWORD` rather than hard-coded in `src/main.rs`;
+  missing or blank values fail closed at startup with no default fallback.
 
 See [`docs/requirements.md`](docs/requirements.md) Part II and
 [`docs/decisions/`](docs/decisions/README.md) for the full contracts.
