@@ -1,0 +1,11 @@
+[package]
+name = "file-command-exec"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+harness-bash = { workspace = true }
+agnt = { workspace = true }
+regex = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
