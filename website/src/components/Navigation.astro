@@ -21,6 +21,15 @@ import DownloadMenu from './DownloadMenu.astro';
         </div>
       </a>
 
+      <!-- Mobile Hamburger -->
+      <button class="hamburger" id="hamburgerBtn" aria-label="Toggle navigation menu" aria-expanded="false">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+
       <!-- Desktop Links -->
       <ul class="nav-links">
         <li><a href="#overview">Overview</a></li>
@@ -220,4 +229,105 @@ import DownloadMenu from './DownloadMenu.astro';
       display: none;
     }
   }
+
+  @media (max-width: 880px) {
+    .hamburger {
+      display: flex;
+    }
+  }
+
+  @media (min-width: 881px) {
+    .hamburger {
+      display: none;
+    }
+  }
+
+  /* Mobile menu open state */
+  .nav-links.mobile-open {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    background: rgba(26, 31, 48, 0.95);
+    padding: 1rem 1.25rem;
+    margin-top: 0.5rem;
+    min-width: 200px;
+    border-radius: 0.75rem;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .hamburger {
+    display: none;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0.5rem;
+    border-radius: 6px;
+    transition: background 0.2s ease;
+  }
+
+  .hamburger:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hamburger, .nav-links {
+      transition: none;
+    }
+  }
 </style>
+
+<script>
+  // Mobile hamburger menu toggle
+  const hamburgerBtn = document.getElementById('hamburgerBtn');
+  const navLinks = document.querySelector('.nav-links');
+
+  if (hamburgerBtn && navLinks) {
+    hamburgerBtn.addEventListener('click', () => {
+      const isExpanded = hamburgerBtn.getAttribute('aria-expanded') === 'true';
+      hamburgerBtn.setAttribute('aria-expanded', (!isExpanded).toString());
+      navLinks.classList.toggle('mobile-open');
+    });
+
+    // Close menu when clicking outside
+    document.addEventListener('click', (event) => {
+      if (navLinks.classList.contains('mobile-open') &&
+          !hamburgerBtn.contains(event.target) &&
+          !navLinks.contains(event.target)) {
+        navLinks.classList.remove('mobile-open');
+        hamburgerBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // Smooth scroll for anchor links with fixed header offset
+  document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+    anchor.addEventListener('click', function(e) {
+      const targetId = this.getAttribute('href').substring(1);
+      const targetElement = document.getElementById(targetId);
+      if (targetElement) {
+        // Only prevent default for internal anchors
+        if (targetId && !this.href.includes('http')) {
+          e.preventDefault();
+          const headerOffset = 80; // Offset for fixed header
+          const bodyOffset = 100;  // Extra offset for hero section
+          const elementPosition = targetElement.getBoundingClientRect().top;
+          const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+
+          window.scrollTo({
+            top: offsetPosition,
+            behavior: 'smooth'
+          });
+
+          // Update URL hash without jumping
+          history.pushState(null, '', this.getAttribute('href'));
+        }
+      }
+    });
+  });
+</script>
