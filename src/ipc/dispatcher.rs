@@ -3,6 +3,7 @@ use super::writer::PipeWriter;
 use crate::fs_permissions::{
     ConsentRequest, ConsentResponse, FsPermissionGate, PathOperation, PermissionDecision,
 };
+use crate::lifecycle::SessionLifecycle;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +18,7 @@ pub struct IpcDispatcher {
     gate: Arc<FsPermissionGate>,
     pending_consents: Arc<Mutex<HashMap<String, oneshot::Sender<ConsentResponse>>>>,
     is_terminated: Arc<AtomicBool>,
+    lifecycle: SessionLifecycle,
 }
 
 impl IpcDispatcher {
@@ -30,6 +32,7 @@ impl IpcDispatcher {
             gate,
             pending_consents,
             Arc::new(AtomicBool::new(false)),
+            SessionLifecycle::start_session(Vec::new()),
         )
     }
 
@@ -41,12 +44,14 @@ impl IpcDispatcher {
         gate: Arc<FsPermissionGate>,
         pending_consents: Arc<Mutex<HashMap<String, oneshot::Sender<ConsentResponse>>>>,
         is_terminated: Arc<AtomicBool>,
+        lifecycle: SessionLifecycle,
     ) -> Self {
         Self {
             writer,
             gate,
             pending_consents,
             is_terminated,
+            lifecycle,
         }
     }
 
@@ -230,6 +235,7 @@ impl IpcDispatcher {
                         reason: "kill_switch".to_string(),
                     })
                     .await?;
+                self.lifecycle.stop_session("kill_switch");
             }
 
             UiMessage::Resume { .. } => {
@@ -237,6 +243,18 @@ impl IpcDispatcher {
                 self.writer
                     .send_message(&HarnessMessage::StateChange {
                         state: "Idle".to_string(),
+                    })
+                    .await?;
+            }
+
+            UiMessage::GetSessionStatus { id } => {
+                let status = self.lifecycle.get_session_status();
+                self.writer
+                    .send_message(&HarnessMessage::SessionStatus {
+                        id,
+                        running: status.running,
+                        ui_attached: status.ui_attached,
+                        scope: status.scope,
                     })
                     .await?;
             }

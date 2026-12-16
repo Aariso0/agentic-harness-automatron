@@ -6,6 +6,7 @@
 
 pub mod fs_permissions;
 pub mod ipc;
+pub mod lifecycle;
 pub mod memory;
 
 pub use fs_permissions::{

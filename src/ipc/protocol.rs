@@ -40,6 +40,11 @@ pub enum UiMessage {
         #[serde(default)]
         id: Option<String>,
     },
+    /// Request the current daemon lifecycle status.
+    GetSessionStatus {
+        #[serde(default)]
+        id: Option<String>,
+    },
     /// Keep-alive ping from UI.
     Ping {
         #[serde(default)]
@@ -99,6 +104,14 @@ pub enum HarnessMessage {
     ResponseError { id: String, error: WireError },
     /// Confirms the session has terminated cleanly.
     SessionTerminated { reason: String },
+    /// Snapshot returned by `get_session_status`.
+    SessionStatus {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        running: bool,
+        ui_attached: bool,
+        scope: Vec<String>,
+    },
 }
 
 #[cfg(test)]

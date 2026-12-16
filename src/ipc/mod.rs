@@ -9,6 +9,7 @@ pub use ui::{UiRequest, UiResponse, UiService, WireError};
 pub use writer::PipeWriter;
 
 use crate::fs_permissions::{ConsentRequest, ConsentResponse, FsPermissionGate};
+use crate::lifecycle::{SessionLifecycle, UiAttachment};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -32,6 +33,7 @@ struct IpcState {
     gate: Arc<FsPermissionGate>,
     pending_consents: Arc<Mutex<HashMap<String, oneshot::Sender<ConsentResponse>>>>,
     is_terminated: Arc<AtomicBool>,
+    lifecycle: SessionLifecycle,
     hub: broadcast::Sender<HarnessMessage>,
     service: Arc<UiService>,
 }
@@ -45,14 +47,31 @@ struct IpcState {
 ///
 /// The server serves **multiple concurrent clients** (the Qt UI and the MCP
 /// server) and **outlives them**: a client disconnect ends only that client's
-/// task. The loop stops on Ctrl-C (or, on Unix, when the listener fails), which
-/// is the process-level shutdown until `session-lifecycle` owns an explicit
-/// one.
+/// task. The lifecycle owner stops the listener on an operator kill request or
+/// Ctrl-C.
 pub async fn run_ipc_server(
     pipe_name: &str,
     gate: Arc<FsPermissionGate>,
     consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
     service: Arc<UiService>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    run_ipc_server_with_lifecycle(
+        pipe_name,
+        gate,
+        consent_rx,
+        service,
+        SessionLifecycle::start_session(Vec::new()),
+    )
+    .await
+}
+
+/// Runs the IPC listener under the shared session-lifecycle owner.
+pub async fn run_ipc_server_with_lifecycle(
+    pipe_name: &str,
+    gate: Arc<FsPermissionGate>,
+    consent_rx: mpsc::Receiver<(ConsentRequest, oneshot::Sender<ConsentResponse>)>,
+    service: Arc<UiService>,
+    lifecycle: SessionLifecycle,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (hub, _) = broadcast::channel(BROADCAST_CAPACITY);
     let pending_consents = Arc::new(Mutex::new(HashMap::new()));
@@ -65,18 +84,19 @@ pub async fn run_ipc_server(
         gate,
         pending_consents,
         is_terminated: Arc::new(AtomicBool::new(false)),
+        lifecycle: lifecycle.clone(),
         hub,
         service,
     });
 
     #[cfg(windows)]
     {
-        run_ipc_server_windows(pipe_name, state).await
+        run_ipc_server_windows(pipe_name, state, lifecycle).await
     }
 
     #[cfg(unix)]
     {
-        run_ipc_server_unix(pipe_name, state).await
+        run_ipc_server_unix(pipe_name, state, lifecycle).await
     }
 }
 
@@ -87,6 +107,7 @@ pub async fn run_ipc_server(
 async fn run_ipc_server_windows(
     pipe_name: &str,
     state: Arc<IpcState>,
+    lifecycle: SessionLifecycle,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     eprintln!(
         "[Harness IPC] Creating Windows Named Pipe at '{}'...",
@@ -98,8 +119,20 @@ async fn run_ipc_server_windows(
         .max_instances(255)
         .create(pipe_name)?;
 
+    let mut shutdown = lifecycle.subscribe_shutdown();
+    let mut ctrl_c = Box::pin(tokio::signal::ctrl_c());
     loop {
-        match server.connect().await {
+        tokio::select! {
+            _ = &mut ctrl_c => {
+                lifecycle.stop_session("ctrl_c");
+                break;
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || shutdown.borrow().is_some() {
+                    break;
+                }
+            }
+            connected = server.connect() => match connected {
             Ok(()) => {
                 let (reader, writer) = tokio::io::split(server);
                 let pipe_writer = PipeWriter::new(writer);
@@ -115,8 +148,10 @@ async fn run_ipc_server_windows(
                 server = ServerOptions::new().max_instances(255).create(pipe_name)?;
             }
             Err(err) => eprintln!("[Harness IPC] Accept failed: {err}"),
+            }
         }
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -126,6 +161,7 @@ async fn run_ipc_server_windows(
 async fn run_ipc_server_unix(
     socket_path: &str,
     state: Arc<IpcState>,
+    lifecycle: SessionLifecycle,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // A stale socket from a crashed daemon is unlinked only after a bind
     // failure is not possible; the standard pattern is to try to bind, and on
@@ -141,13 +177,21 @@ async fn run_ipc_server_unix(
     let listener = UnixListener::bind(socket_path)?;
     eprintln!("[Harness IPC] Listening. The daemon stays up when clients disconnect.");
 
-    let mut shutdown = Box::pin(tokio::signal::ctrl_c());
+    let mut shutdown = lifecycle.subscribe_shutdown();
+    let mut ctrl_c = Box::pin(tokio::signal::ctrl_c());
 
     loop {
         tokio::select! {
-            _ = &mut shutdown => {
+            _ = &mut ctrl_c => {
                 eprintln!("[Harness IPC] Shutdown signal received.");
+                lifecycle.stop_session("ctrl_c");
                 break;
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || shutdown.borrow().is_some() {
+                    eprintln!("[Harness IPC] Session stop requested.");
+                    break;
+                }
             }
             accepted = listener.accept() => {
                 match accepted {
@@ -209,6 +253,7 @@ where
         Arc::clone(&state.gate),
         Arc::clone(&state.pending_consents),
         Arc::clone(&state.is_terminated),
+        state.lifecycle.clone(),
     );
 
     // Initial ready state, sent only to this client.
@@ -220,6 +265,7 @@ where
 
     let mut buf_reader = tokio::io::BufReader::new(reader);
     let mut line = String::new();
+    let mut ui_attachment: Option<UiAttachment> = None;
 
     loop {
         line.clear();
@@ -257,6 +303,9 @@ where
                 });
             }
             Ok(ui_msg) => {
+                if !matches!(ui_msg, UiMessage::Request { .. }) && ui_attachment.is_none() {
+                    ui_attachment = Some(state.lifecycle.attach_ui());
+                }
                 if let Err(err) = dispatcher.dispatch_message(ui_msg).await {
                     eprintln!("[Harness IPC] Error handling message: {err}");
                     let _ = pipe_writer

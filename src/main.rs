@@ -1,4 +1,5 @@
 use fs_permission_gate::ipc::UiService;
+use fs_permission_gate::lifecycle::SessionLifecycle;
 use fs_permission_gate::{
     AllowList, AllowListConfig, AuditLoggerSync, ChannelConsentBridge, FsPermissionGate,
     PasswordVault, SecretManager,
@@ -79,6 +80,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         std::time::Duration::from_secs(300),
     );
 
+    let scope = allowlist
+        .config()
+        .read_paths
+        .iter()
+        .chain(allowlist.config().write_paths.iter())
+        .cloned()
+        .collect::<Vec<_>>();
+
     let gate = FsPermissionGate::new(
         allowlist,
         Arc::clone(&audit),
@@ -89,8 +98,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     // Run the IPC server. It serves the Qt UI and the MCP server concurrently
     // and outlives both: clients disconnect, the daemon stays up.
-    fs_permission_gate::ipc::run_ipc_server(&pipe_name, Arc::new(gate), consent_rx, ui_service)
-        .await?;
+    let lifecycle = SessionLifecycle::start_session(scope);
+    fs_permission_gate::ipc::run_ipc_server_with_lifecycle(
+        &pipe_name,
+        Arc::new(gate),
+        consent_rx,
+        ui_service,
+        lifecycle,
+    )
+    .await?;
 
     println!("[Harness] Shutdown complete.");
     Ok(())
