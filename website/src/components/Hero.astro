@@ -43,7 +43,7 @@ import DownloadMenu from './DownloadMenu.astro';
             <line x1="12" y1="19" x2="20" y2="19"></line>
           </svg>
         </div>
-        <code class="install-code" id="installCommand">curl -sSL https://${import.meta.env.BASE_URL}install.sh | sh</code>
+        <code class="install-code" id="installCommand">curl -sSL https://{Astro.url.host}${import.meta.env.BASE_URL}install.sh | sh</code>
         <button class="copy-btn" id="copyInstallBtn" aria-label="Copy install command" title="Copy to clipboard">
           <svg id="copyIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -551,7 +551,7 @@ import DownloadMenu from './DownloadMenu.astro';
     }
   }
 
-  @media (max-width: 860px) {
+  @media (max-width: 859px) {
     .metrics-strip {
       grid-template-columns: 1fr 1fr;
       gap: 1rem;
@@ -982,12 +982,12 @@ import DownloadMenu from './DownloadMenu.astro';
   // Copy command to clipboard
   const copyBtn = document.getElementById('copyInstallBtn');
   const copyTooltip = document.getElementById('copyTooltip');
-  const baseUrl = import.meta.env.BASE_URL || '/agentic-harness-automatron/';
-  const commandText = `curl -sSL https://${window.location.host}${baseUrl}install.sh | sh`;
+  const installCommand = document.getElementById('installCommand');
 
   if (copyBtn && copyTooltip) {
     copyBtn.addEventListener('click', async () => {
       try {
+        const commandText = installCommand?.textContent || '';
         await navigator.clipboard.writeText(commandText);
         copyTooltip.classList.add('show');
         setTimeout(() => {

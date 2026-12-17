@@ -87,6 +87,7 @@ import DownloadMenu from './DownloadMenu.astro';
     justify-content: space-between;
     height: 4.25rem;
     gap: 1.5rem;
+    position: relative;
   }
 
   .brand {
@@ -308,26 +309,39 @@ import DownloadMenu from './DownloadMenu.astro';
   // Smooth scroll for anchor links with fixed header offset
   document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
     anchor.addEventListener('click', function(e) {
-      const targetId = this.getAttribute('href').substring(1);
-      const targetElement = document.getElementById(targetId);
-      if (targetElement) {
-        // Only prevent default for internal anchors
-        if (targetId && !this.href.includes('http')) {
-          e.preventDefault();
-          const headerOffset = 80; // Offset for fixed header
-          const bodyOffset = 100;  // Extra offset for hero section
-          const elementPosition = targetElement.getBoundingClientRect().top;
-          const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-
-          window.scrollTo({
-            top: offsetPosition,
-            behavior: 'smooth'
-          });
-
-          // Update URL hash without jumping
-          history.pushState(null, '', this.getAttribute('href'));
+      // Close mobile menu when tapping an anchor link
+      const navLinks = document.querySelector('.nav-links');
+      if (navLinks?.classList.contains('mobile-open')) {
+        navLinks.classList.remove('mobile-open');
+        const hamburgerBtn = document.getElementById('hamburgerBtn');
+        if (hamburgerBtn) {
+          hamburgerBtn.setAttribute('aria-expanded', 'false');
         }
       }
+
+      const href = this.getAttribute('href');
+      if (!href || href === '#') return;
+
+      const targetId = href.substring(1);
+      const targetElement = document.getElementById(targetId);
+      if (!targetElement) return;
+
+      // Only prevent default for internal anchors
+      if (!this.href.includes('http')) {
+        e.preventDefault();
+      }
+
+      const headerOffset = 80; // Offset for fixed header
+      const elementPosition = targetElement.getBoundingClientRect().top;
+      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+
+      window.scrollTo({
+        top: offsetPosition,
+        behavior: 'smooth'
+      });
+
+      // Update URL hash without jumping
+      history.pushState(null, '', href);
     });
   });
 </script>

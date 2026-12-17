@@ -174,11 +174,13 @@ const {
   function getLatestRelease() {
     window.automatronReleasePromise ??= fetch(latestReleaseUrl, {
       headers: { Accept: 'application/vnd.github+json' },
-      timeout: requestTimeout,
+      signal: AbortSignal.timeout(requestTimeout),
     }).then(async (response) => {
       if (!response.ok) {
-        // Handle rate limiting (403 with rate limit headers)
-        if (response.status === 403) {
+        // Handle rate limiting (403/429 with rate limit headers)
+        const isRateLimited = (response.status === 403 || response.status === 429) &&
+          response.headers.get('X-RateLimit-Remaining') === '0';
+        if (isRateLimited) {
           const rateLimitReset = response.headers.get('X-RateLimit-Reset');
           throw new Error(`GitHub API rate limited${rateLimitReset ? ` (resets at ${new Date(Number(rateLimitReset) * 1000).toLocaleString()})` : ''}`);
         }
@@ -222,12 +224,18 @@ const {
 
   function handleRateLimitError(error: Error) {
     if (error.message.includes('rate limited')) {
-      // Show a gentle message about rate limiting
+      // Show a gentle message about rate limiting with fallback link
       const menus = document.querySelectorAll<HTMLElement>('[data-download-menu]');
       menus.forEach((menu) => {
         const options = menu.querySelector<HTMLElement>('[data-release-options]');
         if (options) {
           options.innerHTML = `<span class="release-loading">Rate limited, please try again later</span>`;
+          // Preserve fallback link
+          const fallbackLink = menu.querySelector<HTMLElement>('a.release-fallback');
+          if (fallbackLink) {
+            const originalHTML = fallbackLink.outerHTML;
+            fallbackLink.outerHTML = `${originalHTML}<br><span class="release-loading">Rate limited, please try again later</span>`;
+          }
         }
       });
     }

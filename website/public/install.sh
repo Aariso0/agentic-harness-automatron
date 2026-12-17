@@ -50,8 +50,8 @@ fetch_latest_release() {
         exit 1
     })
 
-    TAG_NAME=$(echo "$RELEASE_JSON" | grep -o '"tag_name": "[^"]*' | cut -d'"' -f4)
-    VERSION=$(echo "$TAG_NAME" | sed 's/^v//')
+    TAG_NAME=$(echo "$RELEASE_JSON" | grep -o '"tag_name": "[^"]*' | cut -d'"' -f4 || true)
+    VERSION=$(echo "$TAG_NAME" | sed 's/^v//' || true)
 
     if [ -z "$TAG_NAME" ]; then
         print_error "Could not determine latest release version."
@@ -63,7 +63,7 @@ fetch_latest_release() {
 
 # Select best asset for current platform
 select_asset() {
-    ASSETS=$(echo "$RELEASE_JSON" | grep -o '"browser_download_url": "[^"]*' | cut -d'"' -f4)
+    ASSETS=$(echo "$RELEASE_JSON" | grep -o '"browser_download_url": "[^"]*' | cut -d'"' -f4 || true)
 
     # Priority order for Linux
     if [ "$PLATFORM" = "linux" ]; then
@@ -108,7 +108,34 @@ select_asset() {
         fi
 
         # 6. .zip (generic)
-        ASSET_URL=$(echo "$ASSETS" | grep -i "\.zip$" | head -1)
+        ASSET_URL=$(echo "$ASSETS" | grep -i "\.zip$" | head -1 || true)
+        if [ -n "$ASSET_URL" ]; then
+            ASSET_TYPE="zip"
+            FILENAME=$(basename "$ASSET_URL")
+            return 0
+        fi
+    fi
+
+    # Priority order for macOS
+    if [ "$PLATFORM" = "darwin" ]; then
+        # 1. .dmg (macOS disk image)
+        ASSET_URL=$(echo "$ASSETS" | grep -i "\.dmg$" | head -1 || true)
+        if [ -n "$ASSET_URL" ]; then
+            ASSET_TYPE="dmg"
+            FILENAME=$(basename "$ASSET_URL")
+            return 0
+        fi
+
+        # 2. .tar.gz (generic macOS)
+        ASSET_URL=$(echo "$ASSETS" | grep -i "\.tar\.gz$" | head -1 || true)
+        if [ -n "$ASSET_URL" ]; then
+            ASSET_TYPE="tarball"
+            FILENAME=$(basename "$ASSET_URL")
+            return 0
+        fi
+
+        # 3. .zip (generic macOS)
+        ASSET_URL=$(echo "$ASSETS" | grep -i "\.zip$" | head -1 || true)
         if [ -n "$ASSET_URL" ]; then
             ASSET_TYPE="zip"
             FILENAME=$(basename "$ASSET_URL")
@@ -122,14 +149,17 @@ select_asset() {
     exit 1
 }
 
-# Download asset
+# Create temporary directory for this installation session
+TMP_DIR=$(mktemp -d)
+trap "rm -rf $TMP_DIR" EXIT
+
 download_asset() {
     print_info "Downloading $FILENAME..."
-    curl -sSL -o "/tmp/$FILENAME" "$ASSET_URL" || {
+    curl -sSL -o "$TMP_DIR/$FILENAME" "$ASSET_URL" || {
         print_error "Failed to download $FILENAME"
         exit 1
     }
-    print_success "Downloaded to /tmp/$FILENAME"
+    print_success "Downloaded to $TMP_DIR/$FILENAME"
 }
 
 # Install based on asset type
@@ -153,6 +183,9 @@ install_asset() {
         zip)
             install_zip
             ;;
+        dmg)
+            install_dmg
+            ;;
         *)
             print_error "Unknown asset type: $ASSET_TYPE"
             exit 1
@@ -162,19 +195,19 @@ install_asset() {
 
 install_appimage() {
     print_info "Installing AppImage..."
-    chmod +x "/tmp/$FILENAME"
+    chmod +x "$TMP_DIR/$FILENAME"
 
     # Move to user's local bin
     INSTALL_DIR="$HOME/.local/bin"
     mkdir -p "$INSTALL_DIR"
-    mv "/tmp/$FILENAME" "$INSTALL_DIR/automatron"
+    mv "$TMP_DIR/$FILENAME" "$INSTALL_DIR/automatron"
 
     # Add to PATH if not already
     if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
         print_warning "Add $INSTALL_DIR to your PATH to run automatron:"
         print_warning "  export PATH=\"\$PATH:$INSTALL_DIR\""
         # Try to add to shell config
-        for rc in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.config/fish/config.fish"; do
+        for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
             if [ -f "$rc" ] && ! grep -q "$INSTALL_DIR" "$rc"; then
                 echo "export PATH=\"\$PATH:$INSTALL_DIR\"" >> "$rc"
                 print_info "Added $INSTALL_DIR to PATH in $rc"
@@ -188,37 +221,37 @@ install_appimage() {
 
 install_deb() {
     print_info "Installing .deb package (requires sudo)..."
-    sudo dpkg -i "/tmp/$FILENAME" || {
+    sudo dpkg -i "$TMP_DIR/$FILENAME" || {
         print_warning "dpkg failed, trying to fix dependencies..."
         sudo apt-get install -f -y
-        sudo dpkg -i "/tmp/$FILENAME"
+        sudo dpkg -i "$TMP_DIR/$FILENAME"
     }
     print_success "Installed .deb package"
 }
 
 install_rpm() {
     print_info "Installing .rpm package (requires sudo)..."
-    sudo rpm -i "/tmp/$FILENAME" || {
+    sudo rpm -i "$TMP_DIR/$FILENAME" || {
         print_warning "rpm failed, trying with dnf..."
-        sudo dnf install -y "/tmp/$FILENAME" || sudo yum install -y "/tmp/$FILENAME"
+        sudo dnf install -y "$TMP_DIR/$FILENAME" || sudo yum install -y "$TMP_DIR/$FILENAME"
     }
     print_success "Installed .rpm package"
 }
 
 install_flatpak() {
     print_info "Installing Flatpak..."
-    flatpak install --user -y "/tmp/$FILENAME"
+    flatpak install --user -y "$TMP_DIR/$FILENAME"
     print_success "Installed Flatpak"
 }
 
 install_tarball() {
     print_info "Extracting tarball..."
-    tar -xzf "/tmp/$FILENAME" -C /tmp/
+    tar -xzf "$TMP_DIR/$FILENAME" -C "$TMP_DIR/"
 
     # Find the binary
-    BINARY=$(find /tmp -name "automatron" -type f -executable 2>/dev/null | head -1)
+    BINARY=$(find "$TMP_DIR" -name "automatron" -type f -executable 2>/dev/null | head -1)
     if [ -z "$BINARY" ]; then
-        BINARY=$(find /tmp -name "automatron-harness" -type f -executable 2>/dev/null | head -1)
+        BINARY=$(find "$TMP_DIR" -name "automatron-harness" -type f -executable 2>/dev/null | head -1)
     fi
 
     if [ -z "$BINARY" ]; then
@@ -241,12 +274,12 @@ install_tarball() {
 
 install_zip() {
     print_info "Extracting zip..."
-    unzip -q "/tmp/$FILENAME" -d /tmp/
+    unzip -q "$TMP_DIR/$FILENAME" -d "$TMP_DIR/"
 
     # Find the binary
-    BINARY=$(find /tmp -name "automatron" -type f -executable 2>/dev/null | head -1)
+    BINARY=$(find "$TMP_DIR" -name "automatron" -type f -executable 2>/dev/null | head -1)
     if [ -z "$BINARY" ]; then
-        BINARY=$(find /tmp -name "automatron-harness" -type f -executable 2>/dev/null | head -1)
+        BINARY=$(find "$TMP_DIR" -name "automatron-harness" -type f -executable 2>/dev/null | head -1)
     fi
 
     if [ -z "$BINARY" ]; then
@@ -265,6 +298,48 @@ install_zip() {
     fi
 
     print_success "Installed from zip to $INSTALL_DIR/automatron"
+}
+
+install_dmg() {
+    print_info "Installing macOS disk image..."
+    # DMG files typically mount and contain an App or symlink
+    # For now, extract the compressed payload and copy binary
+    # This is a basic implementation; real DMG handling may require hdiutil
+
+    # Check if hdiutil is available
+    if command -v hdiutil >/dev/null 2>&1; then
+        # Mount the DMG
+        MOUNT_PATH=$(hdiutil attach -nobrowse -plist "$TMP_DIR/$FILENAME" 2>/dev/null |
+          grep -o '<key>.*</key>' | sed 's/<[^>]*>//g' | grep -i "/Volumes" | head -1)
+        if [ -n "$MOUNT_PATH" ]; then
+            # Find the binary in the mounted volume
+            BINARY=$(find "$MOUNT_PATH" -name "automatron" -type f -executable 2>/dev/null | head -1)
+            if [ -z "$BINARY" ]; then
+                BINARY=$(find "$MOUNT_PATH" -name "automatron-harness" -type f -executable 2>/dev/null | head -1)
+            fi
+            hdiutil detach "$MOUNT_PATH" 2>/dev/null
+        fi
+    fi
+
+    # Fallback: just try to extract if it's a flat zip containing a binary
+    if [ -z "$BINARY" ]; then
+        BINARY=$(find "$TMP_DIR" -name "automatron" -type f -executable 2>/dev/null | head -1)
+        if [ -z "$BINARY" ]; then
+            BINARY=$(find "$TMP_DIR" -name "automatron-harness" -type f -executable 2>/dev/null | head -1)
+        fi
+    fi
+
+    if [ -z "$BINARY" ]; then
+        print_error "Could not find executable in DMG or extracted content"
+        exit 1
+    fi
+
+    INSTALL_DIR="$HOME/.local/bin"
+    mkdir -p "$INSTALL_DIR"
+    cp "$BINARY" "$INSTALL_DIR/automatron"
+    chmod +x "$INSTALL_DIR/automatron"
+
+    print_success "Installed from DMG to $INSTALL_DIR/automatron"
 }
 
 # Verify installation
