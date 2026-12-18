@@ -282,15 +282,22 @@ impl ConsentHandler for AutomatedConsentHandler {
 mod tests {
     use super::*;
 
-    fn vault() -> PasswordVault {
-        PasswordVault::new(Some("root-pw".into()))
-            .with_path_password("/vault/private", "vault-pw")
+    fn test_password(label: &str) -> String {
+        format!("{label}-{}", std::process::id())
+    }
+
+    fn vault_with_passwords(root: &str, vault_pw: &str) -> PasswordVault {
+        PasswordVault::new(Some(root.to_string()))
+            .with_path_password("/vault/private", vault_pw)
     }
 
     #[test]
     fn test_valid_and_invalid_credentials() {
-        let v = vault();
-        assert!(v.validate_credential(Path::new("/etc/hosts"), Some("root-pw")));
+        let root = test_password("root");
+        let vault_pw = test_password("vault");
+        let v = vault_with_passwords(&root, &vault_pw);
+
+        assert!(v.validate_credential(Path::new("/etc/hosts"), Some(&root)));
         assert!(!v.validate_credential(Path::new("/etc/hosts"), Some("nope")));
         assert!(!v.validate_credential(Path::new("/etc/hosts"), None));
         assert!(!v.validate_credential(Path::new("/etc/hosts"), Some("   ")));
@@ -298,18 +305,24 @@ mod tests {
 
     #[test]
     fn test_longest_prefix_wins() {
-        let v = vault();
-        assert!(v.validate_credential(Path::new("/vault/private/keys.json"), Some("vault-pw")));
-        assert!(!v.validate_credential(Path::new("/vault/private/keys.json"), Some("root-pw")));
-        assert!(v.validate_credential(Path::new("/vault/other.json"), Some("root-pw")));
+        let root = test_password("root");
+        let vault_pw = test_password("vault");
+        let v = vault_with_passwords(&root, &vault_pw);
+
+        assert!(v.validate_credential(Path::new("/vault/private/keys.json"), Some(&vault_pw)));
+        assert!(!v.validate_credential(Path::new("/vault/private/keys.json"), Some(&root)));
+        assert!(v.validate_credential(Path::new("/vault/other.json"), Some(&root)));
     }
 
     #[test]
     fn test_prefix_must_respect_path_boundary() {
-        let v = vault();
+        let root = test_password("root");
+        let vault_pw = test_password("vault");
+        let v = vault_with_passwords(&root, &vault_pw);
+
         assert_eq!(
             v.expected_password_for(Path::new("/vault/private-other/x.json")),
-            Some("root-pw")
+            Some(root.as_str())
         );
     }
 
@@ -321,7 +334,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_automated_handler_presents_credential_at_gate() {
-        let handler = AutomatedConsentHandler::new(true, Some("root-pw".into()));
+        let cred = test_password("root");
+        let handler = AutomatedConsentHandler::new(true, Some(cred.clone()));
         let req = ConsentRequest {
             id: "req-1".into(),
             agent_id: None,
@@ -335,7 +349,7 @@ mod tests {
 
         let resp = handler.request_consent(req).await.unwrap();
         assert!(resp.approved);
-        assert_eq!(resp.password_provided.as_deref(), Some("root-pw"));
+        assert_eq!(resp.password_provided.as_deref(), Some(cred.as_str()));
     }
 
     #[tokio::test]
