@@ -282,10 +282,14 @@ impl ConsentHandler for AutomatedConsentHandler {
 mod tests {
     use super::*;
 
-    fn test_password(label: &str) -> String {
-        format!("{label}-{}", std::process::id())
-    }
+    use std::sync::atomic::{AtomicU64, Ordering};
 
+    fn test_credential() -> String {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        format!("cred-{}-{n}", std::process::id())
+    }
+    
     fn vault_with_passwords(root: &str, vault_pw: &str) -> PasswordVault {
         PasswordVault::new(Some(root.to_string()))
             .with_path_password("/vault/private", vault_pw)
@@ -293,8 +297,8 @@ mod tests {
 
     #[test]
     fn test_valid_and_invalid_credentials() {
-        let root = test_password("root");
-        let vault_pw = test_password("vault");
+        let root = test_credential();
+        let vault_pw = test_credential();
         let v = vault_with_passwords(&root, &vault_pw);
 
         assert!(v.validate_credential(Path::new("/etc/hosts"), Some(&root)));
@@ -305,8 +309,8 @@ mod tests {
 
     #[test]
     fn test_longest_prefix_wins() {
-        let root = test_password("root");
-        let vault_pw = test_password("vault");
+        let root = test_credential();
+        let vault_pw = test_credential();
         let v = vault_with_passwords(&root, &vault_pw);
 
         assert!(v.validate_credential(Path::new("/vault/private/keys.json"), Some(&vault_pw)));
@@ -316,8 +320,8 @@ mod tests {
 
     #[test]
     fn test_prefix_must_respect_path_boundary() {
-        let root = test_password("root");
-        let vault_pw = test_password("vault");
+        let root = test_credential();
+        let vault_pw = test_credential();
         let v = vault_with_passwords(&root, &vault_pw);
 
         assert_eq!(
@@ -334,7 +338,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_automated_handler_presents_credential_at_gate() {
-        let cred = test_password("root");
+        let cred = test_credential();
         let handler = AutomatedConsentHandler::new(true, Some(cred.clone()));
         let req = ConsentRequest {
             id: "req-1".into(),
