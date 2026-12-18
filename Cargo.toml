@@ -74,6 +74,7 @@ mcp-host = { workspace = true }
 automatron-mcp = { workspace = true }
 tracing-subscriber = { workspace = true }
 fs-command-exec = { workspace = true }
+rmcp = { workspace = true }
 
 [dev-dependencies]
 rmcp = { workspace = true, features = ["client"] }

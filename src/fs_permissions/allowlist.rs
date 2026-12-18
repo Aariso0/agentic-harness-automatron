@@ -58,6 +58,7 @@ pub enum PathOperation {
     Write,
     Delete,
     CreateDir,
+    Execute,
 }
 
 impl fmt::Display for PathOperation {
@@ -67,6 +68,7 @@ impl fmt::Display for PathOperation {
             PathOperation::Write => write!(f, "write"),
             PathOperation::Delete => write!(f, "delete"),
             PathOperation::CreateDir => write!(f, "create_dir"),
+            PathOperation::Execute => write!(f, "execute"),
         }
     }
 }
@@ -93,6 +95,10 @@ pub struct AllowListConfig {
     pub can_create_dirs: bool,
     #[serde(default = "default_true")]
     pub require_password_for_high_risk: bool,
+    #[serde(default = "default_true")]
+    pub can_execute_shell: bool,
+    #[serde(default)]
+    pub allowed_shell_commands: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -123,6 +129,8 @@ impl Default for AllowListConfig {
             can_delete: true,
             can_create_dirs: true,
             require_password_for_high_risk: true,
+            can_execute_shell: true,
+            allowed_shell_commands: Vec::new(),
         }
     }
 }
@@ -136,7 +144,9 @@ pub enum CredentialGrant {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AllowCheckResult {
     Allowed,
-    Denied { reason: String },
+    Denied {
+        reason: String,
+    },
     HighRisk {
         matched_pattern: String,
         overrode_deny: bool,
@@ -203,13 +213,18 @@ impl AllowList {
         }
     }
 
-    pub fn load_from_file(path: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    pub fn load_from_file(
+        path: impl AsRef<Path>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let content = fs::read_to_string(path)?;
         let config: AllowListConfig = serde_json::from_str(&content)?;
         Ok(Self::from_config(config))
     }
 
-    pub fn save_to_file(&self, path: impl AsRef<Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub fn save_to_file(
+        &self,
+        path: impl AsRef<Path>,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let json = serde_json::to_string_pretty(&self.config)?;
         fs::write(path, json)?;
         Ok(())
@@ -219,12 +234,20 @@ impl AllowList {
         match op {
             PathOperation::Delete if !self.capabilities.can_delete => {
                 return AllowCheckResult::Denied {
-                    reason: "Deletion operations are globally forbidden by capability configuration".into(),
+                    reason:
+                        "Deletion operations are globally forbidden by capability configuration"
+                            .into(),
                 };
             }
             PathOperation::CreateDir if !self.capabilities.can_create_dirs => {
                 return AllowCheckResult::Denied {
-                    reason: "Directory creation is globally forbidden by capability configuration".into(),
+                    reason: "Directory creation is globally forbidden by capability configuration"
+                        .into(),
+                };
+            }
+            PathOperation::Execute => {
+                return AllowCheckResult::Denied {
+                    reason: "Shell commands must be checked via check_shell".into(),
                 };
             }
             _ => {}
@@ -247,6 +270,7 @@ impl AllowList {
                 PathOperation::Write | PathOperation::Delete | PathOperation::CreateDir => {
                     &self.capabilities.write_paths
                 }
+                PathOperation::Execute => unreachable!(),
             };
 
             for pattern in patterns {
@@ -264,6 +288,47 @@ impl AllowList {
             AllowCheckResult::Allowed
         } else {
             AllowCheckResult::OutOfScope
+        }
+    }
+
+    pub fn check_shell(&self, command: &str) -> AllowCheckResult {
+        if !self.config.can_execute_shell {
+            return AllowCheckResult::Denied {
+                reason: "Shell execution is globally forbidden by capability configuration".into(),
+            };
+        }
+
+        let trimmed = command.trim();
+        if trimmed.is_empty() {
+            return AllowCheckResult::Denied {
+                reason: "Empty shell command is not allowed".into(),
+            };
+        }
+
+        if self
+            .config
+            .allowed_shell_commands
+            .iter()
+            .any(|allowed| allowed.trim() == trimmed)
+        {
+            AllowCheckResult::Allowed
+        } else {
+            AllowCheckResult::OutOfScope
+        }
+    }
+
+    pub fn expand_allowed_shell(&mut self, command: &str) {
+        let trimmed = command.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        if !self
+            .config
+            .allowed_shell_commands
+            .iter()
+            .any(|existing| existing.trim() == trimmed)
+        {
+            self.config.allowed_shell_commands.push(trimmed.to_string());
         }
     }
 
@@ -302,9 +367,12 @@ impl AllowList {
 
     pub fn is_denied(&self, target_path: &Path) -> bool {
         let candidates = self.normalize_candidates(target_path);
-        candidates
-            .iter()
-            .any(|path_str| self.capabilities.denied_paths.iter().any(|p| p.matches(path_str)))
+        candidates.iter().any(|path_str| {
+            self.capabilities
+                .denied_paths
+                .iter()
+                .any(|p| p.matches(path_str))
+        })
     }
 
     pub fn grant_credential(&mut self, target_path: &Path) {
@@ -345,6 +413,7 @@ impl AllowList {
                     self.capabilities.write_paths.push(pattern);
                 }
             }
+            PathOperation::Execute => {}
         }
     }
 
@@ -401,13 +470,11 @@ impl AllowList {
             if !candidates.contains(&canon_str) {
                 candidates.push(canon_str);
             }
-        } else {
-            if let Ok(current_dir) = std::env::current_dir() {
-                let abs = current_dir.join(path);
-                let abs_str = abs.to_string_lossy().replace('\\', "/");
-                if !candidates.contains(&abs_str) {
-                    candidates.push(abs_str);
-                }
+        } else if let Ok(current_dir) = std::env::current_dir() {
+            let abs = current_dir.join(path);
+            let abs_str = abs.to_string_lossy().replace('\\', "/");
+            if !candidates.contains(&abs_str) {
+                candidates.push(abs_str);
             }
         }
 
@@ -453,7 +520,10 @@ mod tests {
         );
 
         match allowlist.check_path(Path::new("/project/.git/config"), PathOperation::Read) {
-            AllowCheckResult::HighRisk { overrode_deny, matched_pattern } => {
+            AllowCheckResult::HighRisk {
+                overrode_deny,
+                matched_pattern,
+            } => {
                 assert!(overrode_deny);
                 assert_eq!(matched_pattern, "/project/.git/**");
             }
@@ -586,6 +656,35 @@ mod tests {
         assert!(!allowlist.credential_grants().is_empty());
 
         let json = serde_json::to_string(allowlist.config()).unwrap();
-        assert!(!json.contains("db.sqlite"), "session grants must not reach config JSON");
+        assert!(
+            !json.contains("db.sqlite"),
+            "session grants must not reach config JSON"
+        );
+    }
+
+    #[test]
+    fn test_shell_capability_kill_switch_and_exact_expansion() {
+        let disabled = AllowList::from_config(AllowListConfig {
+            can_execute_shell: false,
+            allowed_shell_commands: vec!["echo ok".to_string()],
+            ..Default::default()
+        });
+        assert!(matches!(
+            disabled.check_shell("echo ok"),
+            AllowCheckResult::Denied { .. }
+        ));
+
+        let mut allowlist = AllowList::from_config(AllowListConfig::default());
+        assert_eq!(
+            allowlist.check_shell("echo ok"),
+            AllowCheckResult::OutOfScope
+        );
+
+        allowlist.expand_allowed_shell("echo ok");
+        assert_eq!(allowlist.check_shell("echo ok"), AllowCheckResult::Allowed);
+        assert_eq!(
+            allowlist.check_shell("echo ok && id"),
+            AllowCheckResult::OutOfScope
+        );
     }
 }

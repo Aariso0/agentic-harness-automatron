@@ -1,6 +1,7 @@
 pub mod allowlist;
 pub mod audit;
 pub mod consent;
+pub mod gate_adapter;
 
 pub use allowlist::{
     is_credential_material, AllowCheckResult, AllowList, AllowListConfig, CredentialGrant,
@@ -11,6 +12,7 @@ pub use consent::{
     AutomatedConsentHandler, ChannelConsentBridge, ConsentError, ConsentHandler, ConsentRequest,
     ConsentResponse, PasswordVault, ScopeExpansion, SecretManager,
 };
+pub use gate_adapter::FsGateAdapter;
 
 use rullama_permission::policy::{PolicyAction, PolicyEngine, PolicyRequest};
 use serde::{Deserialize, Serialize};
@@ -73,7 +75,13 @@ impl FsPermissionGate {
         };
 
         let audit = Arc::new(AuditLoggerSync::default_path()?);
-        Ok(Self::new(allowlist, audit, consent_handler, secret_manager, Some(config_path)))
+        Ok(Self::new(
+            allowlist,
+            audit,
+            consent_handler,
+            secret_manager,
+            Some(config_path),
+        ))
     }
 
     pub async fn check_permission(
@@ -101,7 +109,9 @@ impl FsPermissionGate {
             } else {
                 format!(
                     "Absolute floor: '{}' is credential material and is never credential-releasable",
-                    path.file_name().and_then(|n| n.to_str()).unwrap_or("<unnamed>")
+                    path.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("<unnamed>")
                 )
             };
             let _ = self.audit.record_decision(
@@ -145,7 +155,10 @@ impl FsPermissionGate {
                 PermissionDecision::Denied { reason }
             }
 
-            AllowCheckResult::HighRisk { matched_pattern, overrode_deny } => {
+            AllowCheckResult::HighRisk {
+                matched_pattern,
+                overrode_deny,
+            } => {
                 let needs_credential = {
                     let reader = self.allowlist.read().await;
                     overrode_deny || reader.config().require_password_for_high_risk
@@ -162,12 +175,133 @@ impl FsPermissionGate {
                     )
                     .await
                 } else {
-                    self.handle_consent_flow(agent_id, path, op, &start_time).await
+                    self.handle_consent_flow(agent_id, path, op, &start_time)
+                        .await
                 }
             }
 
             AllowCheckResult::OutOfScope => {
-                self.handle_consent_flow(agent_id, path, op, &start_time).await
+                self.handle_consent_flow(agent_id, path, op, &start_time)
+                    .await
+            }
+        }
+    }
+
+    pub async fn check_shell_permission(
+        &self,
+        agent_id: Option<&str>,
+        command: &str,
+    ) -> PermissionDecision {
+        let start_time = Instant::now();
+        let cmd_path = Path::new(command);
+
+        let req = PolicyRequest::for_tool("bash");
+        let engine_decision = self.policy_engine.evaluate(&req);
+        if matches!(
+            engine_decision.action,
+            PolicyAction::Deny | PolicyAction::DenyWithMessage(_)
+        ) {
+            let reason = engine_decision
+                .reason
+                .unwrap_or_else(|| "Denied by rullama policy engine rules".to_string());
+            let _ = self.audit.record_decision(
+                agent_id,
+                cmd_path,
+                PathOperation::Execute,
+                DecisionOutcome::DeniedByPolicy,
+                Some(&reason),
+                Some(start_time.elapsed().as_millis() as u64),
+            );
+            return PermissionDecision::Denied { reason };
+        }
+
+        let check_result = {
+            let reader = self.allowlist.read().await;
+            reader.check_shell(command)
+        };
+
+        match check_result {
+            AllowCheckResult::Allowed => {
+                let _ = self.audit.record_decision(
+                    agent_id,
+                    cmd_path,
+                    PathOperation::Execute,
+                    DecisionOutcome::GrantedAllowed,
+                    None,
+                    Some(start_time.elapsed().as_millis() as u64),
+                );
+                PermissionDecision::Granted
+            }
+            AllowCheckResult::Denied { reason } => {
+                let _ = self.audit.record_decision(
+                    agent_id,
+                    cmd_path,
+                    PathOperation::Execute,
+                    DecisionOutcome::DeniedCapabilityDisabled,
+                    Some(&reason),
+                    Some(start_time.elapsed().as_millis() as u64),
+                );
+                PermissionDecision::Denied { reason }
+            }
+            AllowCheckResult::OutOfScope | AllowCheckResult::HighRisk { .. } => {
+                let request_id = format!(
+                    "req-{}",
+                    chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+                );
+                let req = ConsentRequest {
+                    id: request_id,
+                    agent_id: agent_id.map(|s| s.to_string()),
+                    path: PathBuf::from(command),
+                    operation: PathOperation::Execute,
+                    reason: format!(
+                        "General Consent Gate (Tier 1): agent attempted shell command '{}'",
+                        command
+                    ),
+                    is_high_risk: false,
+                    requires_password: false,
+                    created_at: chrono::Utc::now(),
+                };
+
+                match self.consent_handler.request_consent(req).await {
+                    Ok(response) if response.approved => {
+                        self.apply_shell_expansion(command, &response).await;
+                        let _ = self.audit.record_decision(
+                            agent_id,
+                            cmd_path,
+                            PathOperation::Execute,
+                            DecisionOutcome::GrantedUserConsent,
+                            response.operator_notes.as_deref(),
+                            Some(start_time.elapsed().as_millis() as u64),
+                        );
+                        PermissionDecision::Granted
+                    }
+                    Ok(response) => {
+                        let reason = response
+                            .operator_notes
+                            .unwrap_or_else(|| "Operator rejected shell command".into());
+                        let _ = self.audit.record_decision(
+                            agent_id,
+                            cmd_path,
+                            PathOperation::Execute,
+                            DecisionOutcome::DeniedByUser,
+                            Some(&reason),
+                            Some(start_time.elapsed().as_millis() as u64),
+                        );
+                        PermissionDecision::Denied { reason }
+                    }
+                    Err(e) => {
+                        let reason = format!("Shell consent failed: {}", e);
+                        let _ = self.audit.record_decision(
+                            agent_id,
+                            cmd_path,
+                            PathOperation::Execute,
+                            DecisionOutcome::DeniedByUser,
+                            Some(&reason),
+                            Some(start_time.elapsed().as_millis() as u64),
+                        );
+                        PermissionDecision::Denied { reason }
+                    }
+                }
             }
         }
     }
@@ -181,7 +315,10 @@ impl FsPermissionGate {
         overrode_deny: bool,
         start: &Instant,
     ) -> PermissionDecision {
-        let request_id = format!("req-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
+        let request_id = format!(
+            "req-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        );
         let classification = if overrode_deny {
             "DENY-OVERRIDE"
         } else {
@@ -208,7 +345,13 @@ impl FsPermissionGate {
         let response = match self.consent_handler.request_consent(req).await {
             Ok(response) => response,
             Err(ConsentError::InvalidPassword) => {
-                return self.deny_credential(agent_id, path, op, "no credential was presented", start);
+                return self.deny_credential(
+                    agent_id,
+                    path,
+                    op,
+                    "no credential was presented",
+                    start,
+                );
             }
             Err(e) => {
                 let reason = format!("Credential Gate request failed: {}", e);
@@ -228,7 +371,13 @@ impl FsPermissionGate {
             .secret_manager
             .validate_credential(path, response.password_provided.as_deref())
         {
-            return self.deny_credential(agent_id, path, op, "the presented credential was rejected", start);
+            return self.deny_credential(
+                agent_id,
+                path,
+                op,
+                "the presented credential was rejected",
+                start,
+            );
         }
 
         {
@@ -254,7 +403,14 @@ impl FsPermissionGate {
             DecisionOutcome::GrantedUserConsent
         };
 
-        let _ = self.audit.record_decision(agent_id, path, op, outcome, Some(&reason), Some(start.elapsed().as_millis() as u64));
+        let _ = self.audit.record_decision(
+            agent_id,
+            path,
+            op,
+            outcome,
+            Some(&reason),
+            Some(start.elapsed().as_millis() as u64),
+        );
         PermissionDecision::Granted
     }
 
@@ -309,7 +465,10 @@ impl FsPermissionGate {
             return PermissionDecision::Denied { reason };
         }
 
-        let request_id = format!("req-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
+        let request_id = format!(
+            "req-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        );
 
         let req = ConsentRequest {
             id: request_id.clone(),
@@ -359,7 +518,8 @@ impl FsPermissionGate {
                 }
             }
             Err(ConsentError::InvalidPassword) => {
-                let reason = "Authentication rejected: invalid high-risk directory password".to_string();
+                let reason =
+                    "Authentication rejected: invalid high-risk directory password".to_string();
                 let _ = self.audit.record_decision(
                     agent_id,
                     path,
@@ -385,13 +545,17 @@ impl FsPermissionGate {
         }
     }
 
-    async fn apply_scope_expansion(&self, path: &Path, op: PathOperation, response: &ConsentResponse) {
+    async fn apply_scope_expansion(
+        &self,
+        path: &Path,
+        op: PathOperation,
+        response: &ConsentResponse,
+    ) {
         let patterns_to_add = scope_patterns_for(path);
 
         let mut writer = self.allowlist.write().await;
         match response.scope_expansion {
-            ScopeExpansion::Once => {
-            }
+            ScopeExpansion::Once => {}
             ScopeExpansion::Session => {
                 for pat in &patterns_to_add {
                     writer.expand_allowed_path(pat, op);
@@ -401,6 +565,22 @@ impl FsPermissionGate {
                 for pat in &patterns_to_add {
                     writer.expand_allowed_path(pat, op);
                 }
+                if let Some(ref config_path) = self.config_path {
+                    let _ = writer.save_to_file(config_path);
+                }
+            }
+        }
+    }
+
+    async fn apply_shell_expansion(&self, command: &str, response: &ConsentResponse) {
+        let mut writer = self.allowlist.write().await;
+        match response.scope_expansion {
+            ScopeExpansion::Once => {}
+            ScopeExpansion::Session => {
+                writer.expand_allowed_shell(command);
+            }
+            ScopeExpansion::Persistent => {
+                writer.expand_allowed_shell(command);
                 if let Some(ref config_path) = self.config_path {
                     let _ = writer.save_to_file(config_path);
                 }
