@@ -1,13 +1,20 @@
 use fs_permission_gate::{
     AllowList, AllowListConfig, AuditLoggerSync, AutomatedConsentHandler, ChannelConsentBridge,
-    ConsentRequest, ConsentResponse, DecisionOutcome, PasswordVault, PathOperation,
-    PermissionDecision, FsPermissionGate, ScopeExpansion, SecretManager,
+    ConsentRequest, ConsentResponse, DecisionOutcome, FsPermissionGate, PasswordVault, PathOperation,
+    PermissionDecision, ScopeExpansion, SecretManager,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
+
+fn test_credential() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("cred-{}-{n}", std::process::id())
+}
 
 fn create_temp_audit_file() -> (PathBuf, PathBuf) {
     let temp_dir = std::env::temp_dir().join(format!("perm_gate_test_{}", uuid::Uuid::new_v4()));
@@ -38,7 +45,7 @@ async fn test_allowed_path_decision() {
         AllowList::from_config(config),
         audit,
         consent,
-        vault("unused"),
+        vault(&test_credential()),
         None,
     );
 
@@ -54,6 +61,7 @@ async fn test_allowed_path_decision() {
 async fn test_capability_kill_is_absolute() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let cred = test_credential();
 
     let config = AllowListConfig {
         read_paths: vec!["/secure/**".into()],
@@ -65,8 +73,8 @@ async fn test_capability_kill_is_absolute() {
     let gate = FsPermissionGate::new(
         AllowList::from_config(config),
         Arc::clone(&audit),
-        Arc::new(AutomatedConsentHandler::new(true, Some("right-pw".into()))),
-        vault("right-pw"),
+        Arc::new(AutomatedConsentHandler::new(true, Some(cred.clone()))),
+        vault(&cred),
         None,
     );
 
@@ -90,6 +98,8 @@ async fn test_capability_kill_is_absolute() {
 async fn test_deny_override_audit_classification() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let presented_cred = test_credential();
+    let vault_cred = test_credential();
 
     let config = AllowListConfig {
         read_paths: vec!["/workspace/**".into()],
@@ -102,8 +112,8 @@ async fn test_deny_override_audit_classification() {
     let gate = FsPermissionGate::new(
         AllowList::from_config(config),
         Arc::clone(&audit),
-        Arc::new(AutomatedConsentHandler::new(true, Some("pw".into()))),
-        vault("other-pw"),
+        Arc::new(AutomatedConsentHandler::new(true, Some(presented_cred))),
+        vault(&vault_cred),
         None,
     );
 
@@ -140,7 +150,7 @@ async fn test_async_consent_and_scope_expansion() {
         AllowList::from_config(config),
         Arc::clone(&audit),
         consent_bridge,
-        vault("unused"),
+        vault(&test_credential()),
         None,
     );
 
@@ -177,9 +187,10 @@ async fn test_async_consent_and_scope_expansion() {
 async fn test_high_risk_bypasses_general_consent() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let cred = test_credential();
 
     let (tx, mut rx) = mpsc::channel::<(ConsentRequest, oneshot::Sender<ConsentResponse>)>(10);
-    let consent_bridge = Arc::new(ChannelConsentBridge::new(tx, Some("vault-pw".into())));
+    let consent_bridge = Arc::new(ChannelConsentBridge::new(tx, Some(cred.clone())));
 
     let config = AllowListConfig {
         read_paths: vec!["/vault/**".into()],
@@ -193,10 +204,11 @@ async fn test_high_risk_bypasses_general_consent() {
         AllowList::from_config(config),
         Arc::clone(&audit),
         consent_bridge,
-        vault("vault-pw"),
+        vault(&cred),
         None,
     );
 
+    let response_cred = cred.clone();
     tokio::spawn(async move {
         if let Some((req, resp_tx)) = rx.recv().await {
             assert!(req.is_high_risk);
@@ -206,7 +218,7 @@ async fn test_high_risk_bypasses_general_consent() {
                 approved: true,
                 scope_expansion: ScopeExpansion::Session,
                 operator_notes: None,
-                password_provided: Some("vault-pw".into()),
+                password_provided: Some(response_cred),
             };
             let _ = resp_tx.send(response);
         }
@@ -225,9 +237,11 @@ async fn test_high_risk_bypasses_general_consent() {
 async fn test_credential_gate_invalid_password_denies() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let expected_cred = test_credential();
+    let wrong_cred = test_credential();
 
     let (tx, mut rx) = mpsc::channel::<(ConsentRequest, oneshot::Sender<ConsentResponse>)>(10);
-    let consent_bridge = Arc::new(ChannelConsentBridge::new(tx, Some("correct-password".into())));
+    let consent_bridge = Arc::new(ChannelConsentBridge::new(tx, Some(expected_cred.clone())));
 
     let config = AllowListConfig {
         read_paths: vec![],
@@ -242,7 +256,7 @@ async fn test_credential_gate_invalid_password_denies() {
         AllowList::from_config(config),
         Arc::clone(&audit),
         consent_bridge,
-        vault("correct-password"),
+        vault(&expected_cred),
         None,
     );
 
@@ -255,7 +269,7 @@ async fn test_credential_gate_invalid_password_denies() {
                 approved: true,
                 scope_expansion: ScopeExpansion::Once,
                 operator_notes: None,
-                password_provided: Some("wrong-password".into()),
+                password_provided: Some(wrong_cred),
             };
             let _ = resp_tx.send(response);
         }
@@ -294,7 +308,7 @@ async fn test_credential_gate_missing_password_denies() {
         }),
         Arc::clone(&audit),
         Arc::new(AutomatedConsentHandler::new(true, None)),
-        vault("correct-password"),
+        vault(&test_credential()),
         None,
     );
 
@@ -314,6 +328,7 @@ async fn test_credential_gate_missing_password_denies() {
 async fn test_credential_grant_persists_for_session() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let cred = test_credential();
 
     let gate = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
@@ -324,8 +339,8 @@ async fn test_credential_grant_persists_for_session() {
             ..Default::default()
         }),
         Arc::clone(&audit),
-        Arc::new(AutomatedConsentHandler::new(true, Some("pw".into()))),
-        vault("pw"),
+        Arc::new(AutomatedConsentHandler::new(true, Some(cred.clone()))),
+        vault(&cred),
         None,
     );
 
@@ -339,7 +354,7 @@ async fn test_credential_grant_persists_for_session() {
         gate.allowlist().read().await.clone(),
         Arc::clone(&audit),
         Arc::new(AutomatedConsentHandler::new(true, None)),
-        vault("pw"),
+        vault(&cred),
         None,
     );
 
@@ -360,6 +375,7 @@ async fn test_credential_grant_persists_for_session() {
 async fn test_credential_overrides_denied_paths_for_session() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let cred = test_credential();
 
     let config = AllowListConfig {
         read_paths: vec!["/workspace/**".into()],
@@ -372,8 +388,8 @@ async fn test_credential_overrides_denied_paths_for_session() {
     let gate = FsPermissionGate::new(
         AllowList::from_config(config),
         Arc::clone(&audit),
-        Arc::new(AutomatedConsentHandler::new(true, Some("pw".into()))),
-        vault("pw"),
+        Arc::new(AutomatedConsentHandler::new(true, Some(cred.clone()))),
+        vault(&cred),
         None,
     );
 
@@ -394,6 +410,7 @@ async fn test_credential_overrides_denied_paths_for_session() {
 async fn test_engine_denied_path_is_never_credential_overridable() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let cred = test_credential();
 
     let gate = FsPermissionGate::new(
         AllowList::from_config(AllowListConfig {
@@ -404,8 +421,8 @@ async fn test_engine_denied_path_is_never_credential_overridable() {
             ..Default::default()
         }),
         Arc::clone(&audit),
-        Arc::new(AutomatedConsentHandler::new(true, Some("pw".into()))),
-        vault("pw"),
+        Arc::new(AutomatedConsentHandler::new(true, Some(cred.clone()))),
+        vault(&cred),
         None,
     );
 
@@ -431,13 +448,14 @@ async fn test_engine_denied_path_is_never_credential_overridable() {
 async fn test_consent_channel_timeout_denies() {
     let (dir, log_path) = create_temp_audit_file();
     let audit = Arc::new(AuditLoggerSync::new(&log_path).unwrap());
+    let cred = test_credential();
 
     let (tx, rx) = mpsc::channel::<(ConsentRequest, oneshot::Sender<ConsentResponse>)>(10);
     drop(rx);
 
     let consent_bridge = Arc::new(ChannelConsentBridge::with_secret_manager(
         tx,
-        vault("pw"),
+        vault(&cred),
         Duration::from_millis(50),
     ));
 
@@ -451,7 +469,7 @@ async fn test_consent_channel_timeout_denies() {
         }),
         Arc::clone(&audit),
         consent_bridge,
-        vault("pw"),
+        vault(&cred),
         None,
     );
 
@@ -481,7 +499,7 @@ async fn test_high_risk_master_switch_falls_back_to_general_consent() {
         AllowList::from_config(config),
         Arc::clone(&audit),
         Arc::new(AutomatedConsentHandler::new(true, None)),
-        vault("pw"),
+        vault(&test_credential()),
         None,
     );
 
@@ -515,7 +533,7 @@ async fn test_deny_override_ignores_master_switch() {
         AllowList::from_config(config),
         Arc::clone(&audit),
         Arc::new(AutomatedConsentHandler::new(true, None)),
-        vault("pw"),
+        vault(&test_credential()),
         None,
     );
 
