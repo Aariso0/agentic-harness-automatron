@@ -90,7 +90,7 @@ The harness sits as a single mediating layer between the controller and the host
 1. **Controller.** The AI agent itself. Owns all planning and decision-making; treats the harness purely as a set of callable primitives with no hidden side effects.
 2. **Harness — Permission & Consent Layer.** Intercepts every `read_file`, `write_file`, `list_directory`, and `execute_command` call and checks it against the current allow-list (§5.1). Out-of-scope calls are routed to `request_access` (§5.2) rather than failing outright, and calls against high-risk or denied paths are routed to the Credential Gate (§5.3) instead. This layer does not sit in front of §4.2 or §4.3, since those carry no filesystem risk (§5.4). It *does* sit in front of §4.4, because the long-term memory store is itself backed by ordinary files and carries the same data-egress risk as §4.1.
 3. **Harness — Capability Groups.** The four function groups defined in §4, exposed as stable, narrow contracts regardless of how their underlying dependencies (UI-tree extraction, input injection) are implemented (§1.1).
-4. **Harness — Session Lifecycle.** Manages the background process itself: `start_session`, `stop_session`, and `get_session_status` (§7), plus the always-visible status UI element and the global kill shortcut required by §1(4–5). This is the only layer with a persistent runtime footprint; the capability groups above it are stateless per call.
+4. **Harness — Session Lifecycle.** The daemon starts with the harness process; Qt owns the visible status UI and session controls. Stop and resume affect the current session while the daemon remains available. `get_session_status` is read-only (§7); MCP does not start or supervise the daemon.
 5. **Host OS / Subsystems.** The opaque, pre-existing dependencies from §1.1 — the real filesystem/process layer, the accessibility-tree walker, and the HID-level input driver. The harness treats these as black boxes and only guarantees the shape of what it re-exposes upstream.
 
 **Control flow:** a typical perception-action step is `get_ui_tree`/`find_element` (read state) → controller reasons → `click`/`type_text`/`key_combo` (act) → optional `find_element` checkpoint to confirm the action landed, per the batching/interrupt model in §6. File and command calls follow the same call-then-confirm pattern but pass through the consent layer first when out of scope. Memory runs alongside this loop rather than inside it: at session start the controller primes itself with a single `get_briefing` call instead of reading records one by one, and writes back through `remember` when it learns something worth keeping. Both directions are controller decisions; the harness only stores and serves.
@@ -202,7 +202,7 @@ Because the harness sits inside the agent's perception-action loop, its performa
 | `get_briefing` | `(token_budget?) -> briefing` | Pre-rendered, token-budgeted digest for session priming | In-scope only (`memory/**`) |
 | `list_memories` | `() -> {key, tags, pinned, updated_at}[]` | Enumerate record metadata (never bodies) | In-scope only (`memory/**`) |
 | `forget` | `(key) -> status` | Delete a memory record | In-scope only + delete capability enabled |
-| `start_session` / `stop_session` | `() -> status` | Start/stop the background harness process | None |
+| `stop_session` / `resume_session` | Desktop IPC control messages | Stop/resume the current session without stopping the daemon | Qt UI |
 | `get_session_status` | `() -> {running, ui_attached, scope[]}` | Report current harness state | None |
 
 ---
@@ -257,8 +257,8 @@ The reference implementation of the always-visible UI element and emergency kill
 - **Components**:
   - `FloatingOrb`: 7-layer glassmorphic HUD indicator reflecting agent state (`Idle`, `Listening`, `Thinking`, `Executing`, `Terminated`).
   - `AssistantPopup`: Chat interface displaying streaming responses and inline Tier 1 / Tier 2 consent cards.
-  - `HarnessIPCClient`: Connects to `automatron-harness.exe` via Windows Named Pipe (`\\.\pipe\automatron-harness`).
-  - Emergency Kill Switch (red ■ button): Terminates the harness and halts all operations instantly.
+  - `HarnessIPCClient`: Connects to the harness daemon and identifies the desktop UI client.
+  - Session control (red ■ / ▶ button): Stops or resumes the session while the daemon stays available. Process shutdown is separate.
 - **Build & Run**: Refer to [`ui/README.md`](./ui/README.md) for build instructions.
 
 ---

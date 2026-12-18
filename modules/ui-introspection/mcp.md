@@ -31,6 +31,7 @@ survives a daemon restart.
 | `find_element` | `query: string`, `limit?: usize`, `root_id?: string` | `FindResult` (`{revision, coord, nodes, matched, report}`) | Selector lookup; matches plus ancestors. Can be scoped to a subtree (`root_id`) to avoid scanning the whole desktop. Preferred over a full dump. |
 | `invalidate` | — | `{revision}` | Drops the cached snapshot; call after any action that may have changed the screen. |
 | `doctor` | — | `DoctorReport` (`{ok, checks[]}`) | Reports each platform/backend prerequisite. |
+| `get_session_status` | — | `{running, ui_attached, scope[]}` | Read-only lifecycle snapshot from the daemon. |
 
 The model never chooses the walk budget. `TreeBudget` is owned by the harness
 and applied by `UiService`; the tool schemas deliberately omit `max_nodes`,
@@ -39,7 +40,7 @@ and applied by `UiService`; the tool schemas deliberately omit `max_nodes`,
 Every failure is a **structured error**, not an empty success: the MCP result
 sets `isError: true` and carries `{code, message, retryable, detail?}`. A
 malformed selector is `InvalidQuery`; a missing daemon is `BackendUnavailable`
-with a retry hint naming `start_session`; a wedged daemon is `Timeout`
+with a retry hint naming `cargo run --bin automatron-harness`; a wedged daemon is `Timeout`
 (retryable).
 
 ## Exact Stack
@@ -71,8 +72,8 @@ transitive dependency.
   answer.
 - **One daemon, many clients.** The Qt UI and the MCP server connect
   concurrently. Consent prompts are broadcast to all clients and any client may
-  answer; the pending map is keyed by request id. A kill switch pressed in the
-  UI is shared state, so it also stops MCP requests.
+  answer; the pending map is keyed by request id. A kill switch stops the
+  session while the daemon remains available for resume and read-only status.
 - **The daemon outlives its clients.** A client disconnect ends only that
   client's task. The accept loop stops on SIGINT (or a listener failure), not on
   the last disconnect.
@@ -124,7 +125,10 @@ tests/mcp_e2e.rs     ← real rmcp client → MCP server → real daemon → fix
 - Does not make a permission decision. Tool calls are read-only; any future
   action tool must route through `fs-permission-gate` and `virtual-input`.
 - Does not spawn or supervise the daemon. That is `session-lifecycle`'s job;
-  the current daemon stops on SIGINT.
+  the daemon is started by the desktop application or with
+  `cargo run --bin automatron-harness`; MCP does not spawn it. The
+  `get_session_status` tool is read-only, while stop/resume controls are sent by
+  the desktop UI over the control-message channel.
 
 ## Implementation Notes
 
@@ -139,7 +143,7 @@ tests/mcp_e2e.rs     ← real rmcp client → MCP server → real daemon → fix
   real socket, serves the MCP server over an in-memory duplex, and calls the
   tools with a real `rmcp` client. It asserts the exact tool list, a whole-tree
   read, a selector hit, a malformed-selector `isError`, invalidation, `doctor`,
-  and a second client after the first disconnects.
+  session status, and a second client after the first disconnects.
 - **`UiResponse` is tagged by `method`.** The MCP server matches the response
   variant it expects for each tool; a mismatch is an `Internal` error rather
   than a silently wrong payload.

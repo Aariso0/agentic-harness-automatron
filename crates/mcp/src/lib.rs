@@ -98,7 +98,7 @@ impl HarnessClient {
         let mut stream = connect(&self.endpoint).await.map_err(|err| {
             WireError::backend_unavailable(format!(
                 "the harness daemon is not reachable at {:?}: {err}. \
-                 Start a session with `start_session` (or run `automatron-harness`) \
+                 Start the daemon with `cargo run --bin automatron-harness` \
                  and retry; this server does not spawn the daemon.",
                 self.endpoint
             ))
@@ -295,6 +295,29 @@ impl AutomatronMcp {
         match self.client.call(UiRequest::Doctor).await {
             Ok(UiResponse::Doctor { report }) => structured(&report),
             Ok(other) => unexpected("doctor", &other),
+            Err(err) => error_result(&err),
+        }
+    }
+
+    /// Returns the current session state and whether the desktop UI is attached.
+    #[tool(
+        name = "get_session_status",
+        description = "Return whether the daemon session is active, whether a desktop UI is \
+                       attached, and the session's configured path scope. Read-only; this tool \
+                       does not start, stop, or supervise the daemon."
+    )]
+    async fn get_session_status(&self) -> CallToolResult {
+        match self.client.call(UiRequest::GetSessionStatus).await {
+            Ok(UiResponse::GetSessionStatus {
+                running,
+                ui_attached,
+                scope,
+            }) => CallToolResult::structured(json!({
+                "running": running,
+                "ui_attached": ui_attached,
+                "scope": scope,
+            })),
+            Ok(other) => unexpected("get_session_status", &other),
             Err(err) => error_result(&err),
         }
     }

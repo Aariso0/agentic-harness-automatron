@@ -53,23 +53,10 @@ int main(int argc, char *argv[])
     GlobalHotkeyManager hotkeyManager;
     hotkeyManager.registerHotkey();
 
-    // Connect hotkey to toggle orb/popup or trigger kill
-    QObject::connect(&hotkeyManager, &GlobalHotkeyManager::hotkeyPressed, [&orb, &popup, worker]() {
-        if (popup.isVisible()) {
-            // Update orb position to match popup before collapsing
-            if (orb.anchor() == OrbAnchor::TopRight) {
-                orb.move(popup.geometry().center().x() - orb.width() / 2, popup.geometry().top() - orb.height() / 2);
-            } else {
-                orb.move(popup.geometry().center().x() - orb.width() / 2, popup.geometry().bottom() - orb.height() / 2);
-            }
-            popup.collapseTo(orb.pos() + QPoint(orb.width() / 2, orb.height() / 2), orb.size(), orb.anchor());
-        } else {
-            popup.expandFrom(orb.pos() + QPoint(orb.width() / 2, orb.height() / 2), orb.size(), orb.anchor());
-            popup.show();
-            orb.hide(); // Hide orb only after expansion starts
-            if (orb.state() == OrbState::Idle) {
-                QMetaObject::invokeMethod(worker, "startListening", Qt::QueuedConnection);
-            }
+    // The hotkey is an emergency stop, not a popup visibility toggle.
+    QObject::connect(&hotkeyManager, &GlobalHotkeyManager::hotkeyPressed, [&popup, worker]() {
+        if (!popup.isTerminated()) {
+            QMetaObject::invokeMethod(worker, "requestKill", Qt::QueuedConnection);
         }
     });
 
@@ -144,25 +131,19 @@ int main(int argc, char *argv[])
     // Handle quick-action chips
     QObject::connect(&popup, &AssistantPopup::actionChipTriggered, worker, [worker](const QString &action) {
         if (action == "Stop") {
-            QMetaObject::invokeMethod(worker, "resumeAgent", Qt::QueuedConnection);
+            QMetaObject::invokeMethod(worker, "requestKill", Qt::QueuedConnection);
         } else {
             QMetaObject::invokeMethod(worker, "submitPrompt", Qt::QueuedConnection, Q_ARG(QString, action));
         }
     });
 
-    // Handle Kill Switch / Abort - Terminate entire Voice-AI.exe process and notify harness
-    QObject::connect(&popup, &AssistantPopup::killRequested, [worker, &app, &notificationManager]() {
-        // Request worker to send kill signal to harness
+    // Stop the current session while keeping the UI and daemon available to resume.
+    QObject::connect(&popup, &AssistantPopup::killRequested, [worker, &notificationManager]() {
         QMetaObject::invokeMethod(worker, "requestKill", Qt::QueuedConnection);
-
-        // Show notification before terminating
         notificationManager.showNotification(
-            "Voice-AI Terminated",
-            "Application shutting down..."
+            "Session stopped",
+            "The session has stopped. Use the power button to resume."
         );
-
-        // Terminate the entire application
-        QApplication::quit();
     });
 
     // Handle Resume (signature takes no parameters)
@@ -201,11 +182,9 @@ int main(int argc, char *argv[])
         orb.setAnchor(anchor);
     });
 
-    // Handle kill complete - disable both orb and popup
+    // Keep the stopped state visible while leaving the UI available for resume.
     QObject::connect(worker, &AgentWorker::stateChanged, [&orb, &popup](AgentState state) {
         if (state == AgentState::Terminated) {
-            // Disable orb by stopping animation (visual freeze)
-            // Disable popup by showing "Terminated" state
             orb.update();
             popup.update();
         } else if (state == AgentState::Idle) {

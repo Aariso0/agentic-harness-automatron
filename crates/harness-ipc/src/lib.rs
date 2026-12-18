@@ -46,6 +46,8 @@ pub enum UiRequest {
     Invalidate,
     /// Report platform/backend prerequisites.
     Doctor,
+    /// Read the current daemon session status.
+    GetSessionStatus,
     /// Liveness check for the request/response channel.
     Ping,
 }
@@ -54,10 +56,23 @@ pub enum UiRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum UiResponse {
-    GetUiTree { tree: UITreeNode },
-    FindElement { result: FindResult },
-    Invalidate { revision: u64 },
-    Doctor { report: DoctorReport },
+    GetUiTree {
+        tree: UITreeNode,
+    },
+    FindElement {
+        result: FindResult,
+    },
+    Invalidate {
+        revision: u64,
+    },
+    Doctor {
+        report: DoctorReport,
+    },
+    GetSessionStatus {
+        running: bool,
+        ui_attached: bool,
+        scope: Vec<String>,
+    },
     Pong,
 }
 
@@ -155,6 +170,9 @@ mod tests {
         })
         .expect("serialize");
         assert!(json.contains("\"method\":\"find_element\""));
+
+        let json = serde_json::to_string(&UiRequest::GetSessionStatus).expect("serialize");
+        assert_eq!(json, r#"{"method":"get_session_status"}"#);
     }
 
     #[test]
@@ -182,6 +200,21 @@ mod tests {
 
         let err = WireError::from_introspection(&IntrospectionError::ElementStale("x".into()));
         assert!(err.retryable);
+    }
+
+    #[test]
+    fn session_status_response_uses_the_documented_wire_shape() {
+        let json = serde_json::to_string(&UiResponse::GetSessionStatus {
+            running: false,
+            ui_attached: true,
+            scope: vec!["/workspace".to_string()],
+        })
+        .expect("serialize");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("parse");
+        assert_eq!(value["method"], "get_session_status");
+        assert_eq!(value["running"], false);
+        assert_eq!(value["ui_attached"], true);
+        assert_eq!(value["scope"][0], "/workspace");
     }
 
     #[test]

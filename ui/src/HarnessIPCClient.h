@@ -37,6 +37,7 @@ public slots:
 
     // Emergency kill switch
     void sendKill();
+    void sendResume();
 
 signals:
     // Extended harness-specific signals

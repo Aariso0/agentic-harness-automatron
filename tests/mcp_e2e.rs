@@ -27,7 +27,7 @@ use rmcp::ServiceExt;
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 fn temp_socket_path() -> String {
-    std::env::temp_dir()
+    std::path::PathBuf::from("/tmp")
         .join(format!("automatron-mcp-e2e-{}.sock", uuid::Uuid::new_v4()))
         .to_string_lossy()
         .to_string()
@@ -113,8 +113,23 @@ async fn mcp_tools_round_trip_through_the_real_daemon() -> TestResult {
     names.sort();
     assert_eq!(
         names,
-        vec!["doctor", "find_element", "get_ui_tree", "invalidate"]
+        vec![
+            "doctor",
+            "find_element",
+            "get_session_status",
+            "get_ui_tree",
+            "invalidate",
+        ]
     );
+
+    let status = client
+        .call_tool(CallToolRequestParams::new("get_session_status"))
+        .await?;
+    assert_eq!(status.is_error, Some(false));
+    let status = structured(&status);
+    assert_eq!(status["running"], true);
+    assert_eq!(status["ui_attached"], false);
+    assert!(status["scope"].is_array());
 
     // ── get_ui_tree: the whole fixture, as structured content ─────────────
     let tree = client

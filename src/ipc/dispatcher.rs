@@ -105,20 +105,37 @@ impl IpcDispatcher {
         msg: UiMessage,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_terminated.load(Ordering::Acquire) {
-            if let UiMessage::Resume { .. } = msg {
-                self.is_terminated.store(false, Ordering::Release);
-                self.writer
-                    .send_message(&HarnessMessage::StateChange {
-                        state: "Idle".to_string(),
-                    })
-                    .await?;
-                return Ok(());
+            match msg {
+                UiMessage::Resume { .. } => {
+                    if self.lifecycle.resume_session() {
+                        self.is_terminated.store(false, Ordering::Release);
+                        self.writer
+                            .send_message(&HarnessMessage::StateChange {
+                                state: "Idle".to_string(),
+                            })
+                            .await?;
+                    }
+                    return Ok(());
+                }
+                UiMessage::GetSessionStatus { id } => {
+                    let status = self.lifecycle.get_session_status();
+                    self.writer
+                        .send_message(&HarnessMessage::SessionStatus {
+                            id,
+                            running: status.running,
+                            ui_attached: status.ui_attached,
+                            scope: status.scope,
+                        })
+                        .await?;
+                    return Ok(());
+                }
+                _ => return Ok(()),
             }
-            // Ignore messages while terminated except Resume
-            return Ok(());
         }
 
         match msg {
+            UiMessage::ClientHello { .. } => {}
+
             UiMessage::Ping { id } => {
                 self.writer
                     .send_message(&HarnessMessage::Pong { id })
@@ -235,14 +252,20 @@ impl IpcDispatcher {
                         reason: "kill_switch".to_string(),
                     })
                     .await?;
-                self.lifecycle.stop_session("kill_switch");
+                self.lifecycle.stop_session();
             }
 
             UiMessage::Resume { .. } => {
-                self.is_terminated.store(false, Ordering::Release);
+                if self.lifecycle.resume_session() {
+                    self.is_terminated.store(false, Ordering::Release);
+                }
                 self.writer
                     .send_message(&HarnessMessage::StateChange {
-                        state: "Idle".to_string(),
+                        state: if self.is_terminated.load(Ordering::Acquire) {
+                            "Terminated".to_string()
+                        } else {
+                            "Idle".to_string()
+                        },
                     })
                     .await?;
             }
@@ -279,6 +302,12 @@ impl IpcDispatcher {
         &self,
         text: String,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        if self.is_terminated.load(Ordering::Acquire)
+            || !self.lifecycle.get_session_status().running
+        {
+            return Ok(());
+        }
+
         // 1. Transition to Thinking
         self.writer
             .send_message(&HarnessMessage::StateChange {
@@ -286,8 +315,15 @@ impl IpcDispatcher {
             })
             .await?;
 
-        // Small simulation delay to mimic controller reasoning
-        tokio::time::sleep(Duration::from_millis(350)).await;
+        // Small simulation delay to mimic controller reasoning. A session stop
+        // cancels the in-flight task without shutting down the daemon.
+        let stopped = tokio::select! {
+            _ = tokio::time::sleep(Duration::from_millis(350)) => false,
+            _ = self.lifecycle.wait_until_stopped() => true,
+        };
+        if stopped {
+            return Ok(());
+        }
 
         let lower = text.to_lowercase();
 
@@ -331,10 +367,12 @@ impl IpcDispatcher {
             .await?;
 
         // 4. Check permission with the FsPermissionGate (will trigger Tier 1 or Tier 2 consent if needed!)
-        let decision = self
-            .gate
-            .check_permission(Some("agent-ui"), Path::new(target_path), target_op)
-            .await;
+        let decision = tokio::select! {
+            decision = self
+                .gate
+                .check_permission(Some("agent-ui"), Path::new(target_path), target_op) => decision,
+            _ = self.lifecycle.wait_until_stopped() => return Ok(()),
+        };
 
         let (allowed, detail) = match decision {
             PermissionDecision::Granted => {
@@ -387,8 +425,10 @@ impl IpcDispatcher {
 
         // Stream in natural-sized token chunks
         for word in response_text.split_inclusive(' ') {
-            if self.is_terminated.load(Ordering::Acquire) {
-                break;
+            if self.is_terminated.load(Ordering::Acquire)
+                || !self.lifecycle.get_session_status().running
+            {
+                return Ok(());
             }
             self.writer
                 .send_message(&HarnessMessage::ResponseChunk {
@@ -396,6 +436,12 @@ impl IpcDispatcher {
                 })
                 .await?;
             tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+
+        if self.is_terminated.load(Ordering::Acquire)
+            || !self.lifecycle.get_session_status().running
+        {
+            return Ok(());
         }
 
         // 7. Complete response and transition back to Idle

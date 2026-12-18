@@ -10,6 +10,7 @@ pub use writer::PipeWriter;
 
 use crate::fs_permissions::{ConsentRequest, ConsentResponse, FsPermissionGate};
 use crate::lifecycle::{SessionLifecycle, UiAttachment};
+use protocol::ClientRole;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -124,7 +125,7 @@ async fn run_ipc_server_windows(
     loop {
         tokio::select! {
             _ = &mut ctrl_c => {
-                lifecycle.stop_session("ctrl_c");
+                lifecycle.shutdown_daemon("ctrl_c");
                 break;
             }
             changed = shutdown.changed() => {
@@ -184,7 +185,7 @@ async fn run_ipc_server_unix(
         tokio::select! {
             _ = &mut ctrl_c => {
                 eprintln!("[Harness IPC] Shutdown signal received.");
-                lifecycle.stop_session("ctrl_c");
+                lifecycle.shutdown_daemon("ctrl_c");
                 break;
             }
             changed = shutdown.changed() => {
@@ -280,20 +281,33 @@ where
         }
 
         match serde_json::from_str::<UiMessage>(trimmed) {
+            Ok(UiMessage::ClientHello {
+                role: ClientRole::DesktopUi,
+            }) => {
+                if ui_attachment.is_none() {
+                    ui_attachment = Some(state.lifecycle.attach_ui());
+                }
+            }
+            Ok(UiMessage::ClientHello {
+                role: ClientRole::Other,
+            }) => {}
             Ok(UiMessage::Request { id, request }) => {
                 // Tool calls run off the read loop: one slow backend call (or
                 // one waiting on operator consent) must not block pings,
                 // consent answers, or a second client on this connection.
                 let writer = pipe_writer.clone();
                 let service = Arc::clone(&state.service);
+                let lifecycle = state.lifecycle.clone();
                 tokio::spawn(async move {
-                    let response = tokio::task::spawn_blocking(move || service.handle(request))
-                        .await
-                        .unwrap_or_else(|join_err| {
-                            Err(WireError::internal(format!(
-                                "UI request task failed: {join_err}"
-                            )))
-                        });
+                    let response = tokio::task::spawn_blocking(move || {
+                        service.handle_with_lifecycle(request, &lifecycle)
+                    })
+                    .await
+                    .unwrap_or_else(|join_err| {
+                        Err(WireError::internal(format!(
+                            "UI request task failed: {join_err}"
+                        )))
+                    });
 
                     let message = match response {
                         Ok(result) => HarnessMessage::Response { id, result },
@@ -303,9 +317,6 @@ where
                 });
             }
             Ok(ui_msg) => {
-                if !matches!(ui_msg, UiMessage::Request { .. }) && ui_attachment.is_none() {
-                    ui_attachment = Some(state.lifecycle.attach_ui());
-                }
                 if let Err(err) = dispatcher.dispatch_message(ui_msg).await {
                     eprintln!("[Harness IPC] Error handling message: {err}");
                     let _ = pipe_writer

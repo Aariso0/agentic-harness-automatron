@@ -6,8 +6,8 @@ types live in [`crates/harness-ipc`](../crates/harness-ipc/src/lib.rs); the
 envelope lives in [`src/ipc/protocol.rs`](../src/ipc/protocol.rs). Change a type
 and both ends must compile.
 
-This document describes the **daemon** channel. The model-facing MCP surface is
-the same four operations wrapped in MCP tool results; see §9.
+This document describes the **daemon** channel. The model-facing MCP surface
+wraps the four UI-introspection operations and read-only session status; see §9.
 
 ---
 
@@ -39,7 +39,7 @@ stops on SIGINT or a listener failure.
 ## 2. Framing
 
 **One JSON object per line** (newline-delimited JSON, UTF-8). There is no length
-prefix and no separate handshake.
+prefix. The desktop UI sends a role handshake on connection; request clients do not.
 
 - A writer must terminate every message with `\n` and must not embed a raw
   newline in the JSON.
@@ -88,6 +88,15 @@ Consent prompts, state changes, and tool events are broadcast to **every**
 connected client. They carry no request `id` and are not responses. A client
 must skip any message whose `id` is not its own; it must not assume the next
 line is the answer.
+
+The desktop UI identifies itself once after connecting:
+
+```jsonc
+{"type":"client_hello","role":"desktop_ui"}
+```
+
+The daemon counts only connections with this role as UI attachments. MCP
+request connections are not counted as attached desktop UIs.
 
 ---
 
@@ -169,6 +178,17 @@ Reports platform and backend prerequisites.
 
 `ok` means the diagnostic **ran**, not that every check passed. Read the
 individual `checks` entries.
+
+### `get_session_status`
+
+```jsonc
+{"type":"request","id":"9","request":{"method":"get_session_status"}}
+{"type":"response","id":"9","result":{"method":"get_session_status","running":true,"ui_attached":true,"scope":["/workspace"]}}
+```
+
+Read-only snapshot of session activity, desktop UI attachment, and configured
+path scope. Stopping a session leaves the daemon available for a later resume.
+This request does not start, stop, or supervise the daemon.
 
 ### `ping`
 
@@ -274,7 +294,7 @@ are:
 
 ## 9. MCP mapping
 
-`crates/mcp` exposes four read-only tools. It is a stateless client: each call
+`crates/mcp` exposes five read-only tools. It is a stateless client: each call
 opens a connection, sends one request, waits for the matching `response` or
 `response_error`, and disconnects.
 
@@ -284,6 +304,7 @@ opens a connection, sends one request, waits for the matching `response` or
 | `find_element` | `FindElement` | `query`, `limit` |
 | `invalidate` | `Invalidate` | — |
 | `doctor` | `Doctor` | — |
+| `get_session_status` | `GetSessionStatus` | — |
 
 A `WireError` becomes an MCP result with `isError: true` and the error body as
 structured content. A success becomes `isError: false` plus the structured

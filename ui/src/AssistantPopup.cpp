@@ -388,7 +388,7 @@ void AssistantPopup::setupUi()
     m_killButton->setObjectName("PowerButton");
     m_killButton->setText(QString::fromUtf8("■"));
     m_killButton->setFixedSize(28, 28);
-    m_killButton->setToolTip("Kill Switch — Terminate Automatron");
+    m_killButton->setToolTip("Stop session");
     m_killButton->setCursor(Qt::PointingHandCursor);
     headerLayout->addWidget(m_killButton);
 
@@ -623,11 +623,13 @@ void AssistantPopup::setState(OrbState state)
             m_visualizer->setActive(false);
             break;
         case OrbState::Terminated:
-            m_stateBadgeLabel->setText("⛔ Terminated");
+            m_stateBadgeLabel->setText("⛔ Stopped");
             m_stateBadgeLabel->setStyleSheet("background: rgba(239, 68, 68, 0.25); border: 1px solid rgba(239, 68, 68, 0.5); border-radius: 12px; padding: 4px 12px; color: #ef4444; font-size: 12px; font-weight: 600;");
             m_visualizer->setActive(false);
             m_isTerminated = true;
             m_isStreaming = false;
+            m_killButton->setText(QString::fromUtf8("▶"));
+            m_killButton->setToolTip("Resume session");
             break;
     }
 }
@@ -787,6 +789,8 @@ void AssistantPopup::setAudioLevel(float level)
 void AssistantPopup::resetTermination()
 {
     m_isTerminated = false;
+    m_killButton->setText(QString::fromUtf8("■"));
+    m_killButton->setToolTip("Stop session");
     setState(OrbState::Idle);
 }
 
@@ -806,8 +810,12 @@ void AssistantPopup::onSendClicked()
 
 void AssistantPopup::onKillClicked()
 {
-    m_isTerminated = true;
-    emit killRequested();
+    if (m_isTerminated) {
+        emit resumeRequested();
+    } else {
+        m_isTerminated = true;
+        emit killRequested();
+    }
 }
 
 void AssistantPopup::onChipClicked()

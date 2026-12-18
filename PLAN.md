@@ -24,6 +24,7 @@ read-only perception pipeline.
 | Role leaf | `crates/ui-introspection-role` | Breaks the normalizer→core cycle |
 | Shared wire types | `crates/harness-ipc` — `UiRequest`, `UiResponse`, `WireError` | Serde tests |
 | Multi-client IPC | `src/ipc/{mod,dispatcher,protocol}.rs` | Real-socket e2e |
+| Session lifecycle | `src/lifecycle/`, `src/ipc/`, `UiRequest::GetSessionStatus` | Lifecycle unit and IPC tests |
 | MCP server | `crates/mcp` — `automatron-mcp`, `rmcp =3.6.0` | `tests/mcp_e2e.rs` |
 | Module cards | `modules/ui-introspection/ui-introspection.md`, `modules/ui-introspection/mcp.md` | — |
 | License note | `LICENSE` — `LicenseRef-Proprietary` | Workspace manifests |
@@ -50,9 +51,6 @@ read-only perception pipeline.
 - Implement `UiBackend` for `backend-linux`. It is an AT-SPI2 prototype today
   and is not selected by the daemon.
 - Make `backend-win` and `backend-macos` real, matching the cards.
-- Give `session-lifecycle` an explicit `start_session` / shutdown primitive so
-  the MCP error hint points at a real tool and the daemon stops on more than
-  SIGINT.
 - Add the MCP server to the controller's configuration and document the exact
   client config in the README.
 - CI: `cargo test --all-targets --locked` and `cargo clippy --all-targets`.

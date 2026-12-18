@@ -2,10 +2,20 @@ use crate::fs_permissions::ScopeExpansion;
 use crate::ipc::ui::{UiRequest, UiResponse, WireError};
 use serde::{Deserialize, Serialize};
 
+/// Declares the purpose of a long-lived IPC client connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClientRole {
+    DesktopUi,
+    Other,
+}
+
 /// Incoming messages sent from the Qt UI to the Rust Harness.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UiMessage {
+    /// Identifies a client immediately after it connects.
+    ClientHello { role: ClientRole },
     /// User submitted a text prompt from the chat input.
     PromptSubmit {
         #[serde(default)]
@@ -129,5 +139,21 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).expect("parse");
         assert_eq!(value["type"], "response_error");
         assert_eq!(value["error"]["code"], "InvalidArgument");
+    }
+
+    #[test]
+    fn client_hello_uses_a_general_role_name() {
+        let json = serde_json::to_string(&UiMessage::ClientHello {
+            role: ClientRole::DesktopUi,
+        })
+        .expect("serialize");
+        assert_eq!(json, r#"{"type":"client_hello","role":"desktop_ui"}"#);
+        let decoded: UiMessage = serde_json::from_str(&json).expect("deserialize");
+        assert!(matches!(
+            decoded,
+            UiMessage::ClientHello {
+                role: ClientRole::DesktopUi
+            }
+        ));
     }
 }

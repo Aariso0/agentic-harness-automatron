@@ -58,11 +58,11 @@ pub fn demo_tree() -> FixtureBackend {
         Some(Rect::new(0.0, 0.0, 800.0, 600.0)),
     );
 
-    let mut pane = FixtureNode::new("pane-1", "panel", None, None);
+    let mut pane = FixtureNode::new("pane-1", "pane", None, None);
 
     let save = FixtureNode::new(
         "save",
-        "push button",
+        "button",
         Some("Save".to_string()),
         Some(Rect::new(10.0, 10.0, 80.0, 24.0)),
     )
@@ -71,7 +71,7 @@ pub fn demo_tree() -> FixtureBackend {
 
     let search = FixtureNode::new(
         "search",
-        "entry",
+        "text_field",
         Some("Search".to_string()),
         Some(Rect::new(100.0, 10.0, 200.0, 24.0)),
     )
@@ -79,7 +79,7 @@ pub fn demo_tree() -> FixtureBackend {
 
     let remember = FixtureNode::new(
         "remember",
-        "check box",
+        "checkbox",
         Some("Remember me".to_string()),
         Some(Rect::new(10.0, 50.0, 120.0, 20.0)),
     )
@@ -87,7 +87,7 @@ pub fn demo_tree() -> FixtureBackend {
 
     let welcome = FixtureNode::new(
         "welcome",
-        "static text",
+        "static_text",
         Some("Welcome".to_string()),
         Some(Rect::new(10.0, 90.0, 200.0, 20.0)),
     );

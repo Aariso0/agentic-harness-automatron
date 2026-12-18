@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 
+use crate::lifecycle::SessionLifecycle;
 use backend_trait::{BoxedBackend, UiBackend};
 use ui_introspection::{ExtractOptions, Introspector, NodeId, TreeBudget};
 
@@ -82,7 +83,11 @@ impl UiService {
                 })
             }
 
-            UiRequest::FindElement { query, limit, root_id } => {
+            UiRequest::FindElement {
+                query,
+                limit,
+                root_id,
+            } => {
                 let root_id = match root_id {
                     Some(raw) => Some(raw.parse::<NodeId>().map_err(|err| {
                         WireError::invalid_argument(format!(
@@ -106,8 +111,29 @@ impl UiService {
                 report: introspector.doctor(),
             }),
 
+            UiRequest::GetSessionStatus => Err(WireError::internal(
+                "session status must be handled by the daemon IPC server",
+            )),
+
             UiRequest::Ping => Ok(UiResponse::Pong),
         }
+    }
+
+    /// Handles daemon requests that need both introspection and lifecycle state.
+    pub fn handle_with_lifecycle(
+        &self,
+        request: UiRequest,
+        lifecycle: &SessionLifecycle,
+    ) -> Result<UiResponse, WireError> {
+        if let UiRequest::GetSessionStatus = &request {
+            let status = lifecycle.get_session_status();
+            return Ok(UiResponse::GetSessionStatus {
+                running: status.running,
+                ui_attached: status.ui_attached,
+                scope: status.scope,
+            });
+        }
+        self.handle(request)
     }
 }
 

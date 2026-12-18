@@ -1,6 +1,6 @@
 # Module Status
 
-- [x] session-lifecycle: Background process management, status UI, and kill-switch.
+- [ ] session-lifecycle: Daemon session state, read-only status, and stop/resume controls; completion is pending a real hotkey registration path.
 - [x] fs-permission-gate: Two-tier scoped-consent (General Consent + Credential Gate) and path allow-listing, with a non-configurable credential-material floor [IMPLEMENTED & TESTED, 54 tests] (`src/fs_permissions/`)
 - [x] file-command-exec: Filesystem and shell primitives.
 - [x] ui-introspection: The read-only perception pipeline: `get_ui_tree` and `find_element` over a bounded, normalized, id-addressed tree. No action verbs. [IMPLEMENTED & TESTED] (`crates/ui-introspection/`)

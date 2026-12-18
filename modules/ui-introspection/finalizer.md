@@ -427,7 +427,7 @@ all of them the harness's own rules:
 - The MCP server must **never write to stdout except JSON-RPC**. Logs go to
   stderr. A stray `println!` corrupts the stream.
 - If the daemon is not running, `tools/call` must return a **typed, actionable
-  error** naming `start_session` — not hang, and not spawn the daemon
+  error** naming `cargo run --bin automatron-harness` — not hang, and not spawn the daemon
   (session lifecycle has one owner).
 - **Scope the read-only test correctly.** The MCP server *will* expose
   mutating tools (`click`, `type_text`) once virtual-input lands. The
@@ -801,7 +801,8 @@ Full rationale in § "The transport is new work". Dependency:
       — so "no match" and "extraction failed" stay distinguishable to the
       model. Use `rmcp::ErrorData` and `CallToolResult::is_error`.
 - [ ] If the daemon is not running, `tools/call` returns a typed error naming
-      `start_session` — it does not hang, and it does not spawn the daemon.
+      `cargo run --bin automatron-harness` — it does not hang, and it does not
+      spawn the daemon.
 - [ ] Expose `get_ui_tree`, `find_element`, `invalidate`, `doctor`.
 - [ ] **Prove it.** Start the server, list the tools, call `get_ui_tree` and
       `find_element` from a test client, and show the returned payloads.

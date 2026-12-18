@@ -112,6 +112,11 @@ void HarnessIPCClient::onPipeConnected()
     m_isConnected = true;
     m_reconnectTimer->stop();
     qDebug() << "[HarnessIPC] Connected to Automatron Harness named pipe:" << m_pipeName;
+
+    QJsonObject hello;
+    hello["type"] = "client_hello";
+    hello["role"] = "desktop_ui";
+    writeJsonLine(hello);
 }
 
 void HarnessIPCClient::onPipeError(QLocalSocket::LocalSocketError socketError)
@@ -150,16 +155,13 @@ void HarnessIPCClient::sendKill()
     QJsonObject obj;
     obj["type"] = "kill";
     writeJsonLine(obj);
+}
 
-    // If harness process does not exit within 1.5 seconds, force kill
-    if (m_harnessProcess && m_harnessProcess->state() != QProcess::NotRunning) {
-        QTimer::singleShot(1500, this, [this]() {
-            if (m_harnessProcess && m_harnessProcess->state() != QProcess::NotRunning) {
-                qDebug() << "[HarnessIPC] Force killing unresponsive harness process...";
-                m_harnessProcess->kill();
-            }
-        });
-    }
+void HarnessIPCClient::sendResume()
+{
+    QJsonObject obj;
+    obj["type"] = "resume";
+    writeJsonLine(obj);
 }
 
 void HarnessIPCClient::submitConsentResponse(

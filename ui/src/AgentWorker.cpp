@@ -210,6 +210,10 @@ void AgentWorker::resumeAgent()
 {
     if (m_currentState == AgentState::Terminated)
     {
+        if (auto *hClient = qobject_cast<HarnessIPCClient*>(m_llmClient)) {
+            hClient->sendResume();
+        }
+
         // Clear cancellation state
         m_cancellationToken.reset();
 
