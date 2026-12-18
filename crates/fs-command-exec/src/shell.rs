@@ -1,30 +1,50 @@
-use crate::output::{self, CaptureOutcome, SpillCapture};
-use crate::{validator, ExecError, ExecOutcome, ExecStatus, ExecutionResult};
-use harness_bash::{
-    bash, BackgroundReadResult, BashExecutor, BashParams, BashPermissionPolicy, BashResult,
-    BashRunInput, BashRunResult, BashSessionConfig,
-};
-use harness_core::PermissionPolicy;
-use std::collections::HashMap;
-use std::future::Future;
-use std::path::{Path, PathBuf};
-use std::pin::Pin;
+use crate::output::{self, ActiveStream, AsyncSpillCapture};
+use crate::{validator, ExecError, ExecOutcome, ExecStatus, ExecutionResult, PolicyGate};
+use cap_std::fs::Dir;
+use std::collections::HashSet;
+use std::path::Path;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, BufReader};
-use tokio::process::Command;
+use tokio::process::{Child, Command};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 /// Default hard wall-clock timeout for shell commands (120 seconds).
 const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 120_000;
 
-/// Grace period after killing a process before force-dropping its handle.
+/// Grace period after killing a process group before giving up waiting.
 const KILL_GRACE_MS: u64 = 250;
 
-/// Keep `harness-bash`'s upstream `HeadTailBuffer` strictly below this cap per stream so it
-/// stays memory-only and never creates secondary spill files in the system temp directory.
-const HARNESS_INLINE_CAP_BYTES: usize = output::DEFAULT_MAX_INLINE_BYTES;
+const SAFE_ENV_ALLOWLIST: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "PWD",
+    "CARGO_HOME",
+    "RUSTUP_HOME",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "PATHEXT",
+    "WINDIR",
+    "USERPROFILE",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "SYSTEMDRIVE",
+    "OS",
+    "NUMBER_OF_PROCESSORS",
+];
 
 fn shell_program() -> &'static str {
     #[cfg(unix)]
@@ -37,232 +57,87 @@ fn shell_program() -> &'static str {
     }
 }
 
-struct WorkspaceBashExecutor {
-    workspace_root: PathBuf,
-    wallclock_deadline: Duration,
-    spawn_error: Mutex<Option<String>>,
-    timed_out: Mutex<bool>,
-    capture: Mutex<Option<CaptureOutcome>>,
-}
-
-impl WorkspaceBashExecutor {
-    fn new(workspace_root: PathBuf, wallclock_deadline: Duration) -> Self {
-        Self {
-            workspace_root,
-            wallclock_deadline,
-            spawn_error: Mutex::new(None),
-            timed_out: Mutex::new(false),
-            capture: Mutex::new(None),
+fn collect_safe_env() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let allow: HashSet<&'static str> = SAFE_ENV_ALLOWLIST.iter().copied().collect();
+    let mut vars = Vec::new();
+    for (k, v) in std::env::vars_os() {
+        let Some(k_str) = k.to_str() else {
+            continue;
+        };
+        let upper = k_str.to_ascii_uppercase();
+        if upper == "AUTOMATRON_OPERATOR_PASSWORD" || upper.starts_with("AUTOMATRON_") {
+            continue;
+        }
+        if allow.contains(upper.as_str()) {
+            vars.push((k, v));
         }
     }
+    vars
+}
 
-    fn take_spawn_error(&self) -> Option<String> {
-        self.spawn_error.lock().unwrap().take()
+/// Ensures that dropping an in-flight shell future kills the entire child process group.
+struct ProcessGroupGuard {
+    pid: Option<u32>,
+    armed: bool,
+}
+
+impl ProcessGroupGuard {
+    fn new(pid: Option<u32>) -> Self {
+        Self { pid, armed: true }
     }
 
-    fn take_timed_out(&self) -> bool {
-        *self.timed_out.lock().unwrap()
+    fn disarm(&mut self) {
+        self.armed = false;
     }
 
-    fn take_capture(&self) -> Option<CaptureOutcome> {
-        self.capture.lock().unwrap().take()
+    fn kill_tree_now(&self) {
+        let Some(pid) = self.pid else {
+            return;
+        };
+        kill_process_tree_sync(pid);
     }
 }
 
-impl BashExecutor for WorkspaceBashExecutor {
-    fn run<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        mut input: BashRunInput<'life1>,
-    ) -> Pin<Box<dyn Future<Output = BashRunResult> + Send + 'async_trait>>
-    where
-        Self: 'async_trait,
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-    {
-        Box::pin(async move {
-            let mut cmd = Command::new(shell_program());
-            cmd.arg("-c").arg(&input.command);
-            cmd.current_dir(&input.cwd);
-            cmd.env_clear();
-            for (k, v) in &input.env {
-                cmd.env(k, v);
-            }
-            cmd.stdin(Stdio::null());
-            cmd.stdout(Stdio::piped());
-            cmd.stderr(Stdio::piped());
-            cmd.kill_on_drop(true);
-
-            let mut child = match cmd.spawn() {
-                Ok(c) => c,
-                Err(e) => {
-                    *self.spawn_error.lock().unwrap() = Some(e.to_string());
-                    return BashRunResult {
-                        exit_code: None,
-                        killed: false,
-                        signal: None,
-                    };
-                }
-            };
-
-            let stdout = child.stdout.take().expect("piped stdout");
-            let stderr = child.stderr.take().expect("piped stderr");
-            let mut out_reader = BufReader::new(stdout);
-            let mut err_reader = BufReader::new(stderr);
-            let mut cancel_rx = input.cancel.clone();
-
-            let mut out_buf = [0u8; 4096];
-            let mut err_buf = [0u8; 4096];
-            let mut capture = SpillCapture::new(self.workspace_root.clone());
-            let mut upstream_out_bytes = 0usize;
-            let mut upstream_err_bytes = 0usize;
-
-            let deadline = Instant::now() + self.wallclock_deadline;
-            let sleep = tokio::time::sleep_until(deadline);
-            tokio::pin!(sleep);
-
-            let mut wait_done = false;
-            let mut exit_status: Option<std::process::ExitStatus> = None;
-            let mut cancelled_or_timed_out = false;
-            let mut deadline_hit = false;
-            let mut out_open = true;
-            let mut err_open = true;
-
-            {
-                let mut wait_fut = Box::pin(child.wait());
-                while !wait_done || out_open || err_open {
-                    tokio::select! {
-                        biased;
-                        _ = &mut sleep => {
-                            deadline_hit = true;
-                            cancelled_or_timed_out = true;
-                            break;
-                        }
-                        changed = cancel_rx.changed() => {
-                            if changed.is_ok() && *cancel_rx.borrow() {
-                                cancelled_or_timed_out = true;
-                                break;
-                            }
-                        }
-                        r = out_reader.read(&mut out_buf), if out_open => {
-                            match r {
-                                Ok(0) | Err(_) => out_open = false,
-                                Ok(n) => {
-                                    let chunk = &out_buf[..n];
-                                    capture.push_stdout(chunk);
-                                    let rem = HARNESS_INLINE_CAP_BYTES.saturating_sub(upstream_out_bytes);
-                                    if rem > 0 {
-                                        let forward = rem.min(chunk.len());
-                                        (input.on_stdout)(&chunk[..forward]);
-                                        upstream_out_bytes += forward;
-                                    }
-                                }
-                            }
-                        }
-                        r = err_reader.read(&mut err_buf), if err_open => {
-                            match r {
-                                Ok(0) | Err(_) => err_open = false,
-                                Ok(n) => {
-                                    let chunk = &err_buf[..n];
-                                    capture.push_stderr(chunk);
-                                    let rem = HARNESS_INLINE_CAP_BYTES.saturating_sub(upstream_err_bytes);
-                                    if rem > 0 {
-                                        let forward = rem.min(chunk.len());
-                                        (input.on_stderr)(&chunk[..forward]);
-                                        upstream_err_bytes += forward;
-                                    }
-                                }
-                            }
-                        }
-                        status = &mut wait_fut, if !wait_done => {
-                            wait_done = true;
-                            exit_status = status.ok();
-                        }
-                    }
-                }
-            }
-
-            if cancelled_or_timed_out && !wait_done {
-                let _ = child.start_kill();
-                let _ =
-                    tokio::time::timeout(Duration::from_millis(KILL_GRACE_MS), child.wait()).await;
-            }
-
-            if deadline_hit {
-                *self.timed_out.lock().unwrap() = true;
-            }
-            *self.capture.lock().unwrap() = Some(capture.finish());
-
-            if cancelled_or_timed_out {
-                return BashRunResult {
-                    exit_code: None,
-                    killed: true,
-                    signal: Some("SIGKILL".to_string()),
-                };
-            }
-
-            let (exit_code, signal) = match exit_status {
-                Some(s) => (s.code(), signal_name(&s)),
-                None => (None, None),
-            };
-
-            BashRunResult {
-                exit_code,
-                killed: false,
-                signal,
-            }
-        })
+impl Drop for ProcessGroupGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.kill_tree_now();
+        }
     }
+}
 
-    fn spawn_background<'life0, 'async_trait>(
-        &'life0 self,
-        _command: String,
-        _cwd: String,
-        _env: HashMap<String, String>,
-    ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'async_trait>>
-    where
-        Self: 'async_trait,
-        'life0: 'async_trait,
-    {
-        Box::pin(async { Err("Background jobs are disabled in fs-command-exec".to_string()) })
+#[cfg(unix)]
+fn kill_process_tree_sync(pid: u32) {
+    if let Ok(pgid) = libc::pid_t::try_from(pid) {
+        if pgid > 0 {
+            unsafe {
+                let _ = libc::kill(-pgid, libc::SIGKILL);
+            }
+        }
     }
+}
 
-    fn read_background<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        _job_id: &'life1 str,
-        _since_byte: u64,
-        _head_limit: usize,
-    ) -> Pin<Box<dyn Future<Output = Result<BackgroundReadResult, String>> + Send + 'async_trait>>
-    where
-        Self: 'async_trait,
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-    {
-        Box::pin(async { Err("Background jobs are disabled in fs-command-exec".to_string()) })
-    }
+#[cfg(windows)]
+fn kill_process_tree_sync(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/T", "/PID", &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
 
-    fn kill_background<'life0, 'life1, 'life2, 'async_trait>(
-        &'life0 self,
-        _job_id: &'life1 str,
-        _signal: &'life2 str,
-    ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'async_trait>>
-    where
-        Self: 'async_trait,
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        'life2: 'async_trait,
-    {
-        Box::pin(async { Err("Background jobs are disabled in fs-command-exec".to_string()) })
-    }
+#[cfg(not(any(unix, windows)))]
+fn kill_process_tree_sync(_pid: u32) {}
 
-    fn close_session<'life0, 'async_trait>(
-        &'life0 self,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'async_trait>>
-    where
-        Self: 'async_trait,
-        'life0: 'async_trait,
-    {
-        Box::pin(async {})
-    }
+async fn terminate_and_reap(child: &mut Child, guard: &mut ProcessGroupGuard) {
+    guard.kill_tree_now();
+    let _ = child.start_kill();
+    let _ = tokio::time::timeout(Duration::from_millis(KILL_GRACE_MS), child.wait()).await;
+    guard.disarm();
 }
 
 fn signal_name(status: &std::process::ExitStatus) -> Option<String> {
@@ -278,167 +153,217 @@ fn signal_name(status: &std::process::ExitStatus) -> Option<String> {
     }
 }
 
-/// Executes a shell command asynchronously with workspace-confined `cwd`, deadline-enforced
-/// pipe draining, real spawn-error reporting, and single workspace spill capture.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunTermination {
+    Completed,
+    TimedOut,
+    Cancelled,
+}
+
+/// Executes a shell command inside `workspace_root` with sanitized env, process-group
+/// deadline/cancellation enforcement, and off-thread workspace spill capture.
 pub(crate) async fn execute_command(
     workspace_root: &Path,
+    workspace_dir: Arc<Dir>,
     command: &str,
+    gate: Arc<dyn PolicyGate>,
+    cancel_rx: watch::Receiver<bool>,
 ) -> ExecOutcome<ExecutionResult> {
-    if !validator::is_command_safe(command) {
-        return Err(ExecError::PolicyBlocked {
-            rule: "Command flagged by internal blocklist as destructive or unauthorized."
-                .to_string(),
-        });
-    }
+    execute_command_with_timeout(
+        workspace_root,
+        workspace_dir,
+        command,
+        gate,
+        cancel_rx,
+        Duration::from_millis(DEFAULT_COMMAND_TIMEOUT_MS),
+    )
+    .await
+}
 
-    let canonical_root =
-        tokio::fs::canonicalize(workspace_root)
-            .await
-            .map_err(|e| ExecError::Io {
-                path: workspace_root.to_string_lossy().to_string(),
-                message: format!("Failed to canonicalize workspace root: {}", e),
-            })?;
+pub(crate) async fn execute_command_with_timeout(
+    workspace_root: &Path,
+    workspace_dir: Arc<Dir>,
+    command: &str,
+    gate: Arc<dyn PolicyGate>,
+    mut cancel_rx: watch::Receiver<bool>,
+    timeout: Duration,
+) -> ExecOutcome<ExecutionResult> {
+    validator::validate_command(command)?;
 
-    let cwd_str = path_for_shell(&canonical_root).map_err(|msg| ExecError::Io {
-        path: canonical_root.to_string_lossy().to_string(),
+    let cwd_str = path_for_shell(workspace_root).map_err(|msg| ExecError::Io {
+        path: workspace_root.to_string_lossy().to_string(),
         message: msg,
     })?;
 
-    let executor = Arc::new(WorkspaceBashExecutor::new(
-        canonical_root.clone(),
-        Duration::from_millis(DEFAULT_COMMAND_TIMEOUT_MS),
-    ));
+    let mut cmd = Command::new(shell_program());
+    cmd.arg("-c").arg(command);
+    cmd.current_dir(&cwd_str);
+    cmd.env_clear();
+    for (k, v) in collect_safe_env() {
+        cmd.env(k, v);
+    }
+    cmd.stdin(Stdio::null());
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    cmd.kill_on_drop(true);
 
-    let inner_policy = PermissionPolicy::new([cwd_str.clone()]);
-    let permissions = BashPermissionPolicy::new(inner_policy).with_unsafe_bypass(true);
+    #[cfg(unix)]
+    cmd.process_group(0);
 
-    let mut session = BashSessionConfig::new(
-        cwd_str.clone(),
-        permissions,
-        Arc::clone(&executor) as Arc<dyn BashExecutor>,
-    );
-    session.default_inactivity_timeout_ms = Some(DEFAULT_COMMAND_TIMEOUT_MS);
-    session.wallclock_backstop_ms = Some(DEFAULT_COMMAND_TIMEOUT_MS);
-    session.max_output_bytes_inline = Some(HARNESS_INLINE_CAP_BYTES);
+    #[cfg(windows)]
+    {
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    }
 
-    let params = BashParams {
-        command: command.to_string(),
-        cwd: Some(cwd_str),
-        timeout_ms: Some(DEFAULT_COMMAND_TIMEOUT_MS),
-        description: None,
-        background: Some(false),
-        env: None,
-    };
-
-    let params_value = serde_json::to_value(params).map_err(|e| ExecError::Internal {
-        message: format!("Failed to serialize BashParams: {}", e),
+    let mut child = cmd.spawn().map_err(|e| ExecError::SpawnFailed {
+        program: shell_program().to_string(),
+        message: e.to_string(),
     })?;
 
-    let start = Instant::now();
-    let result = bash(params_value, &session).await;
-    let fallback_duration_ms = start.elapsed().as_millis().min(u64::MAX as u128) as u64;
+    let mut guard = ProcessGroupGuard::new(child.id());
 
-    if let Some(spawn_msg) = executor.take_spawn_error() {
-        return Err(ExecError::SpawnFailed {
-            program: shell_program().to_string(),
-            message: spawn_msg,
+    let Some(stdout) = child.stdout.take() else {
+        terminate_and_reap(&mut child, &mut guard).await;
+        return Err(ExecError::Internal {
+            message: "Spawned child missing piped stdout".to_string(),
         });
-    }
-
-    let (mut status, stdout, stderr, exit_code, duration_ms) = match result {
-        BashResult::Ok(ok) => (
-            ExecStatus::Completed,
-            ok.stdout,
-            ok.stderr,
-            Some(ok.exit_code),
-            ok.duration_ms,
-        ),
-        BashResult::NonzeroExit(nz) => (
-            ExecStatus::Completed,
-            nz.stdout,
-            nz.stderr,
-            Some(nz.exit_code),
-            nz.duration_ms,
-        ),
-        BashResult::Timeout(to) => (
-            ExecStatus::TimedOut,
-            to.stdout,
-            to.stderr,
-            None,
-            to.duration_ms,
-        ),
-        BashResult::BackgroundStarted(bg) => {
-            return Err(ExecError::Internal {
-                message: format!("Unexpected background job started: {}", bg.job_id),
-            });
-        }
-        BashResult::Error(err) => {
-            return Err(ExecError::SpawnFailed {
-                program: shell_program().to_string(),
-                message: format!("{:?}", err.error),
-            });
-        }
+    };
+    let Some(stderr) = child.stderr.take() else {
+        terminate_and_reap(&mut child, &mut guard).await;
+        return Err(ExecError::Internal {
+            message: "Spawned child missing piped stderr".to_string(),
+        });
     };
 
-    if executor.take_timed_out() {
-        status = ExecStatus::TimedOut;
-    }
+    let mut out_reader = BufReader::new(stdout);
+    let mut err_reader = BufReader::new(stderr);
+    let mut out_buf = [0u8; 4096];
+    let mut err_buf = [0u8; 4096];
+    let mut capture = AsyncSpillCapture::new(workspace_root.to_path_buf(), workspace_dir, gate);
 
-    let duration_ms = if duration_ms == 0 {
-        fallback_duration_ms
+    let start = Instant::now();
+    let sleep = tokio::time::sleep(timeout);
+    tokio::pin!(sleep);
+
+    let mut wait_done = false;
+    let mut exit_status: Option<std::process::ExitStatus> = None;
+    let mut termination = RunTermination::Completed;
+    let mut out_open = true;
+    let mut err_open = true;
+
+    if *cancel_rx.borrow() {
+        termination = RunTermination::Cancelled;
     } else {
-        duration_ms
-    };
+        let mut wait_fut = Box::pin(child.wait());
+        while !wait_done || out_open || err_open {
+            tokio::select! {
+                biased;
+                _ = &mut sleep => {
+                    termination = RunTermination::TimedOut;
+                    break;
+                }
+                changed = cancel_rx.changed() => {
+                    if changed.is_ok() && *cancel_rx.borrow() {
+                        termination = RunTermination::Cancelled;
+                        break;
+                    }
+                }
+                r = out_reader.read(&mut out_buf), if out_open => {
+                    match r {
+                        Ok(0) | Err(_) => out_open = false,
+                        Ok(n) => {
+                            tokio::select! {
+                                biased;
+                                _ = &mut sleep => {
+                                    termination = RunTermination::TimedOut;
+                                    break;
+                                }
+                                changed = cancel_rx.changed() => {
+                                    if changed.is_ok() && *cancel_rx.borrow() {
+                                        termination = RunTermination::Cancelled;
+                                        break;
+                                    }
+                                }
+                                _ = capture.push_chunk(ActiveStream::Stdout, &out_buf[..n]) => {}
+                            }
+                        }
+                    }
+                }
+                r = err_reader.read(&mut err_buf), if err_open => {
+                    match r {
+                        Ok(0) | Err(_) => err_open = false,
+                        Ok(n) => {
+                            tokio::select! {
+                                biased;
+                                _ = &mut sleep => {
+                                    termination = RunTermination::TimedOut;
+                                    break;
+                                }
+                                changed = cancel_rx.changed() => {
+                                    if changed.is_ok() && *cancel_rx.borrow() {
+                                        termination = RunTermination::Cancelled;
+                                        break;
+                                    }
+                                }
+                                _ = capture.push_chunk(ActiveStream::Stderr, &err_buf[..n]) => {}
+                            }
+                        }
+                    }
+                }
+                status = &mut wait_fut, if !wait_done => {
+                    wait_done = true;
+                    exit_status = status.ok();
+                }
+            }
+        }
+    }
 
-    if let Some(capture) = executor.take_capture() {
-        if let Some(err_msg) = capture.capture_error {
-            return Err(ExecError::Io {
-                path: canonical_root
-                    .join(".automatron")
-                    .join("spill")
-                    .to_string_lossy()
-                    .to_string(),
-                message: format!(
-                    "Command finished (status={:?}, exit_code={:?}), but spill capture failed: {}",
-                    status, exit_code, err_msg
-                ),
-            });
+    let duration_ms = start.elapsed().as_millis().min(u64::MAX as u128) as u64;
+
+    if termination != RunTermination::Completed {
+        terminate_and_reap(&mut child, &mut guard).await;
+        if termination == RunTermination::Cancelled {
+            capture.abort().await;
+            return output::build_result_from_captured(
+                ExecStatus::Killed {
+                    signal: "CANCELLED".to_string(),
+                },
+                None,
+                duration_ms,
+                output::CaptureOutcome {
+                    stdout_preview: String::new(),
+                    stderr_preview: String::new(),
+                    spill_path: None,
+                    capture_warning: Some("Command cancelled before completion".to_string()),
+                },
+            );
         }
 
-        if capture.storage_limit_hit {
-            let spill_desc = capture
-                .spill_path
-                .unwrap_or_else(|| "<unavailable>".to_string());
-            return Err(ExecError::Io {
-                path: spill_desc,
-                message: format!(
-                    "Command finished (status={:?}, exit_code={:?}), but output exceeded the {} byte spill cap (partial capture saved)",
-                    status,
-                    exit_code,
-                    output::MAX_SPILL_CAPTURE_BYTES
-                ),
-            });
-        }
-
+        let outcome = capture.finish(true).await;
         return output::build_result_from_captured(
-            status,
-            capture.stdout_preview,
-            capture.stderr_preview,
-            exit_code,
+            ExecStatus::TimedOut,
+            None,
             duration_ms,
-            capture.spill_path,
+            outcome,
         );
     }
 
-    output::build_execution_result(
-        &canonical_root,
-        status,
-        stdout,
-        stderr,
-        exit_code,
-        duration_ms,
-    )
-    .await
+    guard.disarm();
+    let outcome = capture.finish(true).await;
+
+    let (status, exit_code) = match exit_status {
+        Some(s) => {
+            if let Some(sig) = signal_name(&s) {
+                (ExecStatus::Killed { signal: sig }, None)
+            } else {
+                (ExecStatus::Completed, s.code())
+            }
+        }
+        None => (ExecStatus::Completed, None),
+    };
+
+    output::build_result_from_captured(status, exit_code, duration_ms, outcome)
 }
 
 fn path_for_shell(path: &Path) -> Result<String, String> {
@@ -457,4 +382,107 @@ fn path_for_shell(path: &Path) -> Result<String, String> {
     }
 
     Ok(raw.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_env_strips_operator_password_and_tolerates_non_utf8() {
+        let prev = std::env::var_os("AUTOMATRON_OPERATOR_PASSWORD");
+        std::env::set_var("AUTOMATRON_OPERATOR_PASSWORD", "super-secret");
+        let env = collect_safe_env();
+        assert!(!env.iter().any(|(k, _)| {
+            k.to_string_lossy()
+                .eq_ignore_ascii_case("AUTOMATRON_OPERATOR_PASSWORD")
+        }));
+        match prev {
+            Some(v) => std::env::set_var("AUTOMATRON_OPERATOR_PASSWORD", v),
+            None => std::env::remove_var("AUTOMATRON_OPERATOR_PASSWORD"),
+        }
+    }
+
+    #[cfg(unix)]
+    mod unix_tests {
+        use super::*;
+        use cap_std::ambient_authority;
+        use std::future::Future;
+        use std::path::PathBuf;
+        use std::pin::Pin;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+
+        struct AllowAllGate;
+
+        impl PolicyGate for AllowAllGate {
+            fn check_shell<'a>(
+                &'a self,
+                _command: &'a str,
+            ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn check_fs<'a>(
+                &'a self,
+                _path: &'a str,
+                _is_write: bool,
+            ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        fn temp_ws(name: &str) -> (PathBuf, Arc<Dir>) {
+            let dir = std::env::temp_dir().join(format!(
+                "fs-cmd-shell-test-{}-{}-{}",
+                name,
+                std::process::id(),
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&dir).expect("create temp ws");
+            let canon = std::fs::canonicalize(&dir).expect("canonicalize");
+            let cap = Dir::open_ambient_dir(&canon, ambient_authority()).expect("open dir");
+            (canon, Arc::new(cap))
+        }
+
+        #[tokio::test]
+        async fn unix_signal_termination_reports_killed_not_exit_minus_one() {
+            let (ws, dir) = temp_ws("sig");
+            let (_tx, rx) = watch::channel(false);
+            let res = execute_command_with_timeout(
+                &ws,
+                dir,
+                "kill -9 $$",
+                Arc::new(AllowAllGate),
+                rx,
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("killed result");
+
+            assert!(matches!(res.status(), ExecStatus::Killed { .. }));
+            assert_eq!(res.exit_code(), None);
+            let _ = std::fs::remove_dir_all(&ws);
+        }
+
+        #[tokio::test]
+        async fn timeout_kills_descendant_processes_before_returning() {
+            let (ws, dir) = temp_ws("tree");
+            let (_tx, rx) = watch::channel(false);
+            let res = execute_command_with_timeout(
+                &ws,
+                dir,
+                "sleep 30 & wait",
+                Arc::new(AllowAllGate),
+                rx,
+                Duration::from_millis(100),
+            )
+            .await
+            .expect("timeout result");
+
+            assert_eq!(res.status(), &ExecStatus::TimedOut);
+            assert_eq!(res.exit_code(), None);
+            let _ = std::fs::remove_dir_all(&ws);
+        }
+    }
 }

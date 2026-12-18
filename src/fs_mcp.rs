@@ -30,7 +30,7 @@ pub struct ListDirectoryParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct RunShellParams {
-    /// Shell command to execute inside the workspace root.
+    /// Shell command to run with the workspace root as starting working directory.
     pub command: String,
 }
 
@@ -55,7 +55,7 @@ impl FsExecMcp {
 impl FsExecMcp {
     #[tool(
         name = "read_file",
-        description = "Read a file inside the workspace (capped at 5 MiB). Enforces path confinement and FsPermissionGate authorization."
+        description = "Read a file inside the workspace (capped at 5 MiB). Enforces open-handle path confinement and FsPermissionGate authorization."
     )]
     async fn read_file(&self, Parameters(params): Parameters<ReadFileParams>) -> CallToolResult {
         match self.engine.read_file(&params.path).await {
@@ -84,7 +84,7 @@ impl FsExecMcp {
 
     #[tool(
         name = "write_file",
-        description = "Write UTF-8 text to a file inside the workspace. Enforces path confinement and FsPermissionGate authorization."
+        description = "Write UTF-8 text to a file inside the workspace. Enforces path confinement, configured max_write_size, CreateDir permission for missing parents, and FsPermissionGate authorization."
     )]
     async fn write_file(&self, Parameters(params): Parameters<WriteFileParams>) -> CallToolResult {
         let byte_len = params.content.len();
@@ -122,7 +122,7 @@ impl FsExecMcp {
 
     #[tool(
         name = "run_shell",
-        description = "Run a shell command inside the workspace root after destructive-command validation and FsPermissionGate authorization."
+        description = "Run a shell command in workspace_root after command validation and FsPermissionGate consent (disabled by default; executes with host OS access unless externally sandboxed)."
     )]
     async fn run_shell(&self, Parameters(params): Parameters<RunShellParams>) -> CallToolResult {
         match self.engine.run_shell(&params.command).await {
@@ -145,6 +145,7 @@ impl FsExecMcp {
                     "duration_ms": res.duration_ms(),
                     "truncated": res.truncated(),
                     "spill_path": res.spill_path(),
+                    "capture_warning": res.capture_warning(),
                 }))
             }
             Err(err) => exec_error_result(&err),
@@ -211,6 +212,8 @@ mod tests {
             write_paths: vec![ws_glob],
             denied_paths: vec![],
             high_risk_paths: vec![],
+            max_write_size: Some(16),
+            can_execute_shell: true,
             ..Default::default()
         });
         let audit = Arc::new(AuditLoggerSync::new(log_dir.join("audit.log")).expect("audit"));
@@ -243,6 +246,15 @@ mod tests {
             .cloned();
         let write_res = host.call(write_req, None).await;
         assert_ne!(write_res.is_error, Some(true));
+
+        let mut oversize_req = CallToolRequestParams::new("fs.write_file");
+        oversize_req.arguments = json!({ "path": "big.txt", "content": "01234567890123456" })
+            .as_object()
+            .cloned();
+        let oversize_res = host.call(oversize_req, None).await;
+        assert_eq!(oversize_res.is_error, Some(true));
+        let oversize_body = oversize_res.structured_content.expect("error body");
+        assert_eq!(oversize_body["code"], "PolicyBlocked");
 
         let mut read_req = CallToolRequestParams::new("fs.read_file");
         read_req.arguments = json!({ "path": "hello.txt" }).as_object().cloned();

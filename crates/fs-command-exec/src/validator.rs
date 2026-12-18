@@ -1,10 +1,37 @@
+use crate::{ExecError, ExecOutcome};
 use std::path::Path;
 
 const MAX_VALIDATION_DEPTH: usize = 8;
 
+/// Maximum accepted raw shell command length (64 KiB) checked before consent.
+pub const MAX_COMMAND_LENGTH: usize = 64 * 1024;
+
+/// Validates command length and policy safety, returning a typed `PolicyBlocked` error.
+pub fn validate_command(command: &str) -> ExecOutcome<()> {
+    if command.len() > MAX_COMMAND_LENGTH {
+        return Err(ExecError::PolicyBlocked {
+            rule: format!(
+                "Command length {} exceeds maximum allowed {} bytes.",
+                command.len(),
+                MAX_COMMAND_LENGTH
+            ),
+        });
+    }
+    if !is_command_safe(command) {
+        return Err(ExecError::PolicyBlocked {
+            rule: "Command flagged by internal blocklist as destructive or unauthorized."
+                .to_string(),
+        });
+    }
+    Ok(())
+}
+
 /// Validates whether a shell command is safe to execute on the host OS.
 /// Applies blocklists to parsed command positions and options rather than raw argument text.
 pub fn is_command_safe(command: &str) -> bool {
+    if command.len() > MAX_COMMAND_LENGTH {
+        return false;
+    }
     validate_at_depth(command, 0)
 }
 
@@ -45,12 +72,20 @@ struct Token {
     has_unquoted_var: bool,
 }
 
+#[derive(Clone)]
+struct HeredocSpec {
+    delimiter: String,
+    quoted: bool,
+    strip_tabs: bool,
+}
+
 fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<CommandSegment>, ()> {
     let mut segments = Vec::new();
     let mut current = CommandSegment::default();
     let mut tok = String::new();
     let mut in_token = false;
     let mut has_unquoted_var = false;
+    let mut pending_heredocs: Vec<HeredocSpec> = Vec::new();
 
     let chars: Vec<char> = input.chars().collect();
     let mut i = 0;
@@ -118,14 +153,22 @@ fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<Com
                             i += 2;
                             continue;
                         }
-                    } else if chars[i] == '$' && i + 1 < chars.len() && chars[i + 1] == '(' {
+                    } else if chars[i] == '$' && chars.get(i + 1) == Some(&'(') {
+                        if chars.get(i + 2) == Some(&'(') {
+                            let (subs, next_i) = read_arithmetic(&chars, i + 3, remaining_depth)?;
+                            current.subshells.extend(subs);
+                            tok.push_str("$(())");
+                            i = next_i;
+                            continue;
+                        }
                         let (sub, next_i) = read_paren_subshell(&chars, i + 2, remaining_depth)?;
                         current.subshells.push(sub);
                         tok.push_str("$()");
                         i = next_i;
                         continue;
                     } else if chars[i] == '`' {
-                        let (sub, next_i) = read_backtick_subshell(&chars, i + 1)?;
+                        let (sub, next_i) =
+                            read_backtick_subshell(&chars, i + 1, true, remaining_depth)?;
                         current.subshells.push(sub);
                         tok.push_str("``");
                         i = next_i;
@@ -139,16 +182,23 @@ fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<Com
                 }
                 i += 1;
             }
-            '$' if i + 1 < chars.len() && chars[i + 1] == '(' => {
+            '$' if chars.get(i + 1) == Some(&'(') => {
                 in_token = true;
-                let (sub, next_i) = read_paren_subshell(&chars, i + 2, remaining_depth)?;
-                current.subshells.push(sub);
-                tok.push_str("$()");
-                i = next_i;
+                if chars.get(i + 2) == Some(&'(') {
+                    let (subs, next_i) = read_arithmetic(&chars, i + 3, remaining_depth)?;
+                    current.subshells.extend(subs);
+                    tok.push_str("$(())");
+                    i = next_i;
+                } else {
+                    let (sub, next_i) = read_paren_subshell(&chars, i + 2, remaining_depth)?;
+                    current.subshells.push(sub);
+                    tok.push_str("$()");
+                    i = next_i;
+                }
             }
             '`' => {
                 in_token = true;
-                let (sub, next_i) = read_backtick_subshell(&chars, i + 1)?;
+                let (sub, next_i) = read_backtick_subshell(&chars, i + 1, false, remaining_depth)?;
                 current.subshells.push(sub);
                 tok.push_str("``");
                 i = next_i;
@@ -164,11 +214,38 @@ fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<Com
                     i += 1;
                 }
             }
+            '<' if chars.get(i + 1) == Some(&'<') => {
+                flush_token(&mut tok, &mut in_token, &mut has_unquoted_var, &mut current);
+                if chars.get(i + 2) == Some(&'<') {
+                    // Here-string `<<<`: advance past operator so it is not read as heredoc.
+                    i += 3;
+                    continue;
+                }
+                let (spec, next_i) = parse_heredoc_spec(&chars, i + 2)?;
+                pending_heredocs.push(spec);
+                i = next_i;
+            }
             ' ' | '\t' | '\r' => {
                 flush_token(&mut tok, &mut in_token, &mut has_unquoted_var, &mut current);
                 i += 1;
             }
-            ';' | '\n' | '|' | '&' | '(' | ')' => {
+            '\n' => {
+                flush_token(&mut tok, &mut in_token, &mut has_unquoted_var, &mut current);
+                flush_segment(&mut current, &mut segments);
+                i += 1;
+                if !pending_heredocs.is_empty() {
+                    let specs = std::mem::take(&mut pending_heredocs);
+                    let mut heredoc_subs = Vec::new();
+                    i = consume_heredoc_bodies(&chars, i, &specs, remaining_depth, &mut heredoc_subs)?;
+                    if !heredoc_subs.is_empty() {
+                        segments.push(CommandSegment {
+                            tokens: Vec::new(),
+                            subshells: heredoc_subs,
+                        });
+                    }
+                }
+            }
+            ';' | '|' | '&' | '(' | ')' => {
                 flush_token(&mut tok, &mut in_token, &mut has_unquoted_var, &mut current);
                 flush_segment(&mut current, &mut segments);
                 if (c == '|' || c == '&') && i + 1 < chars.len() && chars[i + 1] == c {
@@ -185,13 +262,284 @@ fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<Com
         }
     }
 
+    if !pending_heredocs.is_empty() {
+        return Err(());
+    }
+
     flush_token(&mut tok, &mut in_token, &mut has_unquoted_var, &mut current);
     flush_segment(&mut current, &mut segments);
     Ok(segments)
 }
 
+fn parse_heredoc_spec(chars: &[char], mut i: usize) -> Result<(HeredocSpec, usize), ()> {
+    let strip_tabs = if chars.get(i) == Some(&'-') {
+        i += 1;
+        true
+    } else {
+        false
+    };
+
+    while i < chars.len() && matches!(chars[i], ' ' | '\t') {
+        i += 1;
+    }
+
+    let mut delimiter = String::new();
+    let mut quoted = false;
+    let mut any = false;
+
+    while i < chars.len() {
+        let c = chars[i];
+        if matches!(c, ' ' | '\t' | '\r' | '\n' | ';' | '|' | '&' | '(' | ')') {
+            break;
+        }
+        any = true;
+        match c {
+            '\\' => {
+                quoted = true;
+                if i + 1 >= chars.len() || chars[i + 1] == '\n' {
+                    return Err(());
+                }
+                delimiter.push(chars[i + 1]);
+                i += 2;
+            }
+            '\'' => {
+                quoted = true;
+                i += 1;
+                while i < chars.len() && chars[i] != '\'' {
+                    delimiter.push(chars[i]);
+                    i += 1;
+                }
+                if i >= chars.len() {
+                    return Err(());
+                }
+                i += 1;
+            }
+            '"' => {
+                quoted = true;
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    if chars[i] == '\\' && i + 1 < chars.len() {
+                        delimiter.push(chars[i + 1]);
+                        i += 2;
+                        continue;
+                    }
+                    delimiter.push(chars[i]);
+                    i += 1;
+                }
+                if i >= chars.len() {
+                    return Err(());
+                }
+                i += 1;
+            }
+            _ => {
+                delimiter.push(c);
+                i += 1;
+            }
+        }
+    }
+
+    if !any {
+        return Err(());
+    }
+
+    Ok((
+        HeredocSpec {
+            delimiter,
+            quoted,
+            strip_tabs,
+        },
+        i,
+    ))
+}
+
+fn consume_heredoc_bodies(
+    chars: &[char],
+    mut i: usize,
+    specs: &[HeredocSpec],
+    remaining_depth: usize,
+    subshells: &mut Vec<String>,
+) -> Result<usize, ()> {
+    for spec in specs {
+        let mut closed = false;
+        while i <= chars.len() {
+            let line_start = i;
+            let mut line_end = i;
+            while line_end < chars.len() && chars[line_end] != '\n' {
+                line_end += 1;
+            }
+
+            let mut slice = &chars[line_start..line_end];
+            if slice.last() == Some(&'\r') {
+                slice = &slice[..slice.len() - 1];
+            }
+            let stripped: &[char] = if spec.strip_tabs {
+                let first_non_tab = slice.iter().position(|ch| *ch != '\t').unwrap_or(slice.len());
+                &slice[first_non_tab..]
+            } else {
+                slice
+            };
+
+            let line_str: String = stripped.iter().collect();
+            i = if line_end < chars.len() {
+                line_end + 1
+            } else {
+                chars.len()
+            };
+
+            if line_str == spec.delimiter {
+                closed = true;
+                break;
+            }
+
+            if !spec.quoted {
+                let mut j = line_start;
+                while j < line_end {
+                    if chars[j] == '\\' && j + 1 < line_end {
+                        j += 2;
+                        continue;
+                    }
+                    if chars[j] == '$' && chars.get(j + 1) == Some(&'(') && j + 1 < line_end {
+                        if chars.get(j + 2) == Some(&'(') && j + 2 < line_end {
+                            let (subs, next_j) = read_arithmetic(chars, j + 3, remaining_depth)?;
+                            subshells.extend(subs);
+                            j = next_j;
+                            continue;
+                        }
+                        let (sub, next_j) = read_paren_subshell(chars, j + 2, remaining_depth)?;
+                        subshells.push(sub);
+                        j = next_j;
+                        continue;
+                    }
+                    if chars[j] == '`' {
+                        let (sub, next_j) =
+                            read_backtick_subshell(chars, j + 1, false, remaining_depth)?;
+                        subshells.push(sub);
+                        j = next_j;
+                        continue;
+                    }
+                    j += 1;
+                }
+            }
+
+            if line_end == chars.len() {
+                break;
+            }
+        }
+        if !closed {
+            return Err(());
+        }
+    }
+    Ok(i)
+}
+
+/// Parses `$(( ... ))` arithmetic expressions, extracting any nested `$(...)` or `` `...` ``
+/// substitutions without misclassifying arithmetic syntax as shell commands.
+fn read_arithmetic(
+    chars: &[char],
+    start: usize,
+    remaining_depth: usize,
+) -> Result<(Vec<String>, usize), ()> {
+    if remaining_depth == 0 {
+        return Err(());
+    }
+
+    let mut i = start;
+    let mut paren_depth = 0usize;
+    let mut subs = Vec::new();
+    let mut in_single = false;
+    let mut in_double = false;
+
+    while i < chars.len() {
+        let c = chars[i];
+        if in_single {
+            if c == '\'' {
+                in_single = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_double {
+            if c == '\\' && i + 1 < chars.len() {
+                i += 2;
+                continue;
+            }
+            if c == '"' {
+                in_double = false;
+                i += 1;
+                continue;
+            }
+            if c == '$' && chars.get(i + 1) == Some(&'(') {
+                if chars.get(i + 2) == Some(&'(') {
+                    let (nested, next_i) = read_arithmetic(chars, i + 3, remaining_depth - 1)?;
+                    subs.extend(nested);
+                    i = next_i;
+                    continue;
+                }
+                let (nested, next_i) = read_paren_subshell(chars, i + 2, remaining_depth - 1)?;
+                subs.push(nested);
+                i = next_i;
+                continue;
+            }
+            if c == '`' {
+                let (nested, next_i) =
+                    read_backtick_subshell(chars, i + 1, true, remaining_depth - 1)?;
+                subs.push(nested);
+                i = next_i;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+
+        match c {
+            '\\' if i + 1 < chars.len() => i += 2,
+            '\'' => {
+                in_single = true;
+                i += 1;
+            }
+            '"' => {
+                in_double = true;
+                i += 1;
+            }
+            '$' if chars.get(i + 1) == Some(&'(') => {
+                if chars.get(i + 2) == Some(&'(') {
+                    let (nested, next_i) = read_arithmetic(chars, i + 3, remaining_depth - 1)?;
+                    subs.extend(nested);
+                    i = next_i;
+                } else {
+                    let (nested, next_i) = read_paren_subshell(chars, i + 2, remaining_depth - 1)?;
+                    subs.push(nested);
+                    i = next_i;
+                }
+            }
+            '`' => {
+                let (nested, next_i) =
+                    read_backtick_subshell(chars, i + 1, false, remaining_depth - 1)?;
+                subs.push(nested);
+                i = next_i;
+            }
+            '(' => {
+                paren_depth += 1;
+                i += 1;
+            }
+            ')' => {
+                if paren_depth == 0 {
+                    if chars.get(i + 1) == Some(&')') {
+                        return Ok((subs, i + 2));
+                    }
+                    return Err(());
+                }
+                paren_depth -= 1;
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    Err(())
+}
+
 /// Reads the body of `$(...)` up to its matching unquoted `)`, respecting single quotes,
-/// double quotes, backslash escapes, and a strict nesting bound before recursing.
+/// double quotes, shell comments, backslash escapes, and a strict nesting bound before recursing.
 fn read_paren_subshell(
     chars: &[char],
     start: usize,
@@ -206,6 +554,7 @@ fn read_paren_subshell(
     let mut out = String::new();
     let mut in_single = false;
     let mut in_double = false;
+    let mut at_token_start = true;
 
     while i < chars.len() {
         let c = chars[i];
@@ -240,7 +589,8 @@ fn read_paren_subshell(
                 continue;
             }
             if c == '`' {
-                let (nested, next_i) = read_backtick_subshell(chars, i + 1)?;
+                let (nested, next_i) =
+                    read_backtick_subshell(chars, i + 1, true, remaining_depth - 1)?;
                 out.push('`');
                 out.push_str(&nested);
                 out.push('`');
@@ -253,31 +603,52 @@ fn read_paren_subshell(
         }
 
         match c {
+            '#' if at_token_start => {
+                while i < chars.len() && chars[i] != '\n' {
+                    out.push(chars[i]);
+                    i += 1;
+                }
+                at_token_start = true;
+            }
             '\\' if i + 1 < chars.len() => {
                 out.push(c);
                 out.push(chars[i + 1]);
+                at_token_start = false;
                 i += 2;
             }
             '\'' => {
                 in_single = true;
+                at_token_start = false;
                 out.push(c);
                 i += 1;
             }
             '"' => {
                 in_double = true;
+                at_token_start = false;
                 out.push(c);
                 i += 1;
             }
+            '$' if i + 1 < chars.len() && chars[i + 1] == '(' => {
+                let (nested, next_i) = read_paren_subshell(chars, i + 2, remaining_depth - 1)?;
+                out.push_str("$(");
+                out.push_str(&nested);
+                out.push(')');
+                at_token_start = false;
+                i = next_i;
+            }
             '`' => {
-                let (nested, next_i) = read_backtick_subshell(chars, i + 1)?;
+                let (nested, next_i) =
+                    read_backtick_subshell(chars, i + 1, false, remaining_depth - 1)?;
                 out.push('`');
                 out.push_str(&nested);
                 out.push('`');
+                at_token_start = false;
                 i = next_i;
             }
             '(' => {
                 depth += 1;
                 out.push(c);
+                at_token_start = true;
                 i += 1;
             }
             ')' => {
@@ -286,10 +657,17 @@ fn read_paren_subshell(
                     return Ok((out, i + 1));
                 }
                 out.push(c);
+                at_token_start = true;
+                i += 1;
+            }
+            ' ' | '\t' | '\r' | '\n' | ';' | '|' | '&' => {
+                out.push(c);
+                at_token_start = true;
                 i += 1;
             }
             _ => {
                 out.push(c);
+                at_token_start = false;
                 i += 1;
             }
         }
@@ -297,13 +675,34 @@ fn read_paren_subshell(
     Err(())
 }
 
-fn read_backtick_subshell(chars: &[char], start: usize) -> Result<(String, usize), ()> {
+/// Reads legacy `` `...` `` substitution matching Bash escape rules: backslash escapes only
+/// `$`, `` ` ``, `\`, and (when inside double quotes) `"`; line continuations are removed; all
+/// other backslashes are preserved verbatim.
+fn read_backtick_subshell(
+    chars: &[char],
+    start: usize,
+    in_double: bool,
+    remaining_depth: usize,
+) -> Result<(String, usize), ()> {
+    if remaining_depth == 0 {
+        return Err(());
+    }
     let mut i = start;
     let mut out = String::new();
     while i < chars.len() {
         let c = chars[i];
         if c == '\\' && i + 1 < chars.len() {
-            out.push(chars[i + 1]);
+            let next = chars[i + 1];
+            if next == '\n' {
+                i += 2;
+                continue;
+            }
+            if matches!(next, '$' | '`' | '\\') || (in_double && next == '"') {
+                out.push(next);
+            } else {
+                out.push('\\');
+                out.push(next);
+            }
             i += 2;
             continue;
         }
@@ -336,10 +735,26 @@ fn is_segment_safe(tokens: &[Token], depth: usize) -> bool {
             continue;
         }
         let base = executable_basename(val);
-        if matches!(
-            base.as_str(),
-            "command" | "builtin" | "exec" | "nohup" | "time"
-        ) {
+        if base == "command" {
+            idx += 1;
+            let mut query_only = false;
+            while idx < tokens.len() && tokens[idx].value.starts_with('-') {
+                let flag = tokens[idx].value.as_str();
+                if flag == "--" {
+                    idx += 1;
+                    break;
+                }
+                if has_short_flag(flag, 'v') || has_short_flag(flag, 'V') {
+                    query_only = true;
+                }
+                idx += 1;
+            }
+            if query_only {
+                return true;
+            }
+            continue;
+        }
+        if matches!(base.as_str(), "builtin" | "exec" | "nohup" | "time") {
             idx += 1;
             while idx < tokens.len() && tokens[idx].value.starts_with('-') {
                 idx += 1;
@@ -505,12 +920,21 @@ mod tests {
             r#"bash -c 'printf "%s\n" "$1"' label -c format"#
         ));
         assert!(is_command_safe("bash script.sh -c format"));
+        assert!(is_command_safe("echo $((1 + 2 * (3 + 4)))"));
+        assert!(is_command_safe("command -v sudo"));
+        assert!(is_command_safe("command -V mkfs"));
+        assert!(is_command_safe("which sudo"));
+        assert!(is_command_safe("echo ok # trailing ( comment"));
+        assert!(is_command_safe("echo $(\n# comment with (\necho ok\n)"));
+        assert!(is_command_safe("cat <<'EOF'\nsudo id\nunbalanced ' (\nEOF"));
+        assert!(is_command_safe("echo `printf '%s' 'a\\\\b'`"));
     }
 
     #[test]
     fn test_destructive_and_bypass_commands() {
         assert!(!is_command_safe("sudo apt-get update"));
         assert!(!is_command_safe("s\\udo apt-get update"));
+        assert!(!is_command_safe("command sudo apt-get update"));
         assert!(!is_command_safe("rm -rf /"));
         assert!(!is_command_safe("rm -fr disposable_dir"));
         assert!(!is_command_safe("rm -f -r disposable_dir"));
@@ -524,7 +948,10 @@ mod tests {
         assert!(!is_command_safe("bash -o errexit -c 'rm -fr /'"));
         assert!(!is_command_safe("echo $(sudo id)"));
         assert!(!is_command_safe(r#"echo "$(printf ')'; sudo id)""#));
+        assert!(!is_command_safe("echo $((1 + $(sudo id)))"));
+        assert!(!is_command_safe("cat <<EOF\n$(sudo id)\nEOF"));
         assert!(!is_command_safe("format C:"));
+        assert!(!is_command_safe(&format!("echo {}", "a".repeat(MAX_COMMAND_LENGTH))));
 
         let deeply_nested = format!("{}{}{}", "\"$(".repeat(500), "echo hi", ")\"".repeat(500));
         assert!(!is_command_safe(&deeply_nested));

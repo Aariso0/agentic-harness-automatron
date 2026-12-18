@@ -52,3 +52,24 @@ Do NOT load: Unrelated UI introspection, virtual input drivers, or external shel
 12. **Session credential grants must never be serialized**: They live in `AllowList::credential_grants`, deliberately outside `AllowListConfig`, so `config/permissions.json` stays a factory baseline. There is a unit test asserting this.
 13. **A file-scoped credential grant must not unlock siblings**: Grants are exact-path by design. Widening them is a privilege-escalation bug, not a convenience.
 14. **Never use `credential` or `secret` in a test path**: both are engine-denied before any harness logic runs. Use neutral names like `settings.json` or `archive.bin`. Note this also means the shipped `config/secrets/**` entries are shadowed by the floor.
+
+## Submodules
+- `mod.rs` — Main `FsPermissionGate` facade, tier dispatch, fail-closed durable audit checks, atomic persistent saves, and the two gate flows.
+- `allowlist.rs` — Glob evaluation, restricted-path scanning, credential grants, isolated session vs. persistent rules, and exact untrimmed shell command allowlisting.
+- `consent.rs` — Async pause/resume operator consent bridge and the `SecretManager` / `PasswordVault` credential authority.
+- `audit.rs` — Synchronous crash-safe audit logging to `audit/audit.log` via `std::fs` and `sync_data()`.
+- `gate_adapter.rs` — `FsGateAdapter` implementing `fs_command_exec::PolicyGate` (`check_shell`, `check_fs`, and `check_write` enforcing `max_write_size` + `CreateDir` on missing parents).
+
+## Shell Execution & Known Architecture Tradeoff (— CWE-653)
+- **Opt-in default:** `AllowListConfig.can_execute_shell` defaults to `false` (both when omitted from `permissions.json` and via `Default`), and `fs.run_shell` is omitted from the Unix `McpHost` allowlist unless explicitly enabled.
+- **Explicit security tradeoff:** Admitted shell commands run via `fs_command_exec` with `workspace_root` as their starting working directory and a sanitized environment (`AUTOMATRON_OPERATOR_PASSWORD` scrubbed before runtime startup and `AUTOMATRON_*` stripped at spawn), **but without an OS filesystem sandbox**. Once `bash` starts, child file syscalls do **not** call back into `FsPermissionGate` (`CWE-653`). Operators enabling `"can_execute_shell": true` accept that approved shell commands exercise the daemon account's host OS privileges and should run the daemon inside external isolation (container/VM/restricted OS user) when running untrusted repos or agents.
+- **Alternative (Option B, future work):** Wrapping `bash` in Linux `bwrap` or Landlock when shell is enabled was deferred to keep CI/container portability and avoid extra dependencies; re-evaluate if host-level untrusted shell execution is required later.
+
+## Additional Invariants
+1. **Session vs. Persistent Isolation:** Session-scoped path/command approvals are kept in memory separate from `AllowListConfig` so a later `Persistent` approval never leaks session grants to `config/permissions.json`.
+2. **Fail-Closed Audit & Save:** Every `Granted` decision requires `audit.log` write + `sync_data()` to succeed; `Persistent` approvals atomically write via temp-file + `sync_all()` + rename before mutating in-memory persistent state, failing closed on error.
+3. **Write Limits & Parent Creation:** `FsGateAdapter::check_write` enforces `AllowListConfig.max_write_size` and evaluates `PathOperation::CreateDir` on any missing parent directories before checking `PathOperation::Write`.
+
+
+| `cap-std` | `"3"` → resolves `3.4.6` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | ✅ audited 2026-12-18 | Used by `fs-command-exec`; transitive `0.x` crates in `Cargo.lock`: `ambient-authority 0.0.2`, `fs-set-times 0.20.4`, `io-extras 0.18.4`, `maybe-owned 0.3.4`, `winx 0.36.5`, `windows-sys 0.59.0` (all MIT / Apache-2.0 / Apache-2.0 WITH LLVM-exception). |
+| `libc` | `"=0.2.189"` → resolves `0.2.189` | `MIT OR Apache-2.0` | ✅ audited 2026-12-18 | Unix-only direct dependency of `fs-command-exec`; pinned with `=` per 0.x policy. |

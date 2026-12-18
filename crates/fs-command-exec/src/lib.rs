@@ -1,21 +1,23 @@
-///Purpose
-///Defines the crate's public contract: error taxonomy, result types, PolicyGate trait, and the ExecutionEngine coordinator. Internal execution modules (fs, output, shell) are private (mod), while validator is pub mod for pure command inspection.
-///Core Implementation Details
-///ExecutionEngine::new(workspace_root, gate): Canonicalizes workspace_root with std::fs::canonicalize and checks symlink_metadata(...).is_dir() at construction time, returning ExecOutcome<Self> so downstream modules never operate on a relative, missing, or symlinked root.
-///ExecutionResult::new(...): Rejects mismatched (truncated, spill_path) combinations (true with None, or false with Some(...)). Private fields ensure callers cannot mutate or bypass this invariant after construction.
-///Authorization Order:
-///run_shell: validator::is_command_safe -> gate.check_shell -> shell::execute_command.
-///read_file / write_file / list_directory: fs::normalize_relative_path -> gate.check_fs -> fs::*.
+//! Workspace filesystem and shell execution coordinator.
+//!
+//! Binds file operations to a single canonicalized, verified `cap_std::fs::Dir`
+//! handle opened at construction time, enforces preflight validation before
+//! calling `PolicyGate`, and routes shell execution with process-group cleanup
+//! and bounded workspace spill capture.
+
 mod fs;
 mod output;
 mod shell;
 pub mod validator;
 
+use cap_std::ambient_authority;
+use cap_std::fs::Dir;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use thiserror::Error;
+use tokio::sync::watch;
 
 /// A unified result type for all execution operations.
 pub type ExecOutcome<T> = Result<T, ExecError>;
@@ -59,6 +61,7 @@ pub struct ExecutionResult {
     duration_ms: u64,
     truncated: bool,
     spill_path: Option<String>,
+    capture_warning: Option<String>,
 }
 
 impl ExecutionResult {
@@ -87,7 +90,13 @@ impl ExecutionResult {
             duration_ms,
             truncated,
             spill_path,
+            capture_warning: None,
         })
+    }
+
+    pub fn with_capture_warning(mut self, warning: impl Into<String>) -> Self {
+        self.capture_warning = Some(warning.into());
+        self
     }
 
     pub fn status(&self) -> &ExecStatus {
@@ -117,6 +126,10 @@ impl ExecutionResult {
     pub fn spill_path(&self) -> Option<&str> {
         self.spill_path.as_deref()
     }
+
+    pub fn capture_warning(&self) -> Option<&str> {
+        self.capture_warning.as_deref()
+    }
 }
 
 /// Structured result for file reads (supports binary safely).
@@ -140,16 +153,30 @@ pub trait PolicyGate: Send + Sync {
         path: &'a str,
         is_write: bool,
     ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>>;
+
+    /// Authorizes a file write with its payload length and any missing parent
+    /// directories that would need creation. Defaults to `check_fs(path, true)`.
+    fn check_write<'a>(
+        &'a self,
+        path: &'a str,
+        _byte_len: usize,
+        _missing_parents: &'a [String],
+    ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>> {
+        self.check_fs(path, true)
+    }
 }
 
-/// Primary coordinator holding a canonicalized workspace root and policy gate.
+/// Primary coordinator holding a verified open workspace directory handle and policy gate.
 pub struct ExecutionEngine {
     workspace_root: PathBuf,
+    workspace_dir: Arc<Dir>,
     gate: Arc<dyn PolicyGate>,
+    shutdown_tx: watch::Sender<bool>,
 }
 
 impl ExecutionEngine {
-    /// Creates an `ExecutionEngine` after canonicalizing and verifying `workspace_root` is a directory.
+    /// Creates an `ExecutionEngine` after canonicalizing, verifying, and opening
+    /// `workspace_root` once so subsequent operations never reopen the root by pathname.
     pub fn new(workspace_root: PathBuf, gate: Arc<dyn PolicyGate>) -> ExecOutcome<Self> {
         let canonical_root = std::fs::canonicalize(&workspace_root).map_err(|e| ExecError::Io {
             path: workspace_root.to_string_lossy().to_string(),
@@ -160,16 +187,39 @@ impl ExecutionEngine {
             path: canonical_root.to_string_lossy().to_string(),
             message: e.to_string(),
         })?;
-        if !meta.is_dir() {
+        if meta.file_type().is_symlink() || !meta.is_dir() {
             return Err(ExecError::Io {
                 path: canonical_root.to_string_lossy().to_string(),
-                message: "Workspace root is not a directory".to_string(),
+                message: "Workspace root must be a real directory".to_string(),
             });
         }
 
+        let dir =
+            Dir::open_ambient_dir(&canonical_root, ambient_authority()).map_err(|e| {
+                ExecError::Io {
+                    path: canonical_root.to_string_lossy().to_string(),
+                    message: format!("Failed to open workspace root: {}", e),
+                }
+            })?;
+
+        let opened_meta = dir.dir_metadata().map_err(|e| ExecError::Io {
+            path: canonical_root.to_string_lossy().to_string(),
+            message: format!("Failed to inspect opened workspace root: {}", e),
+        })?;
+        if !fs::same_std_and_cap_dir_identity(&meta, &opened_meta) {
+            return Err(ExecError::Io {
+                path: canonical_root.to_string_lossy().to_string(),
+                message: "Workspace root identity changed while opening".to_string(),
+            });
+        }
+
+        let (shutdown_tx, _shutdown_rx) = watch::channel(false);
+
         Ok(Self {
             workspace_root: canonical_root,
+            workspace_dir: Arc::new(dir),
             gate,
+            shutdown_tx,
         })
     }
 
@@ -177,37 +227,87 @@ impl ExecutionEngine {
         &self.workspace_root
     }
 
-    /// Executes a shell command after fail-fast validation and `PolicyGate` authorization.
+    /// Signals all in-flight shell executions to abort and terminate their process groups.
+    pub fn shutdown(&self) {
+        let _ = self.shutdown_tx.send(true);
+    }
+
+    /// Executes a shell command after fail-fast validation, `PolicyGate` authorization,
+    /// and a post-consent shutdown barrier check.
+    ///
+    /// Note: Admitted commands execute with `workspace_root` as their working directory
+    /// under the host OS permissions of the daemon process; this method does not impose
+    /// an OS filesystem sandbox or route child syscalls back through `FsPermissionGate`.
     pub async fn run_shell(&self, command: &str) -> ExecOutcome<ExecutionResult> {
-        // 1. Fail fast on disallowed commands before prompting/granting via PolicyGate.
-        if !validator::is_command_safe(command) {
-            return Err(ExecError::PolicyBlocked {
-                rule: "Command flagged by internal blocklist as destructive or unauthorized."
-                    .to_string(),
+        if *self.shutdown_tx.borrow() {
+            return Err(ExecError::Denied {
+                reason: "Execution engine is shutting down".to_string(),
             });
         }
+
+        // 1. Fail fast on disallowed or oversized commands before prompting/granting via PolicyGate.
+        validator::validate_command(command)?;
 
         // 2. Ask the PolicyGate at the exact moment of execution.
         self.gate.check_shell(command).await?;
 
-        // 3. Execute safely via harness-bash + confined output spilling.
-        shell::execute_command(&self.workspace_root, command).await
+        // 3. Re-check admission barrier after potentially blocking in operator consent.
+        if *self.shutdown_tx.borrow() {
+            return Err(ExecError::Denied {
+                reason: "Execution engine shut down before shell spawn".to_string(),
+            });
+        }
+
+        // 4. Execute with process-group cleanup and bounded spill capture.
+        shell::execute_command(
+            &self.workspace_root,
+            Arc::clone(&self.workspace_dir),
+            command,
+            Arc::clone(&self.gate),
+            self.shutdown_tx.subscribe(),
+        )
+        .await
     }
 
     /// Safely reads up to `MAX_READ_BYTES` from a workspace-confined file.
     pub async fn read_file(&self, target_path: &str) -> ExecOutcome<FileReadResult> {
         let rel = fs::normalize_relative_path(target_path)?;
+        if rel.as_os_str().is_empty() {
+            return Err(ExecError::PolicyBlocked {
+                rule: "Target path must name a file, not the workspace root.".to_string(),
+            });
+        }
         let gate_path = rel.to_string_lossy().into_owned();
         self.gate.check_fs(&gate_path, false).await?;
-        fs::read_file(&self.workspace_root, &rel).await
+        fs::read_file(Arc::clone(&self.workspace_dir), &rel).await
     }
 
-    /// Safely writes bytes to a workspace-confined file.
+    /// Safely writes bytes to a workspace-confined file, enforcing `CreateDir` permission
+    /// when missing parent directories must be created.
     pub async fn write_file(&self, target_path: &str, data: &[u8]) -> ExecOutcome<()> {
         let rel = fs::normalize_relative_path(target_path)?;
+        if rel.as_os_str().is_empty() {
+            return Err(ExecError::PolicyBlocked {
+                rule: "Target path must name a file, not the workspace root.".to_string(),
+            });
+        }
+
+        let missing_parents =
+            fs::missing_parent_dirs(Arc::clone(&self.workspace_dir), &rel).await?;
+        let allow_create_parents = !missing_parents.is_empty();
+
         let gate_path = rel.to_string_lossy().into_owned();
-        self.gate.check_fs(&gate_path, true).await?;
-        fs::write_file(&self.workspace_root, &rel, data).await
+        self.gate
+            .check_write(&gate_path, data.len(), &missing_parents)
+            .await?;
+
+        fs::write_file(
+            Arc::clone(&self.workspace_dir),
+            &rel,
+            data,
+            allow_create_parents,
+        )
+        .await
     }
 
     /// Safely lists sorted UTF-8 entries inside a workspace-confined directory.
@@ -219,7 +319,7 @@ impl ExecutionEngine {
             rel.to_string_lossy().into_owned()
         };
         self.gate.check_fs(&gate_path, false).await?;
-        fs::list_directory(&self.workspace_root, &rel).await
+        fs::list_directory(Arc::clone(&self.workspace_dir), &rel).await
     }
 }
 
@@ -261,7 +361,8 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<(), ExecError>> + Send + 'a>> {
             Box::pin(async move {
                 self.calls.fetch_add(1, Ordering::SeqCst);
-                *self.last_fs_path.lock().unwrap() = Some(path.to_string());
+                *self.last_fs_path.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some(path.to_string());
                 Ok(())
             })
         }
@@ -311,7 +412,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fs_ops_normalize_path_before_calling_gate() {
+    async fn oversized_command_blocks_before_calling_gate() {
+        let ws =
+            std::env::temp_dir().join(format!("exec-engine-oversize-{}", std::process::id()));
+        std::fs::create_dir_all(&ws).expect("create workspace");
+        let gate = Arc::new(RecordingGate::new());
+        let engine = ExecutionEngine::new(ws.clone(), gate.clone()).expect("init engine");
+
+        let big = format!("echo {}", "a".repeat(validator::MAX_COMMAND_LENGTH));
+        let err = engine
+            .run_shell(&big)
+            .await
+            .expect_err("oversized command must fail");
+
+        assert!(matches!(err, ExecError::PolicyBlocked { .. }));
+        assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[tokio::test]
+    async fn fs_ops_normalize_path_and_reject_root_files_before_calling_gate() {
         let ws = std::env::temp_dir().join(format!("exec-engine-fs-test-{}", std::process::id()));
         std::fs::create_dir_all(&ws).expect("create workspace");
         let gate = Arc::new(RecordingGate::new());
@@ -324,12 +445,29 @@ mod tests {
         assert!(matches!(err, ExecError::PolicyBlocked { .. }));
         assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
 
+        let err = engine
+            .read_file(".")
+            .await
+            .expect_err("root file read must fail before gate");
+        assert!(matches!(err, ExecError::PolicyBlocked { .. }));
+        assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
+
+        let err = engine
+            .write_file(".", b"x")
+            .await
+            .expect_err("root file write must fail before gate");
+        assert!(matches!(err, ExecError::PolicyBlocked { .. }));
+        assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
+
         engine
             .write_file("sub/../notes.txt", b"hello")
             .await
             .expect("write normalized path");
         assert_eq!(
-            gate.last_fs_path.lock().unwrap().as_deref(),
+            gate.last_fs_path
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_deref(),
             Some("notes.txt")
         );
 

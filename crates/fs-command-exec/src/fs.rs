@@ -1,10 +1,11 @@
-///Purpose
-///Implements workspace-confined read_file, write_file, and list_directory operations with bounded memory usage and symlink-escape resistance.
+//! Workspace-confined read_file, write_file, and list_directory operations with bounded memory
+//! usage, open-handle pinning, and symlink-escape resistance.
+
 use crate::{ExecError, ExecOutcome, FileReadResult};
-use cap_std::ambient_authority;
 use cap_std::fs::{Dir, Metadata, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 /// Maximum bytes returned by `read_file` (5 MiB).
 const MAX_READ_BYTES: usize = 5 * 1024 * 1024;
@@ -60,15 +61,8 @@ pub(crate) fn normalize_relative_path(target: &str) -> ExecOutcome<PathBuf> {
     Ok(normalized)
 }
 
-fn open_workspace_dir(workspace_root: &Path) -> ExecOutcome<Dir> {
-    Dir::open_ambient_dir(workspace_root, ambient_authority()).map_err(|e| ExecError::Io {
-        path: workspace_root.to_string_lossy().to_string(),
-        message: format!("Failed to open workspace root: {}", e),
-    })
-}
-
-/// Opens a single directory component without following symlinks (relative or absolute),
-/// verifying that the opened handle matches the pre-open `symlink_metadata` identity.
+/// Opens a single directory component without following symlinks, verifying that the opened
+/// handle matches the pre-open `symlink_metadata` identity.
 pub(crate) fn open_dir_nofollow(parent: &Dir, seg: &Path) -> std::io::Result<Dir> {
     let expected = parent.symlink_metadata(seg)?;
     if expected.file_type().is_symlink() {
@@ -99,20 +93,43 @@ pub(crate) fn open_dir_nofollow(parent: &Dir, seg: &Path) -> std::io::Result<Dir
 }
 
 #[cfg(unix)]
-fn same_dir_identity(a: &Metadata, b: &Metadata) -> bool {
+pub(crate) fn same_dir_identity(a: &Metadata, b: &Metadata) -> bool {
     use cap_std::fs::MetadataExt;
     a.dev() == b.dev() && a.ino() == b.ino()
 }
 
 #[cfg(windows)]
-fn same_dir_identity(a: &Metadata, b: &Metadata) -> bool {
+pub(crate) fn same_dir_identity(a: &Metadata, b: &Metadata) -> bool {
     use cap_std::fs::MetadataExt;
     a.creation_time() == b.creation_time() && a.file_attributes() == b.file_attributes()
 }
 
 #[cfg(not(any(unix, windows)))]
-fn same_dir_identity(_a: &Metadata, _b: &Metadata) -> bool {
+pub(crate) fn same_dir_identity(_a: &Metadata, _b: &Metadata) -> bool {
     true
+}
+
+#[cfg(unix)]
+pub(crate) fn same_std_and_cap_dir_identity(a: &std::fs::Metadata, b: &Metadata) -> bool {
+    use cap_std::fs::MetadataExt as CapExt;
+    use std::os::unix::fs::MetadataExt as StdExt;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(windows)]
+pub(crate) fn same_std_and_cap_dir_identity(a: &std::fs::Metadata, b: &Metadata) -> bool {
+    use cap_std::fs::MetadataExt as CapExt;
+    use std::os::windows::fs::MetadataExt as StdExt;
+    a.creation_time() == b.creation_time() && a.file_attributes() == b.file_attributes()
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn same_std_and_cap_dir_identity(_a: &std::fs::Metadata, _b: &Metadata) -> bool {
+    true
+}
+
+pub(crate) fn same_file_identity(a: &Metadata, b: &Metadata) -> bool {
+    same_dir_identity(a, b)
 }
 
 fn map_cap_err(path: &Path, err: std::io::Error) -> ExecError {
@@ -122,10 +139,68 @@ fn map_cap_err(path: &Path, err: std::io::Error) -> ExecError {
     }
 }
 
+/// Checks parent segments of `rel_path` without following symlinks and returns any
+/// missing relative ancestor directory paths (shallowest first) that would need creation.
+pub(crate) async fn missing_parent_dirs(
+    workspace_dir: Arc<Dir>,
+    rel_path: &Path,
+) -> ExecOutcome<Vec<String>> {
+    let rel = rel_path.to_path_buf();
+    tokio::task::spawn_blocking(move || missing_parent_dirs_blocking(&workspace_dir, &rel))
+        .await
+        .map_err(|e| ExecError::Internal {
+            message: format!("Blocking parent inspection task failed: {}", e),
+        })?
+}
+
+pub(crate) fn missing_parent_dirs_blocking(
+    workspace_dir: &Dir,
+    rel_path: &Path,
+) -> ExecOutcome<Vec<String>> {
+    let Some(parent) = rel_path.parent() else {
+        return Ok(Vec::new());
+    };
+    if parent.as_os_str().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut current_dir = workspace_dir.try_clone().map_err(|e| ExecError::Io {
+        path: ".".to_string(),
+        message: e.to_string(),
+    })?;
+    let mut prefix = PathBuf::new();
+    let mut missing = Vec::new();
+    let mut creating = false;
+
+    for comp in parent.components() {
+        if let Component::Normal(seg) = comp {
+            prefix.push(seg);
+            let seg_path = Path::new(seg);
+            if creating {
+                missing.push(prefix.to_string_lossy().into_owned());
+                continue;
+            }
+            match current_dir.symlink_metadata(seg_path) {
+                Ok(_) => {
+                    current_dir = open_dir_nofollow(&current_dir, seg_path)
+                        .map_err(|e| map_cap_err(&prefix, e))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    creating = true;
+                    missing.push(prefix.to_string_lossy().into_owned());
+                }
+                Err(e) => return Err(map_cap_err(&prefix, e)),
+            }
+        }
+    }
+
+    Ok(missing)
+}
+
 /// Safely reads up to `MAX_READ_BYTES` from a workspace-confined regular file without
 /// following symlinks or blocking on special files such as FIFOs.
 pub(crate) async fn read_file(
-    workspace_root: &Path,
+    workspace_dir: Arc<Dir>,
     rel_path: &Path,
 ) -> ExecOutcome<FileReadResult> {
     if rel_path.as_os_str().is_empty() {
@@ -134,18 +209,19 @@ pub(crate) async fn read_file(
         });
     }
 
-    let root = workspace_root.to_path_buf();
     let rel = rel_path.to_path_buf();
-
-    tokio::task::spawn_blocking(move || read_file_blocking(&root, &rel))
+    tokio::task::spawn_blocking(move || read_file_blocking(&workspace_dir, &rel))
         .await
         .map_err(|e| ExecError::Internal {
             message: format!("Blocking read task failed: {}", e),
         })?
 }
 
-fn read_file_blocking(workspace_root: &Path, rel_path: &Path) -> ExecOutcome<FileReadResult> {
-    let mut current_dir = open_workspace_dir(workspace_root)?;
+fn read_file_blocking(workspace_dir: &Dir, rel_path: &Path) -> ExecOutcome<FileReadResult> {
+    let mut current_dir = workspace_dir.try_clone().map_err(|e| ExecError::Io {
+        path: ".".to_string(),
+        message: e.to_string(),
+    })?;
     let file_name = rel_path
         .file_name()
         .ok_or_else(|| ExecError::PolicyBlocked {
@@ -202,11 +278,12 @@ fn read_file_blocking(workspace_root: &Path, rel_path: &Path) -> ExecOutcome<Fil
 }
 
 /// Safely writes `data` to a workspace-confined regular file without following symlinks
-/// or blocking on special files such as FIFOs.
+/// or creating parents unless `allow_create_parents` is explicitly true.
 pub(crate) async fn write_file(
-    workspace_root: &Path,
+    workspace_dir: Arc<Dir>,
     rel_path: &Path,
     data: &[u8],
+    allow_create_parents: bool,
 ) -> ExecOutcome<()> {
     if rel_path.as_os_str().is_empty() {
         return Err(ExecError::PolicyBlocked {
@@ -214,19 +291,28 @@ pub(crate) async fn write_file(
         });
     }
 
-    let root = workspace_root.to_path_buf();
     let rel = rel_path.to_path_buf();
     let owned_data = data.to_vec();
 
-    tokio::task::spawn_blocking(move || write_file_blocking(&root, &rel, &owned_data))
-        .await
-        .map_err(|e| ExecError::Internal {
-            message: format!("Blocking write task failed: {}", e),
-        })?
+    tokio::task::spawn_blocking(move || {
+        write_file_blocking(&workspace_dir, &rel, &owned_data, allow_create_parents)
+    })
+    .await
+    .map_err(|e| ExecError::Internal {
+        message: format!("Blocking write task failed: {}", e),
+    })?
 }
 
-fn write_file_blocking(workspace_root: &Path, rel_path: &Path, data: &[u8]) -> ExecOutcome<()> {
-    let mut current_dir = open_workspace_dir(workspace_root)?;
+fn write_file_blocking(
+    workspace_dir: &Dir,
+    rel_path: &Path,
+    data: &[u8],
+    allow_create_parents: bool,
+) -> ExecOutcome<()> {
+    let mut current_dir = workspace_dir.try_clone().map_err(|e| ExecError::Io {
+        path: ".".to_string(),
+        message: e.to_string(),
+    })?;
 
     let file_name = rel_path
         .file_name()
@@ -238,10 +324,12 @@ fn write_file_blocking(workspace_root: &Path, rel_path: &Path, data: &[u8]) -> E
         for comp in parent.components() {
             if let Component::Normal(seg) = comp {
                 let seg_path = Path::new(seg);
-                match current_dir.create_dir(seg_path) {
-                    Ok(()) => {}
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                    Err(e) => return Err(map_cap_err(seg_path, e)),
+                if allow_create_parents {
+                    match current_dir.create_dir(seg_path) {
+                        Ok(()) => {}
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                        Err(e) => return Err(map_cap_err(seg_path, e)),
+                    }
                 }
                 current_dir = open_dir_nofollow(&current_dir, seg_path)
                     .map_err(|e| map_cap_err(seg_path, e))?;
@@ -278,21 +366,23 @@ fn write_file_blocking(workspace_root: &Path, rel_path: &Path, data: &[u8]) -> E
 
 /// Safely lists sorted UTF-8 entry names in a workspace-confined directory.
 pub(crate) async fn list_directory(
-    workspace_root: &Path,
+    workspace_dir: Arc<Dir>,
     rel_path: &Path,
 ) -> ExecOutcome<Vec<String>> {
-    let root = workspace_root.to_path_buf();
     let rel = rel_path.to_path_buf();
 
-    tokio::task::spawn_blocking(move || list_directory_blocking(&root, &rel))
+    tokio::task::spawn_blocking(move || list_directory_blocking(&workspace_dir, &rel))
         .await
         .map_err(|e| ExecError::Internal {
             message: format!("Blocking list_directory task failed: {}", e),
         })?
 }
 
-fn list_directory_blocking(workspace_root: &Path, rel_path: &Path) -> ExecOutcome<Vec<String>> {
-    let mut target_dir = open_workspace_dir(workspace_root)?;
+fn list_directory_blocking(workspace_dir: &Dir, rel_path: &Path) -> ExecOutcome<Vec<String>> {
+    let mut target_dir = workspace_dir.try_clone().map_err(|e| ExecError::Io {
+        path: ".".to_string(),
+        message: e.to_string(),
+    })?;
     for comp in rel_path.components() {
         if let Component::Normal(seg) = comp {
             let seg_path = Path::new(seg);

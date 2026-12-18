@@ -560,10 +560,7 @@ name = "fs-command-exec"
 version = "0.1.0"
 dependencies = [
  "cap-std",
- "harness-bash",
- "harness-core",
  "libc",
- "serde_json",
  "thiserror 1.0.69",
  "tokio",
 ]
@@ -742,32 +739,6 @@ name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
-
-[[package]]
-name = "harness-bash"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fa3c6d36be61f257fcf578200bb7210c10ff8e39bf5ec9503d9d434b7a8b61a"
-dependencies = [
- "anyhow",
- "async-trait",
- "harness-core",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "harness-core"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91cc43f4f65dda88796d75e49ba3cb8dea99d8bd6373840df483366e48c8505b"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "harness-ipc"

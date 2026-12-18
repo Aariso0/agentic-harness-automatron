@@ -5,11 +5,8 @@ edition = "2021"
 
 [dependencies]
 cap-std = { workspace = true }
-harness-bash = { workspace = true }
-harness-core = { workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = "=0.2.189"

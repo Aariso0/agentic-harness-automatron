@@ -1,10 +1,11 @@
+#[cfg(unix)]
 use fs_command_exec::ExecutionEngine;
 use fs_permission_gate::ipc::UiService;
 #[cfg(unix)]
-use fs_permission_gate::FsExecMcp;
+use fs_permission_gate::{FsExecMcp, FsGateAdapter};
 use fs_permission_gate::{
-    AllowList, AllowListConfig, AuditLoggerSync, ChannelConsentBridge, FsGateAdapter,
-    FsPermissionGate, PasswordVault, SecretManager,
+    AllowList, AllowListConfig, AuditLoggerSync, ChannelConsentBridge, FsPermissionGate,
+    PasswordVault, SecretManager,
 };
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -14,13 +15,20 @@ use tokio::sync::mpsc;
 use automatron_mcp::{AutomatronMcp, HarnessClient};
 use mcp_host::{AllowListPolicy, McpHost};
 
-fn load_operator_password() -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-    match std::env::var("AUTOMATRON_OPERATOR_PASSWORD") {
-        Ok(val) if !val.trim().is_empty() => Ok(val),
-        _ => Err(
-            "AUTOMATRON_OPERATOR_PASSWORD environment variable must be set and non-empty".into(),
-        ),
-    }
+fn load_and_scrub_operator_password(
+) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    let val = match std::env::var("AUTOMATRON_OPERATOR_PASSWORD") {
+        Ok(val) if !val.trim().is_empty() => val,
+        _ => {
+            return Err(
+                "AUTOMATRON_OPERATOR_PASSWORD environment variable must be set and non-empty"
+                    .into(),
+            )
+        }
+    };
+    // Remove secret from process environment while single-threaded before Tokio starts.
+    std::env::remove_var("AUTOMATRON_OPERATOR_PASSWORD");
+    Ok(val)
 }
 
 fn default_mcp_socket() -> PathBuf {
@@ -34,8 +42,17 @@ fn vault(password: &str) -> Arc<dyn SecretManager> {
     Arc::new(PasswordVault::new(Some(password.to_string())).with_path_password("/vault", password))
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let operator_password = load_and_scrub_operator_password()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async_main(operator_password))
+}
+
+async fn async_main(
+    operator_password: String,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_max_level(tracing_subscriber::filter::LevelFilter::WARN)
@@ -54,7 +71,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // daemon. See `modules/ui-introspection.md`.
     let mut ui_backend = String::from("fixture");
     let mut mcp_socket = default_mcp_socket();
-    let mut workspace_root = std::env::current_dir()?;
+    let mut workspace_root_arg: Option<PathBuf> = None;
+    let mut no_fs = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -68,8 +86,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             mcp_socket = PathBuf::from(&args[i + 1]);
             i += 2;
         } else if args[i] == "--workspace" && i + 1 < args.len() {
-            workspace_root = PathBuf::from(&args[i + 1]);
+            workspace_root_arg = Some(PathBuf::from(&args[i + 1]));
             i += 2;
+        } else if args[i] == "--no-fs" {
+            no_fs = true;
+            i += 1;
         } else {
             i += 1;
         }
@@ -91,7 +112,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     println!("=== Automatron Security & Execution Harness ===");
     println!("IPC Server starting on '{}'...", pipe_name);
     println!("UI backend: {ui_backend}");
-    println!("Workspace root: {}", workspace_root.display());
 
     let config_path = PathBuf::from("config/permissions.json");
     let audit_path = PathBuf::from("audit/audit.log");
@@ -101,15 +121,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     } else {
         AllowList::from_config(AllowListConfig::default())
     };
+    let shell_enabled = allowlist.config().can_execute_shell;
 
     let audit = Arc::new(AuditLoggerSync::new(&audit_path)?);
-    let operator_password = load_operator_password()?;
 
     let (consent_tx, consent_rx) = mpsc::channel(32);
     let consent_bridge = ChannelConsentBridge::with_secret_manager(
         consent_tx,
         vault(&operator_password),
-        std::time::Duration::from_secs(300),
+        std::time::Duration::from_secs(180),
     );
 
     let gate = Arc::new(FsPermissionGate::new(
@@ -120,55 +140,84 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Some(config_path),
     ));
 
-    let gate_adapter = Arc::new(FsGateAdapter::new(
-        Arc::clone(&gate),
-        &workspace_root,
-        Some("agent-mcp".to_string()),
-    ));
-    let exec_engine = Arc::new(ExecutionEngine::new(workspace_root, gate_adapter)?);
-
     #[cfg(not(unix))]
-    let _ = &exec_engine;
+    let _ = (&workspace_root_arg, &no_fs, shell_enabled);
 
     #[cfg(unix)]
-    let gateway = {
-        let host = Arc::new(
-            McpHost::new(Arc::new(AllowListPolicy::new([
+    let gateway = if no_fs && ui_backend == "none" {
+        eprintln!("[Harness] Both UI backend and FS MCP are disabled; no MCP gateway started.");
+        None
+    } else {
+        let mut allowed_tools = Vec::new();
+        if ui_backend != "none" {
+            allowed_tools.extend([
                 "ui.get_ui_tree",
                 "ui.find_element",
                 "ui.invalidate",
                 "ui.doctor",
-                "fs.read_file",
-                "fs.write_file",
-                "fs.list_directory",
-                "fs.run_shell",
-            ])))
-            .with_deadline(std::time::Duration::from_secs(360)),
+            ]);
+        }
+
+        let exec_engine = if no_fs {
+            None
+        } else {
+            let raw_root = match workspace_root_arg {
+                Some(p) => p,
+                None => std::env::current_dir()?,
+            };
+            let canonical_workspace = std::fs::canonicalize(&raw_root)?;
+            println!("Workspace root: {}", canonical_workspace.display());
+
+            let gate_adapter = Arc::new(FsGateAdapter::new(
+                Arc::clone(&gate),
+                &canonical_workspace,
+                Some("agent-mcp".to_string()),
+            ));
+            let engine = Arc::new(ExecutionEngine::new(canonical_workspace, gate_adapter)?);
+            allowed_tools.extend(["fs.read_file", "fs.write_file", "fs.list_directory"]);
+            if shell_enabled {
+                allowed_tools.push("fs.run_shell");
+            }
+            Some(engine)
+        };
+
+        let host = Arc::new(
+            McpHost::new(Arc::new(AllowListPolicy::new(allowed_tools)))
+                .with_deadline(std::time::Duration::from_secs(360)),
         );
 
-        host.mount_in_process("fs", FsExecMcp::new(Arc::clone(&exec_engine)))
-            .await?;
-
-        if ui_backend == "none" {
-            eprintln!("[Harness] UI backend disabled; mounted MCP servers: fs");
-        } else {
+        let mut mounted = Vec::new();
+        if let Some(ref engine) = exec_engine {
+            host.mount_in_process("fs", FsExecMcp::new(Arc::clone(engine)))
+                .await?;
+            mounted.push("fs");
+        }
+        if ui_backend != "none" {
             host.mount_in_process(
                 "ui",
                 AutomatronMcp::new(HarnessClient::new(pipe_name.clone())),
             )
             .await?;
-            eprintln!("[Harness] Mounted MCP servers: fs, ui");
+            mounted.push("ui");
         }
 
         let gateway = mcp_host::serve_gateway(Arc::clone(&host), &mcp_socket)?;
-        eprintln!("[Harness] MCP gateway on '{}'", gateway.path().display());
-        Some((host, gateway))
+        eprintln!(
+            "[Harness] Mounted MCP servers: {} (shell enabled: {}) on '{}'",
+            mounted.join(", "),
+            shell_enabled,
+            gateway.path().display()
+        );
+        Some((host, gateway, exec_engine))
     };
 
     fs_permission_gate::ipc::run_ipc_server(&pipe_name, gate, consent_rx, ui_service).await?;
 
     #[cfg(unix)]
-    if let Some((host, gateway)) = gateway {
+    if let Some((host, gateway, exec_engine)) = gateway {
+        if let Some(engine) = exec_engine {
+            engine.shutdown();
+        }
         gateway.shutdown().await;
         host.shutdown().await;
     }
