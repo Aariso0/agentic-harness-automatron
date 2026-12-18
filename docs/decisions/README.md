@@ -47,3 +47,5 @@ One file per durable decision, in the format required by the project rules.
 | 0041 | [The client event keeps the unboxed daemon payload](0041-the-client-event-keeps-the-unboxed-daemon-payload.md) | accepted |
 | 0042 | [The palette stays open on focus loss and is opaque without window blur](0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md) | accepted |
 | 0043 | [The desktop UI holds the provider key in the keyring and calls the provider](0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md) | accepted |
+| 0044 | [The palette resizes, keeps local conversation history, and renders Markdown](0044-the-palette-resizes-and-keeps-local-history-and-markdown.md) | accepted |
+| 0045 | [The palette adds a sessions sidebar and a Claude-style conversation layout](0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md) | accepted |

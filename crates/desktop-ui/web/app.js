@@ -1,10 +1,31 @@
-import { initialModel, keyAction, reduce, statusView } from "./render.js";
+import {
+  initialModel,
+  keyAction,
+  loadSessions,
+  parseMarkdown,
+  reduce,
+  saveSessions,
+  sessionTitle,
+  statusView,
+} from "./render.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+const SIDEBAR_KEY = "automatron.sidebar-collapsed.v1";
 
 const elements = {
   root: document.querySelector("#palette"),
+  sidebar: document.querySelector("#sidebar"),
+  sessions: document.querySelector("#sessions"),
+  newSession: document.querySelector("#new-session"),
+  sidebarToggle: document.querySelector("#sidebar-toggle"),
+  sidebarCollapse: document.querySelector("#sidebar-collapse"),
+  conversationTitle: document.querySelector("#conversation-title"),
+  emptyState: document.querySelector("#empty-state"),
+  composerModel: document.querySelector("#composer-model"),
+  send: document.querySelector("#send"),
+  workspace: document.querySelector("#workspace"),
+  history: document.querySelector("#history"),
   logo: document.querySelector("#brand-logo"),
   statusLabel: document.querySelector("#status-label"),
   statusDetail: document.querySelector("#status-detail"),
@@ -50,8 +71,125 @@ let llm = {
   persisted: false,
 };
 
+let seenHistory = null;
+let seenAnswer = "";
+
 function iconFor(state) {
   return icons[state] || icons.offline;
+}
+
+function loadStoredSessions() {
+  try {
+    return loadSessions(window.localStorage);
+  } catch {
+    return { activeSessionId: null, sessions: [] };
+  }
+}
+
+function storeSessions() {
+  try {
+    saveSessions(window.localStorage, model.sessions, model.activeSessionId);
+  } catch {
+    return;
+  }
+}
+
+function loadSidebarCollapsed() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function storeSidebarCollapsed(collapsed) {
+  try {
+    window.localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+  } catch {
+    return;
+  }
+}
+
+function renderInline(tokens, parent) {
+  for (const token of tokens ?? []) {
+    if (token.type === "strong" || token.type === "em") {
+      const element = document.createElement(token.type === "strong" ? "strong" : "em");
+      renderInline(token.tokens, element);
+      parent.append(element);
+    } else if (token.type === "code") {
+      const code = document.createElement("code");
+      code.textContent = token.text;
+      parent.append(code);
+    } else if (token.type === "link" && /^https?:\/\/\S+$/i.test(token.href)) {
+      const link = document.createElement("a");
+      link.href = token.href;
+      link.dataset.external = token.href;
+      link.rel = "noopener noreferrer";
+      renderInline(token.tokens, link);
+      parent.append(link);
+    } else {
+      parent.append(document.createTextNode(token.text ?? ""));
+    }
+  }
+}
+
+function renderMarkdown(text, className = "markdown") {
+  const container = document.createElement("div");
+  container.className = className;
+  for (const block of parseMarkdown(text)) {
+    if (block.type === "heading") {
+      const heading = document.createElement(`h${block.level}`);
+      renderInline(block.tokens, heading);
+      container.append(heading);
+    } else if (block.type === "paragraph") {
+      const paragraph = document.createElement("p");
+      renderInline(block.tokens, paragraph);
+      container.append(paragraph);
+    } else if (block.type === "code") {
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      if (block.language) {
+        code.dataset.language = block.language;
+      }
+      code.textContent = block.text;
+      pre.append(code);
+      container.append(pre);
+    } else if (block.type === "list") {
+      const list = document.createElement(block.ordered ? "ol" : "ul");
+      for (const item of block.items) {
+        const entry = document.createElement("li");
+        renderInline(item, entry);
+        list.append(entry);
+      }
+      container.append(list);
+    } else if (block.type === "quote") {
+      const quote = document.createElement("blockquote");
+      renderInline(block.tokens, quote);
+      container.append(quote);
+    } else if (block.type === "hr") {
+      container.append(document.createElement("hr"));
+    }
+  }
+  return container;
+}
+
+function renderHistoryEntry(entry) {
+  const card = document.createElement("article");
+  card.className = `message message-${entry.role}`;
+  card.dataset.role = entry.role;
+  const role = document.createElement("span");
+  role.className = "message-role";
+  role.textContent = entry.role === "user" ? "You" : "Automatron";
+  const body =
+    entry.role === "assistant"
+      ? renderMarkdown(entry.text, "message-text markdown")
+      : document.createElement("p");
+  if (entry.role !== "assistant") {
+    body.className = "message-text";
+    body.textContent = entry.text;
+  }
+  card.append(role, body);
+  return card;
 }
 
 function tierOf(request) {
@@ -92,12 +230,12 @@ function settingsSummary() {
   }
   if (llm.provider === "openai_compatible") {
     return llm.persisted
-      ? `Saved in the system keyring for ${llm.provider_label}.`
+      ? `Saved on this computer for ${llm.provider_label}.`
       : `Held for this session only for ${llm.provider_label}.`;
   }
   return llm.persisted
-    ? `Key saved in the system keyring for ${llm.provider_label}.`
-    : `Key held for this session only for ${llm.provider_label}.`;
+    ? `Saved on this computer for ${llm.provider_label}.`
+    : `Held for this session only for ${llm.provider_label}.`;
 }
 
 function syncProviderFields() {
@@ -305,22 +443,94 @@ function renderConsent(entry) {
   return card;
 }
 
+function renderSessionRow(session) {
+  const item = document.createElement("li");
+  item.className = "session-item";
+  const active = session.id === model.activeSessionId;
+  if (active) {
+    item.classList.add("is-active");
+  }
+  const titleText = sessionTitle(session);
+  const select = document.createElement("button");
+  select.type = "button";
+  select.className = "session-select";
+  select.dataset.session = String(session.id);
+  select.setAttribute("aria-current", active ? "page" : "false");
+  select.title = titleText;
+  const title = document.createElement("span");
+  title.className = "session-title";
+  title.textContent = titleText;
+  select.append(title);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "session-delete";
+  remove.dataset.deleteSession = String(session.id);
+  remove.title = "Delete chat";
+  remove.setAttribute("aria-label", `Delete ${titleText}`);
+  remove.textContent = "×";
+  item.append(select, remove);
+  return item;
+}
+
+function renderSessions() {
+  elements.sessions.replaceChildren(...model.sessions.map(renderSessionRow));
+  const active =
+    model.sessions.find((entry) => entry.id === model.activeSessionId) ??
+    model.sessions[0];
+  elements.conversationTitle.textContent = active
+    ? sessionTitle(active)
+    : "New chat";
+}
+
+function resizeComposer() {
+  elements.prompt.style.height = "auto";
+  const next = Math.min(Math.max(elements.prompt.scrollHeight, 20), 140);
+  elements.prompt.style.height = `${next}px`;
+  elements.prompt.style.overflowY =
+    elements.prompt.scrollHeight > 140 ? "auto" : "hidden";
+}
+
+function clearPrompt() {
+  ui.prompt = "";
+  elements.prompt.value = "";
+  resizeComposer();
+}
+
 function render() {
   const view = statusView(model);
   document.body.dataset.tone = view.tone;
   document.body.dataset.state = view.state;
 
-  elements.logo.src = iconFor(view.state);
+  const icon = iconFor(view.state);
+  elements.logo.hidden = !icon;
+  elements.logo.src = icon;
   elements.logo.alt = `Automatron ${view.label}`;
   elements.statusLabel.textContent = view.label;
   elements.statusDetail.textContent = view.detail || "";
 
-  elements.answer.textContent = model.answer;
-  elements.answer.hidden = model.answer.length === 0;
+  renderSessions();
+  elements.composerModel.textContent = llm.configured
+    ? `${llm.provider_label} · ${llm.model}`
+    : "Harness demo";
+
+  elements.history.replaceChildren(...model.history.map(renderHistoryEntry));
+  elements.history.hidden = model.history.length === 0;
+
+  const streaming = !model.complete && model.answer.length > 0;
+  elements.answer.replaceChildren();
+  if (streaming) {
+    elements.answer.append(renderMarkdown(model.answer));
+  }
+  elements.answer.hidden = !streaming;
 
   elements.rows.replaceChildren(...model.rows.map(renderRow));
   elements.consents.replaceChildren(...model.consents.map(renderConsent));
   elements.consents.hidden = model.consents.length === 0;
+  elements.emptyState.hidden =
+    model.history.length > 0 ||
+    model.answer.length > 0 ||
+    model.rows.length > 0 ||
+    model.consents.length > 0;
 
   const daemonAccepts = view.connected && (view.state === "idle" || view.state === "working");
   const localChat = llm.configured;
@@ -329,14 +539,68 @@ function render() {
   elements.prompt.placeholder = ui.chatting
     ? "Waiting for the model"
     : localChat
-      ? `Ask ${llm.provider_label}`
+      ? `Message ${llm.provider_label}`
       : daemonAccepts
-        ? "Ask Automatron to do something"
+        ? "How can I help you today?"
         : "The agent is not accepting prompts";
+  elements.send.disabled = !canPrompt || ui.prompt.trim().length === 0;
   elements.stop.disabled = !view.connected || view.stopped || !daemonAccepts;
   elements.resume.disabled = !view.stopped;
+  elements.newSession.disabled = ui.chatting;
+  for (const button of elements.sessions.querySelectorAll("button")) {
+    button.disabled = ui.chatting;
+  }
 
   setNotice(ui.notice);
+
+  const follow = model.history !== seenHistory || model.answer !== seenAnswer;
+  seenHistory = model.history;
+  seenAnswer = model.answer;
+  if (follow) {
+    elements.workspace.scrollTop = elements.workspace.scrollHeight;
+  }
+}
+
+function dispatch(action) {
+  const beforeSessions = model.sessions;
+  const beforeActive = model.activeSessionId;
+  model = reduce(model, action);
+  if (model.sessions !== beforeSessions || model.activeSessionId !== beforeActive) {
+    storeSessions();
+  }
+  render();
+}
+
+function startNewSession() {
+  if (ui.chatting) {
+    return;
+  }
+  setNotice("");
+  dispatch({ kind: "session-new" });
+  elements.prompt.focus();
+}
+
+function selectSession(id) {
+  if (ui.chatting) {
+    return;
+  }
+  setNotice("");
+  dispatch({ kind: "session-select", payload: { id } });
+  elements.prompt.focus();
+}
+
+function deleteSession(id) {
+  if (ui.chatting) {
+    return;
+  }
+  setNotice("");
+  dispatch({ kind: "session-delete", payload: { id } });
+  elements.prompt.focus();
+}
+
+function setSidebarCollapsed(collapsed) {
+  elements.root.classList.toggle("sidebar-collapsed", collapsed);
+  storeSidebarCollapsed(collapsed);
 }
 
 function focusables() {
@@ -372,38 +636,36 @@ async function submitPrompt() {
   }
   if (llm.configured && !model.stopped) {
     const previous = statusView(model);
-    ui.prompt = "";
-    elements.prompt.value = "";
+    clearPrompt();
     setNotice("");
     ui.chatting = true;
-    model = reduce(model, {
+    dispatch({
       kind: "chat-start",
-      payload: { provider: llm.provider_label },
+      payload: { provider: llm.provider_label, text },
     });
-    render();
     try {
       const reply = await invoke("chat_prompt", { text });
-      model = reduce(model, {
+      ui.chatting = false;
+      dispatch({
         kind: "chat-complete",
         payload: { text: reply, status: previous },
       });
     } catch (error) {
-      model = reduce(model, {
+      ui.chatting = false;
+      dispatch({
         kind: "chat-error",
         payload: { message: String(error), status: previous },
       });
-    } finally {
-      ui.chatting = false;
-      render();
     }
     return;
   }
+  dispatch({ kind: "prompt-sent", payload: { text } });
   try {
     await invoke("submit_prompt", { text });
-    ui.prompt = "";
-    elements.prompt.value = "";
+    clearPrompt();
     setNotice("");
   } catch (error) {
+    dispatch({ kind: "prompt-cancelled", payload: { text } });
     setNotice(String(error));
   }
 }
@@ -486,6 +748,9 @@ function handleKey(event) {
 
 elements.prompt.addEventListener("input", () => {
   ui.prompt = elements.prompt.value;
+  resizeComposer();
+  elements.send.disabled =
+    elements.prompt.disabled || ui.prompt.trim().length === 0;
 });
 
 elements.root.addEventListener("keydown", handleKey);
@@ -518,6 +783,43 @@ elements.settings.addEventListener("keydown", (event) => {
 });
 
 elements.root.addEventListener("click", (event) => {
+  const link = event.target.closest("a[data-external]");
+  if (link) {
+    event.preventDefault();
+    invoke("open_external_url", { url: link.dataset.external }).catch((error) => {
+      setNotice(String(error));
+    });
+    return;
+  }
+  if (event.target.closest("#new-session")) {
+    startNewSession();
+    return;
+  }
+  if (event.target.closest("#sidebar-collapse")) {
+    setSidebarCollapsed(true);
+    return;
+  }
+  if (event.target.closest("#sidebar-toggle")) {
+    setSidebarCollapsed(false);
+    elements.prompt.focus();
+    return;
+  }
+  const deleteSessionButton = event.target.closest("[data-delete-session]");
+  if (deleteSessionButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    deleteSession(Number(deleteSessionButton.dataset.deleteSession));
+    return;
+  }
+  const sessionButton = event.target.closest("[data-session]");
+  if (sessionButton) {
+    selectSession(Number(sessionButton.dataset.session));
+    return;
+  }
+  if (event.target.closest("#send")) {
+    submitPrompt();
+    return;
+  }
   if (event.target.closest("#settings-toggle")) {
     toggleSettings();
     return;
@@ -576,6 +878,30 @@ elements.root.addEventListener("input", (event) => {
   }
 });
 
+function bindResizeHandles() {
+  const windowApi = window.__TAURI__?.window;
+  if (!windowApi?.getCurrentWindow) {
+    return;
+  }
+  const current = windowApi.getCurrentWindow();
+  for (const handle of document.querySelectorAll("[data-resize]")) {
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      try {
+        const pending = current.startResizeDragging(handle.dataset.resize);
+        if (pending && typeof pending.catch === "function") {
+          pending.catch(() => {});
+        }
+      } catch {
+        return;
+      }
+    });
+  }
+}
+
 async function boot() {
   for (const [name, action] of [
     [
@@ -596,21 +922,31 @@ async function boot() {
     ],
   ]) {
     await listen(name, (event) => {
-      model = reduce(model, action(event.payload));
-      render();
+      dispatch(action(event.payload));
     });
   }
   await listen("harness://focus", () => {
     elements.prompt.focus();
   });
 
+  const storedSessions = loadStoredSessions();
   const payload = await invoke("ready");
   icons = payload.icons;
   applySettings(payload.settings);
   model = reduce(model, { kind: "ready", payload });
+  if (storedSessions.sessions.length > 0) {
+    model = reduce(model, { kind: "sessions-restore", payload: storedSessions });
+    storeSessions();
+  }
+  if (loadSidebarCollapsed()) {
+    elements.root.classList.add("sidebar-collapsed");
+  }
   render();
+  resizeComposer();
   elements.prompt.focus();
 }
+
+bindResizeHandles();
 
 boot().catch((error) => {
   setNotice(String(error));

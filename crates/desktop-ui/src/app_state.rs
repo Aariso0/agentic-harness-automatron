@@ -6,6 +6,7 @@ use crate::status::{StatusModel, StatusView, VisualState};
 use crate::tray;
 use crate::web::{self, ConsentList, IconSet, ReadyPayload};
 use serde::Serialize;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -308,6 +309,35 @@ pub fn hide_palette(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn validated_external_url(value: &str) -> Result<&str, String> {
+    let url = value.trim();
+    let scheme = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let scheme_ok = scheme.starts_with("http://") || scheme.starts_with("https://");
+    let clean = !url.chars().any(|ch| ch.is_control() || ch.is_whitespace());
+    let host = url
+        .split_once("://")
+        .map(|(_, rest)| rest.split('/').next().unwrap_or_default())
+        .unwrap_or_default();
+    let host_ok = !host.is_empty() && !host.starts_with('?') && !host.starts_with('#');
+    if !scheme_ok || !clean || !host_ok {
+        return Err("only http and https links can be opened".to_string());
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let url = validated_external_url(&url)?;
+    Command::new("xdg-open")
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("could not open the link: {error}"))
+}
+
 #[tauri::command]
 pub fn ready(state: State<'_, AppState>) -> ReadyPayload {
     let status = state
@@ -336,5 +366,32 @@ pub fn ready(state: State<'_, AppState>) -> ReadyPayload {
         icons: state.icons.clone(),
         consents,
         settings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validated_external_url;
+
+    #[test]
+    fn external_url_allows_only_http_and_https_with_a_host() {
+        assert_eq!(
+            validated_external_url(" https://example.com/a?b=1 "),
+            Ok("https://example.com/a?b=1")
+        );
+        assert_eq!(
+            validated_external_url("http://localhost:3000"),
+            Ok("http://localhost:3000")
+        );
+        assert_eq!(
+            validated_external_url("HTTPS://example.com"),
+            Ok("HTTPS://example.com")
+        );
+        assert!(validated_external_url("javascript:alert(1)").is_err());
+        assert!(validated_external_url("file:///etc/passwd").is_err());
+        assert!(validated_external_url("https://example.com/a b").is_err());
+        assert!(validated_external_url("https://").is_err());
+        assert!(validated_external_url("https://?q=1").is_err());
+        assert!(validated_external_url("").is_err());
     }
 }

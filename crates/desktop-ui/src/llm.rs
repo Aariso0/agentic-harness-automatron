@@ -453,6 +453,9 @@ fn clear_keyring() -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc;
 
     fn settings(provider: Provider, key: &str) -> LlmSettings {
         LlmSettings {
@@ -461,6 +464,127 @@ mod tests {
             key: ApiKey::new(key),
             base_url: String::new(),
         }
+    }
+
+    fn read_request(stream: &mut TcpStream) -> String {
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 1024];
+        let header_end = loop {
+            let read = stream.read(&mut chunk).expect("read");
+            assert!(read > 0, "request ended early");
+            buffer.extend_from_slice(&chunk[..read]);
+            if let Some(index) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                break index + 4;
+            }
+        };
+        let headers = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+        let length = headers
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().ok())
+                    .flatten()
+            })
+            .unwrap_or(0);
+        while buffer.len() < header_end + length {
+            let read = stream.read(&mut chunk).expect("read body");
+            assert!(read > 0, "request body ended early");
+            buffer.extend_from_slice(&chunk[..read]);
+        }
+        String::from_utf8_lossy(&buffer[..header_end + length]).to_string()
+    }
+
+    fn spawn_provider(
+        status: &'static str,
+        body: &'static str,
+    ) -> (String, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            sender
+                .send(read_request(&mut stream))
+                .expect("send request");
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("write response");
+            stream.flush().expect("flush");
+        });
+        (format!("http://{address}/v1"), receiver)
+    }
+
+    fn request_body(request: &str) -> serde_json::Value {
+        let (_, body) = request.split_once("\r\n\r\n").expect("body");
+        serde_json::from_str(body).expect("json body")
+    }
+
+    #[test]
+    fn test_ac4_openai_compatible_calls_a_local_endpoint_without_a_key() {
+        let (base_url, requests) = spawn_provider(
+            "200 OK",
+            r#"{"choices":[{"message":{"role":"assistant","content":"local reply"}}]}"#,
+        );
+        let settings = LlmSettings {
+            provider: Provider::OpenAiCompatible,
+            model: "llama3".to_string(),
+            key: None,
+            base_url,
+        };
+        let reply = tauri::async_runtime::block_on(complete(&settings, "hello local"))
+            .expect("provider reply");
+        let request = requests.recv().expect("request");
+        assert_eq!(reply, "local reply");
+        assert!(request.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"));
+        assert!(!request.to_ascii_lowercase().contains("authorization:"));
+        let body = request_body(&request);
+        assert_eq!(body["model"], "llama3");
+        assert_eq!(body["messages"][1]["content"], "hello local");
+    }
+
+    #[test]
+    fn test_ac4_openai_compatible_sends_the_key_on_the_wire() {
+        let (base_url, requests) = spawn_provider(
+            "200 OK",
+            r#"{"choices":[{"message":{"role":"assistant","content":"authenticated reply"}}]}"#,
+        );
+        let settings = LlmSettings {
+            provider: Provider::OpenAiCompatible,
+            model: "hosted-model".to_string(),
+            key: ApiKey::new("sk-hosted-secret"),
+            base_url,
+        };
+        let reply = tauri::async_runtime::block_on(complete(&settings, "hello hosted"))
+            .expect("provider reply");
+        let request = requests.recv().expect("request");
+        assert_eq!(reply, "authenticated reply");
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer sk-hosted-secret"));
+    }
+
+    #[test]
+    fn test_ac4_provider_http_error_is_redacted() {
+        let (base_url, requests) = spawn_provider(
+            "401 Unauthorized",
+            r#"{"error":{"message":"rejected key sk-live-secret"}}"#,
+        );
+        let settings = LlmSettings {
+            provider: Provider::OpenAiCompatible,
+            model: "hosted-model".to_string(),
+            key: ApiKey::new("sk-live-secret"),
+            base_url,
+        };
+        let error = tauri::async_runtime::block_on(complete(&settings, "hello"))
+            .expect_err("provider error");
+        let request = requests.recv().expect("request");
+        assert_eq!(error, "rejected key ***");
+        assert!(request.contains("/v1/chat/completions"));
     }
 
     #[test]

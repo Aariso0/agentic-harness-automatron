@@ -162,14 +162,14 @@ are in [`ui.md`](ui.md).
 | `src/lifecycle.rs` | Lifecycle commands, visibility transitions, tray enablement |
 | `src/brand.rs` | Brand PNG decode, background removal, crop, square resize, tint, tooltip |
 | `src/tray.rs` | Tray icon, menu, and state-driven enablement |
-| `src/app_state.rs` | Shared model, event fan-out, Tauri commands and events |
+| `src/app_state.rs` | Shared model, event fan-out, Tauri commands, external-link opener |
 | `src/llm.rs` | Provider table, keyring bridge, request builders, reply parsing, redaction |
 | `src/web.rs` | Embedded assets and webview payload types |
-| `web/index.html` | Palette markup |
-| `web/styles.css` | Dark glass surface, ambient tint, motion, type |
-| `web/render.js` | Pure renderer model, reducer, status view, key actions |
-| `web/render.test.mjs` | Node tests for the renderer model |
-| `web/app.js` | Tauri IPC wiring, DOM rendering, consent interactions |
+| `web/index.html` | Sessions sidebar, main conversation header, bottom composer, settings pane, and resize-handle markup |
+| `web/styles.css` | Dark Claude-style sidebar/main layout, ambient tint, motion, type, bottom composer, resize handles, Markdown and history layout |
+| `web/render.js` | Pure renderer model, sessions reducer, local session/history persistence and migration, Markdown parser, status view, key actions |
+| `web/render.test.mjs` | Node tests for the renderer model, sessions, history, Markdown, window config, and layout |
+| `web/app.js` | Tauri IPC wiring, DOM rendering, Markdown DOM builder, resize handles, consent interactions |
 | `web/fonts/Inter-Variable.woff2` | Inter variable font with its SIL OFL license |
 | `scripts/test.sh` | Rust, Node, format, clippy, and tree check |
 | `scripts/check-tree.sh` | Rejects retired UI references and source files |
@@ -202,7 +202,7 @@ are in [`ui.md`](ui.md).
 | `crates/desktop-ui/tests/client_round_trip.rs` | Socket connect, event decoding, chunk order, disconnect |
 | `crates/desktop-ui/tests/endpoint_spawn.rs` | Public endpoint, seed, and spawn-spec contracts |
 | `crates/desktop-ui/src/*` unit tests | Status mapping, protocol, consent, lifecycle, brand icons, tray rules, provider requests and replies, keyring round trip (ignored by default) |
-| `crates/desktop-ui/web/render.test.mjs` | Answer accumulation, activity cap and order, consent cards, key actions, chat state transitions |
+| `crates/desktop-ui/web/render.test.mjs` | Answer accumulation, activity cap and order, consent cards, key actions, chat state transitions, sessions and migration, history persistence, Markdown parsing, resize window config, sidebar/composer layout |
 | `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, Tauri bundles carry the sibling binaries, the release workflow stays wired to the metadata and gated on both CI workflows, and the retired UI paths stay gone |
 
 The test procedure is [`testing.md`](testing.md).

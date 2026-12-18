@@ -19,14 +19,15 @@ updated when the state changes; it is not a change log. Chronology is in
 | MCP server (`crates/mcp`) | Built. `rmcp` stdio server, stateless client of the daemon |
 | MCP gateway (`crates/mcp-host`) | Built. Registry, allow-list policy, aggregated socket |
 | Long-term memory (`src/memory/`) | Built. Record store, selection, screen, token budget; mounted in the library |
-| Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state/LLM tests plus renderer tests. Settings pane and direct provider call are new; keys/settings live in the OS keyring (OpenAI, Anthropic, OpenRouter, OpenAI-compatible) |
+| Desktop UI (`crates/desktop-ui`) | Built. Tauri palette and tray, clean-room; Rust socket/endpoint/state/LLM tests plus renderer tests. Claude-style sessions sidebar with `New chat`, persistent per-session history, resizable window with edge and corner handles, scrollable conversation, bottom composer, Markdown-assistant replies, and provider settings; keys/settings live in the OS keyring (OpenAI, Anthropic, OpenRouter, OpenAI-compatible) |
 | Packaging | Release pipeline targets deb, rpm, AppImage, tar.gz and zip from the Tauri UI. `release.toml` is `0.1.1`; the latest published preview is `v0.1.0` (2026-12-10), which predates the UI replacement |
 
 `cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
-on 2026-12-14. The desktop UI adds 55 Rust tests (51 unit, one of them ignored,
-plus 4 integration) and 18 renderer tests; the command is in
-[`testing.md`](testing.md). The live provider call and the four-state screenshot
-check are manual or headless, not part of the gate. The release workflow ran the full
+on 2026-12-18. The desktop UI adds 67 Rust tests (63 unit, one ignored, plus 4
+integration) and 34 renderer tests; the command is in
+[`testing.md`](testing.md). The provider HTTP path is tested against a local
+mock OpenAI-compatible server; the four-state screenshot check is manual or
+headless, not part of the gate. The release workflow ran the full
 suites and published `v0.1.0` on 2026-12-10, before the UI replacement. Bumping
 `release.toml` to `0.1.1` has not been released yet. The
 packaging contract is in [`release.md`](release.md).
@@ -82,10 +83,11 @@ These are unresolved and make the documents that depend on them provisional.
   versions are in [`stack.md`](stack.md). Without a StatusNotifier/AppIndicator
   host the palette runs but cannot be summoned from a tray.
 - A saved provider key needs a running Secret Service collection; otherwise the
-  key is session-only. The live call from settings to a provider reply needs a
-  real key and network, so the suite proves request shape, parsing, and the
-  renderer transitions instead. The ignored keyring test asserts the read/write/
-  clear path against the real keyring.
+  key is session-only. The provider HTTP path is tested against a local mock
+  OpenAI-compatible server (base URL, optional key, reply, redacted error). A
+  live call to an external provider still needs a real key and network. The
+  ignored keyring test asserts the read/write/clear path against the real
+  keyring.
 - `THIRD_PARTY_LICENSES/` covers the root and desktop UI lockfiles. Regenerate
   it with `python3 scripts/generate-third-party-licenses.py` after dependency
   changes (after the crates have been fetched into the local Cargo registry).

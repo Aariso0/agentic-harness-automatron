@@ -130,6 +130,7 @@ fn main() {
             app_state::stop_agent,
             app_state::resume_agent,
             app_state::hide_palette,
+            app_state::open_external_url,
             app_state::ready,
         ])
         .setup(move |app| {

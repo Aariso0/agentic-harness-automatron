@@ -294,6 +294,28 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-18 — Resizable palette, conversation history, and Markdown replies
+
+- The palette window is resizable with a 420×320 minimum and eight edge/corner
+  handles calling Tauri's `startResizeDragging`; the panel fills the window and
+  the workspace scrolls. See
+  [D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md).
+- Prompts and replies are kept in a capped conversation history persisted in the
+  webview's `localStorage`, restored on boot, and rendered as cards above the
+  current answer.
+- Assistant replies render a Markdown subset through a DOM-only parser and
+  builder without `innerHTML`; `http(s)` links open through `xdg-open` via a
+  validated Tauri command instead of navigating the palette webview.
+- Provider HTTP calls are covered against a local mock OpenAI-compatible server
+  for keyless and bearer-key endpoints, including redacted HTTP errors.
+- The layout has a Claude-style sessions sidebar and bottom composer. Sessions
+  are created, switched, deleted, and persisted in `localStorage` under
+  `automatron.sessions.v1`; legacy `automatron.chat-history.v1` data migrates
+  into the first session. See
+  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md).
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated
@@ -308,6 +330,8 @@ otherwise. They are historical evidence, not a promise about the current tree.
 | `cargo test --workspace --all-targets --locked` after the gateway work | 32 test binaries, all green |
 | `cargo test --workspace --all-targets --locked` on 2026-12-10 | 193 passed, 0 failed |
 | `cargo test --workspace --all-targets --locked` on 2026-12-11 | 194 passed, 0 failed |
+| `cargo test --workspace --all-targets --locked` on 2026-12-18 | 193 passed, 0 failed |
+| `sh crates/desktop-ui/scripts/test.sh` on 2026-12-18 | 62 unit passed (1 ignored), 4 integration passed, 34 renderer passed; fmt, clippy, tree check green |
 | `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` on 2026-12-10 | Built `Voice-AI` and compiled in `0.1.0` |
 | Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
 

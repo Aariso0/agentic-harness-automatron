@@ -1,9 +1,10 @@
 # Desktop UI
 
-`automatron-ui` is the operator surface of the harness: a Raycast-style palette
-that shows the agent state, takes prompts, answers consent requests, and carries
-the emergency stop. It replaces the retired desktop client and is built
-clean-room under `crates/desktop-ui`; the old tree is not a source.
+`automatron-ui` is the operator surface of the harness: a Claude
+Desktop–style chat workspace that shows the agent state, manages local
+sessions, takes prompts, answers consent requests, and carries the emergency
+stop. It replaces the retired desktop client and is built clean-room under
+`crates/desktop-ui`; the old tree is not a source.
 
 The crate is a Rust and Tauri application. The window is a plain HTML, CSS, and
 ES-module webview with no Node build step, bundler, or npm dependency. Node's
@@ -26,17 +27,29 @@ webview (web/)                     Rust process                        daemon
                                          └── spawns the sibling harness when nothing is live
 ```
 
-The window is 680 px wide, content-driven up to 520 px, frameless, transparent,
-always on top, centred, and hidden at launch. It has no taskbar entry. Close and
+The window opens at 680×520 px, is resizable down to 420×320 px, and is
+frameless, transparent, always on top, centred, and hidden at launch. Because
+the window has no decorations, eight edge and corner handles call Tauri's
+`startResizeDragging` (permission `core:window:allow-start-resize-dragging`) so
+the operator can drag any side or corner. It has no taskbar entry. Close and
 Escape hide it; losing focus does not, because a Wayland compositor or a tray
 menu can take focus mid-interaction. The tray is the way back. Quit is the only
 exit.
 
 The panel is 96% opaque and does not use a backdrop blur. A Linux window cannot
 blur the desktop behind it, so a frosted panel would let every bright window show
-through. The workspace fills the window, which keeps the keycap footer at the
-bottom. [D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md)
-records why.
+through. The layout has a dark sessions sidebar (brand, `New chat`, `Recents`,
+Stop/Resume, Settings) and a main conversation pane with a top bar, a centrally
+aligned scrollable conversation/empty state, and a rounded bottom composer. The
+sidebar can collapse behind the top-bar toggle. The palette fills the window and
+the workspace is the vertical scroll container, which keeps the composer at the
+bottom while a long conversation scrolls inside the panel.
+[D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md)
+records why the palette stays open and opaque;
+[D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md)
+records the resize handles, local history, and Markdown rendering;
+[D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md)
+records the sessions model, migration, and Claude-style layout.
 
 ---
 
@@ -122,18 +135,48 @@ of 250 ms to 5 s.
 
 ## Operator flow
 
-- **Prompt.** Enter sends a non-empty prompt; Shift+Enter inserts a newline.
-- **Answer.** Chunks accumulate into one answer. Tool events append one activity
-  row each. The activity list keeps arrival order and caps at 200 rows.
+- **Prompt.** Enter on the bottom-composer prompt sends a non-empty message;
+  Shift+Enter inserts a newline. The textarea auto-grows up to 140 px.
+- **Sessions.** The sidebar lists sessions newest-first with a title derived
+  from the first user prompt (truncated to 48 characters, `New chat` when
+  empty). `New chat` creates and selects an empty session (reusing an already
+  empty active session); clicking a session switches to its conversation;
+  hovering a row reveals a delete control. Deleting the active session selects
+  another or starts a fresh empty session; the last session is never lost. At
+  most 50 sessions are kept and each session's history keeps the newest 200
+  entries. Switching, creating, or deleting a session clears transient
+  streamed answer/activity rows and completion state; consent cards stay
+  global. Session controls are disabled while a provider request is in flight.
+  Sessions persist in the webview's `localStorage` under
+  `automatron.sessions.v1`, restored and sanitized on boot. If no sessions
+  store exists but the legacy `automatron.chat-history.v1` history does, that
+  history migrates into one session. The sidebar collapse preference persists
+  under `automatron.sidebar-collapsed.v1`.
+- **Answer and history.** Chunks accumulate into one answer. The prompt and reply
+  are appended to the active session's conversation history. The workspace is
+  the scroll container and follows new history or streamed answer text; a long
+  conversation stays scrollable inside the panel. Sessions are client-side only
+  and are never sent to the daemon or model context. Tool events append one
+  activity row each. The activity list keeps arrival order and caps at 200
+  rows.
+- **Markdown.** Assistant replies render a Markdown subset: headings,
+  paragraphs, fenced code blocks, inline code, bold, italics, bullet and ordered
+  lists, blockquotes, horizontal rules, and `http(s)` links. The parser returns
+  tokens and the renderer creates DOM nodes with `createElement`, `textContent`,
+  and `createTextNode`, never `innerHTML`; raw HTML stays text and non-`http(s)`
+  links stay text. Clicking an `http(s)` link invokes `open_external_url`, which
+  accepts only `http`/`https` URLs with a host and launches `xdg-open`, so the
+  webview never navigates away from the palette.
 - **Consent.** Each pending request renders a card above the input. Tier 1 can
   approve immediately; Tier 2 requires a non-empty password. Escape is not a
   decision; it only hides. A decision for an unknown request is not sent.
-- **Stop and Resume.** The keycap footer and the tray menu both expose them. The
-  tray enables Stop only while connected and not stopped, and Resume only while
-  stopped.
+- **Stop and Resume.** The sidebar footer and the tray menu both expose them.
+  The tray enables Stop only while connected and not stopped, and Resume only
+  while stopped.
 - **Keyboard.** Tab and Shift+Tab cycle focus inside the palette. Escape hides.
 
-All daemon text is inserted with `textContent`, never `innerHTML`.
+All daemon and model text is inserted as text nodes or with `textContent`,
+never `innerHTML`.
 
 ---
 
@@ -209,7 +252,7 @@ a tray is not a crash.
 | `src/lifecycle.rs` | Lifecycle commands, visibility transitions, tray enablement |
 | `src/brand.rs` | PNG decode, background removal, crop, resize, tint, tooltip |
 | `src/tray.rs` | Tray icon and menu wiring |
-| `src/app_state.rs` | Shared model, fan-out, Tauri commands |
+| `src/app_state.rs` | Shared model, fan-out, Tauri commands including the external-link opener |
 | `src/llm.rs` | Providers, keyring bridge, request builders, reply parsing, redaction |
 | `src/web.rs` | Embedded assets and webview payload types |
 | `web/` | Palette markup, styles, renderer model, IPC wiring, font |
@@ -286,8 +329,10 @@ prompt.
 - Linux x86_64 is the shipped target. The crate currently uses Unix sockets and a
   Linux tray directly.
 - The global hotkey is X11-only. Wayland relies on the tray and `--toggle`.
-- The palette does not persist conversations, play audio, show notifications, or
-  render the agent desktop.
+- Sessions are stored in the webview's local storage on this machine and
+  profile only. They are not synced across machines or users, and clearing
+  webview data clears them. The palette does not play audio, show
+  notifications, or render the agent desktop.
 - Saved provider settings need a running Secret Service collection; without one
   they last for the session and the pane says so. The keyring holds the settings,
   so the UI process no longer needs them in a config file.
@@ -299,5 +344,8 @@ prompt.
   or `--toggle`.
 - The decision records are [D38](decisions/0038-the-desktop-client-is-a-clean-room-tauri-palette.md),
   [D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md),
-  decision record 0040, and
-  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md).
+  decision record 0040,
+  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md),
+  [D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md),
+  and
+  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md).

@@ -7,28 +7,70 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body data-tone="grey" data-state="offline">
-    <main id="palette" class="palette" aria-label="Automatron command palette">
+    <main id="palette" class="palette" aria-label="Automatron">
       <div class="ambient" aria-hidden="true"></div>
-      <header class="brand">
-        <img id="brand-logo" class="brand-logo" src="" alt="Automatron" />
-        <div class="status-copy">
-          <div class="status-line">
-            <h1 id="status-label">Harness offline</h1>
-            <span class="status-dot" aria-hidden="true"></span>
+      <aside class="sidebar" id="sidebar" aria-label="Sessions">
+        <div class="sidebar-head">
+          <div class="sidebar-brand">
+            <img id="brand-logo" class="brand-logo" src="" alt="Automatron" />
+            <span class="brand-name">Automatron</span>
           </div>
-          <p id="status-detail">Waiting for the harness</p>
-        </div>
-        <div class="brand-actions">
-          <button id="stop" class="ghost" type="button" title="Stop the agent">Stop</button>
-          <button id="resume" class="ghost" type="button" title="Resume the agent" disabled>
-            Resume
-          </button>
           <button
-            id="settings-toggle"
+            id="sidebar-collapse"
             class="ghost icon"
             type="button"
-            title="LLM settings"
-            aria-label="LLM settings"
+            title="Hide sessions"
+            aria-label="Hide sessions"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14 6l-6 6 6 6"></path>
+            </svg>
+          </button>
+        </div>
+
+        <button id="new-session" class="new-session" type="button" title="Start a new chat">
+          <span class="new-session-mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 5v14"></path>
+              <path d="M5 12h14"></path>
+            </svg>
+          </span>
+          <span>New chat</span>
+        </button>
+
+        <nav class="session-nav" aria-label="Recent chats">
+          <span class="session-heading">Recents</span>
+          <ul id="sessions" class="sessions"></ul>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="sidebar-actions">
+            <button id="stop" class="ghost" type="button" title="Stop the agent">Stop</button>
+            <button id="resume" class="ghost" type="button" title="Resume the agent" disabled>
+              Resume
+            </button>
+          </div>
+          <button
+            id="settings-toggle"
+            class="ghost sidebar-settings"
+            type="button"
+            title="Provider and model settings"
+            aria-label="Settings"
             aria-expanded="false"
             aria-controls="settings"
           >
@@ -48,51 +90,111 @@
               <path d="M12 17h8"></path>
               <circle cx="10" cy="17" r="2"></circle>
             </svg>
+            <span>Settings</span>
           </button>
         </div>
-      </header>
+      </aside>
 
-      <section class="workspace">
-        <div class="prompt-shell">
-          <span class="prompt-mark" aria-hidden="true">›</span>
-          <textarea
-            id="prompt"
-            class="prompt"
-            rows="1"
-            spellcheck="false"
-            autocomplete="off"
-            aria-label="Prompt"
-            placeholder="Ask Automatron to do something"
-          ></textarea>
-        </div>
+      <section class="main" aria-label="Conversation">
+        <header class="topbar">
+          <button
+            id="sidebar-toggle"
+            class="ghost icon sidebar-toggle"
+            type="button"
+            title="Show sessions"
+            aria-label="Show sessions"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h16"></path>
+              <path d="M4 12h16"></path>
+              <path d="M4 17h16"></path>
+            </svg>
+          </button>
+          <div class="topbar-title">
+            <h2 id="conversation-title">New chat</h2>
+          </div>
+          <div class="status-pill" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div class="status-copy">
+              <h1 id="status-label">Harness offline</h1>
+              <p id="status-detail">Waiting for the harness</p>
+            </div>
+          </div>
+        </header>
 
-        <p id="notice" class="notice" hidden></p>
-        <p id="answer" class="answer" hidden></p>
-        <ul id="rows" class="rows" aria-label="Activity"></ul>
-        <section id="consents" class="consents" aria-label="Consent" hidden></section>
+        <section class="workspace" id="workspace">
+          <div id="empty-state" class="empty-state">
+            <h2>How can I help you today?</h2>
+            <p>Ask Automatron to read, check, or change something on your desktop.</p>
+          </div>
+          <section id="history" class="history" aria-label="Conversation history" hidden></section>
+          <div id="answer" class="answer" hidden></div>
+          <ul id="rows" class="rows" aria-label="Activity"></ul>
+          <section id="consents" class="consents" aria-label="Consent" hidden></section>
+        </section>
+
+        <footer class="composer-area">
+          <div class="composer-shell">
+            <textarea
+              id="prompt"
+              class="prompt"
+              rows="1"
+              spellcheck="false"
+              autocomplete="off"
+              aria-label="Prompt"
+              placeholder="How can I help you today?"
+            ></textarea>
+            <div class="composer-toolbar">
+              <div class="composer-meta">
+                <span id="composer-model" class="model-chip">Harness demo</span>
+                <span class="composer-hint">Enter to send · Shift+Enter newline</span>
+              </div>
+              <button
+                id="send"
+                class="send-button"
+                type="button"
+                title="Send"
+                aria-label="Send"
+                disabled
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 19V5"></path>
+                  <path d="M5 12l7-7 7 7"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <p id="notice" class="notice" hidden></p>
+        </footer>
       </section>
 
-      <footer class="footer">
-        <div class="keycaps">
-          <kbd>Enter</kbd><span>run</span>
-          <kbd>Shift</kbd><kbd>Enter</kbd><span>newline</span>
-          <kbd>Tab</kbd><span>move</span>
-          <kbd>Esc</kbd><span>hide</span>
-        </div>
-        <span class="signature">Automatron</span>
-      </footer>
-
-      <section id="settings" class="settings" aria-label="LLM settings" hidden>
+      <section id="settings" class="settings" aria-label="Settings" hidden>
         <header class="settings-head">
-          <h2>LLM settings</h2>
+          <h2>Settings</h2>
           <button id="settings-close" class="ghost" type="button" title="Close settings">
             Close
           </button>
         </header>
         <p class="settings-note">
-          Paste a provider key to talk to the model from the palette. The key is stored
-          in your system keyring and never reaches the harness, a log, or the audit
-          trail.
+          Provider, model, base URL, and key are saved on this computer so they
+          survive app updates. The key stays in your system keyring and never
+          reaches the harness, a log, or the audit trail.
         </p>
         <label class="field">
           <span>Provider</span>
@@ -140,6 +242,14 @@
         </div>
       </section>
     </main>
+    <div class="resize-handle resize-n" data-resize="North" aria-hidden="true"></div>
+    <div class="resize-handle resize-s" data-resize="South" aria-hidden="true"></div>
+    <div class="resize-handle resize-e" data-resize="East" aria-hidden="true"></div>
+    <div class="resize-handle resize-w" data-resize="West" aria-hidden="true"></div>
+    <div class="resize-handle resize-ne" data-resize="NorthEast" aria-hidden="true"></div>
+    <div class="resize-handle resize-nw" data-resize="NorthWest" aria-hidden="true"></div>
+    <div class="resize-handle resize-se" data-resize="SouthEast" aria-hidden="true"></div>
+    <div class="resize-handle resize-sw" data-resize="SouthWest" aria-hidden="true"></div>
     <script type="module" src="app.js"></script>
   </body>
 </html>

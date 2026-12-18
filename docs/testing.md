@@ -56,16 +56,20 @@ The palette is its own workspace with its own suite:
 ```bash
 cd crates/desktop-ui
 cargo test --locked --all-targets          # socket, endpoint, status, consent, brand, LLM
-node --test web/render.test.mjs            # renderer model, key actions, chat states
+node --test web/render.test.mjs            # renderer model, sessions, history, Markdown, key actions
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 sh scripts/check-tree.sh                   # no retired UI references or sources
 ```
 
-That is 51 unit tests (one ignored) plus 2 client round-trip and 2 endpoint/spawn
-integration tests, and 18 renderer tests, including the layout, opacity, and
-chat contracts. All five commands run together through `sh scripts/test.sh`. The
-repository gate is:
+That is 63 unit tests (one ignored) plus 2 client round-trip and 2 endpoint/spawn
+integration tests, and 34 renderer tests, including the layout, sessions,
+sidebar, resize handles, opacity, history, Markdown, and chat contracts. All
+five commands run together
+through `sh scripts/test.sh`. The
+provider HTTP path is covered against a local mock OpenAI-compatible server for
+both keyless endpoints and bearer-key endpoints, including redacted HTTP errors.
+The repository gate is:
 
 ```bash
 cargo test --workspace --all-targets --locked && sh crates/desktop-ui/scripts/test.sh
@@ -150,25 +154,31 @@ Start a harness on that socket with `--ui-backend fixture`, then verify:
 4. A consent request renders a card; a Tier 2 card refuses an empty password.
 5. Moving focus to another window leaves the palette open; the tray icon tracks
    the same state.
-6. The gear opens settings. Paste a provider key and Save. The pane reports
+6. `New chat` creates an empty session, a prompt retitles the active session,
+   clicking another session switches histories, and deleting a session removes
+   it; hiding and relaunching the app restores the sessions and active chat.
+   Collapsing the sidebar hides it and shows the top-bar toggle.
+7. The gear opens settings. Paste a provider key and Save. The pane reports
    "Saved to the system keyring." and the key field is empty again. Without a
    keyring it reports "Saved for this session; the system keyring is not
    available." instead. For OpenAI-compatible, enter a base URL and model and
    leave the key empty to confirm the no-auth local path.
-7. Confirm the entry exists in the same Secret Service. The `keyring` crate
+8. Confirm the entry exists in the same Secret Service. The `keyring` crate
    writes the attributes `service` and `username`, so:
    `secret-tool lookup service automatron username planner` prints the stored
    JSON with the provider, model, and key. `secret-tool search --all service
    automatron` lists it with its label.
-8. Submit a prompt. The palette turns blue, then shows the model reply, then
+9. Submit a prompt. The palette turns blue, then shows the model reply, then
    returns to the previous status. A rejected key shows the provider message and
    the same restore.
-9. Clear reports "API key cleared." and the pane returns to "No key yet. Prompts
-   run the built-in harness demo."; a prompt then returns to the demo reply.
+10. Clear reports "API key cleared." and the pane returns to "No key yet. Prompts
+    run the built-in harness demo."; a prompt then returns to the demo reply.
 
-Steps 6–9 need a real provider key and network access. Without one, the local
-proof is the unit suite and the ignored keyring round-trip above; the live call
-is the only part that cannot be faked.
+Steps 7–10 use the real keyring and a real provider key when run against a live
+service. Without those, the unit suite covers the keyring round-trip (ignored
+unless explicitly run) and the full provider HTTP call against a local mock
+OpenAI-compatible server; a real external provider call still needs a key and
+network access.
 
 `crates/desktop-ui/scripts/capture.sh [output.png]` builds, toggles, and
 screenshots the palette for a visual diff.
