@@ -290,19 +290,9 @@ impl FsPermissionGate {
 
                 match self.consent_handler.request_consent(req).await {
                     Ok(response) if response.approved => {
-                        if matches!(response.scope_expansion, ScopeExpansion::Persistent) {
-                            if let Err(reason) = self.persist_shell_to_disk(command).await {
-                                let _ = self.audit.record_decision(
-                                    agent_id,
-                                    cmd_path,
-                                    PathOperation::Execute,
-                                    DecisionOutcome::DeniedByPolicy,
-                                    Some(&reason),
-                                    Some(start_time.elapsed().as_millis() as u64),
-                                );
-                                return PermissionDecision::Denied { reason };
-                            }
-                        }
+                        // Serialize audit + persistent save + commit under one write lock so
+                        // overlapping approvals never lose updates and failed audits never touch disk.
+                        let mut writer = self.allowlist.write().await;
 
                         if let Err(reason) = self.record_grant_audit(
                             agent_id,
@@ -315,7 +305,34 @@ impl FsPermissionGate {
                             return PermissionDecision::Denied { reason };
                         }
 
-                        self.apply_shell_memory_expansion(command, &response).await;
+                        match response.scope_expansion {
+                            ScopeExpansion::Once => {}
+                            ScopeExpansion::Session => writer.expand_allowed_shell(command),
+                            ScopeExpansion::Persistent => {
+                                if let Some(ref config_path) = self.config_path {
+                                    let staged = writer.stage_persistent_shell(command);
+                                    if let Err(e) =
+                                        AllowList::save_config_atomic(config_path, &staged)
+                                    {
+                                        let reason = format!(
+                                            "Failed to persist shell approval to disk: {}",
+                                            e
+                                        );
+                                        let _ = self.audit.record_decision(
+                                            agent_id,
+                                            cmd_path,
+                                            PathOperation::Execute,
+                                            DecisionOutcome::DeniedByPolicy,
+                                            Some(&reason),
+                                            Some(start_time.elapsed().as_millis() as u64),
+                                        );
+                                        return PermissionDecision::Denied { reason };
+                                    }
+                                }
+                                writer.commit_persistent_shell(command);
+                            }
+                        }
+
                         PermissionDecision::Granted
                     }
                     Ok(response) => {
@@ -441,16 +458,13 @@ impl FsPermissionGate {
             DecisionOutcome::GrantedUserConsent
         };
 
+        let mut writer = self.allowlist.write().await;
         if let Err(audit_err) =
             self.record_grant_audit(agent_id, path, op, outcome, Some(&reason), start)
         {
             return PermissionDecision::Denied { reason: audit_err };
         }
-
-        {
-            let mut writer = self.allowlist.write().await;
-            writer.grant_credential(path);
-        }
+        writer.grant_credential(path);
 
         PermissionDecision::Granted
     }
@@ -529,19 +543,7 @@ impl FsPermissionGate {
         match self.consent_handler.request_consent(req).await {
             Ok(response) => {
                 if response.approved {
-                    if matches!(response.scope_expansion, ScopeExpansion::Persistent) {
-                        if let Err(reason) = self.persist_path_to_disk(path, op).await {
-                            let _ = self.audit.record_decision(
-                                agent_id,
-                                path,
-                                op,
-                                DecisionOutcome::DeniedByPolicy,
-                                Some(&reason),
-                                Some(start.elapsed().as_millis() as u64),
-                            );
-                            return PermissionDecision::Denied { reason };
-                        }
-                    }
+                    let mut writer = self.allowlist.write().await;
 
                     if let Err(reason) = self.record_grant_audit(
                         agent_id,
@@ -554,7 +556,36 @@ impl FsPermissionGate {
                         return PermissionDecision::Denied { reason };
                     }
 
-                    self.apply_scope_memory_expansion(path, op, &response).await;
+                    let patterns_to_add = scope_patterns_for(path);
+                    match response.scope_expansion {
+                        ScopeExpansion::Once => {}
+                        ScopeExpansion::Session => {
+                            for pat in &patterns_to_add {
+                                writer.expand_allowed_path(pat, op);
+                            }
+                        }
+                        ScopeExpansion::Persistent => {
+                            if let Some(ref config_path) = self.config_path {
+                                let staged = writer.stage_persistent_paths(&patterns_to_add, op);
+                                if let Err(e) = AllowList::save_config_atomic(config_path, &staged)
+                                {
+                                    let reason =
+                                        format!("Failed to persist path approval to disk: {}", e);
+                                    let _ = self.audit.record_decision(
+                                        agent_id,
+                                        path,
+                                        op,
+                                        DecisionOutcome::DeniedByPolicy,
+                                        Some(&reason),
+                                        Some(start.elapsed().as_millis() as u64),
+                                    );
+                                    return PermissionDecision::Denied { reason };
+                                }
+                            }
+                            writer.commit_persistent_paths(&patterns_to_add, op);
+                        }
+                    }
+
                     PermissionDecision::Granted
                 } else {
                     let reason = response
@@ -597,61 +628,6 @@ impl FsPermissionGate {
                     Some(start.elapsed().as_millis() as u64),
                 );
                 PermissionDecision::Denied { reason }
-            }
-        }
-    }
-
-    async fn persist_path_to_disk(&self, path: &Path, op: PathOperation) -> Result<(), String> {
-        let Some(ref config_path) = self.config_path else {
-            return Ok(());
-        };
-        let patterns = scope_patterns_for(path);
-        let reader = self.allowlist.read().await;
-        let staged = reader.stage_persistent_paths(&patterns, op);
-        AllowList::save_config_atomic(config_path, &staged)
-            .map_err(|e| format!("Failed to persist path approval to disk: {}", e))
-    }
-
-    async fn persist_shell_to_disk(&self, command: &str) -> Result<(), String> {
-        let Some(ref config_path) = self.config_path else {
-            return Ok(());
-        };
-        let reader = self.allowlist.read().await;
-        let staged = reader.stage_persistent_shell(command);
-        AllowList::save_config_atomic(config_path, &staged)
-            .map_err(|e| format!("Failed to persist shell approval to disk: {}", e))
-    }
-
-    async fn apply_scope_memory_expansion(
-        &self,
-        path: &Path,
-        op: PathOperation,
-        response: &ConsentResponse,
-    ) {
-        let patterns_to_add = scope_patterns_for(path);
-        let mut writer = self.allowlist.write().await;
-        match response.scope_expansion {
-            ScopeExpansion::Once => {}
-            ScopeExpansion::Session => {
-                for pat in &patterns_to_add {
-                    writer.expand_allowed_path(pat, op);
-                }
-            }
-            ScopeExpansion::Persistent => {
-                writer.commit_persistent_paths(&patterns_to_add, op);
-            }
-        }
-    }
-
-    async fn apply_shell_memory_expansion(&self, command: &str, response: &ConsentResponse) {
-        let mut writer = self.allowlist.write().await;
-        match response.scope_expansion {
-            ScopeExpansion::Once => {}
-            ScopeExpansion::Session => {
-                writer.expand_allowed_shell(command);
-            }
-            ScopeExpansion::Persistent => {
-                writer.commit_persistent_shell(command);
             }
         }
     }
@@ -770,7 +746,8 @@ mod tests {
             .allowed_shell_commands
             .contains(&"echo persist".to_string()));
 
-        // Verify Session approval + later Persistent path approval never saves Session command.
+        // Verify concurrent/later Persistent approvals preserve earlier Persistent grants
+        // and Session approvals never write config/permissions.json.
         let good_cfg = dir.join("permissions.json");
         let gate2 = FsPermissionGate::new(
             AllowList::from_config(AllowListConfig {
@@ -783,11 +760,15 @@ mod tests {
             Some(good_cfg.clone()),
         );
         assert_eq!(
-            gate2.check_shell_permission(Some("a"), "echo session").await,
+            gate2
+                .check_shell_permission(Some("a"), "echo session")
+                .await,
             PermissionDecision::Granted
         );
-        let cfg_on_disk = AllowList::load_from_file(&good_cfg);
-        assert!(cfg_on_disk.is_err(), "Session approval must not write config");
+        assert!(
+            AllowList::load_from_file(&good_cfg).is_err(),
+            "Session approval must not write config"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

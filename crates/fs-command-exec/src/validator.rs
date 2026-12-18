@@ -236,7 +236,13 @@ fn split_command_segments(input: &str, remaining_depth: usize) -> Result<Vec<Com
                 if !pending_heredocs.is_empty() {
                     let specs = std::mem::take(&mut pending_heredocs);
                     let mut heredoc_subs = Vec::new();
-                    i = consume_heredoc_bodies(&chars, i, &specs, remaining_depth, &mut heredoc_subs)?;
+                    i = consume_heredoc_bodies(
+                        &chars,
+                        i,
+                        &specs,
+                        remaining_depth,
+                        &mut heredoc_subs,
+                    )?;
                     if !heredoc_subs.is_empty() {
                         segments.push(CommandSegment {
                             tokens: Vec::new(),
@@ -373,7 +379,10 @@ fn consume_heredoc_bodies(
                 slice = &slice[..slice.len() - 1];
             }
             let stripped: &[char] = if spec.strip_tabs {
-                let first_non_tab = slice.iter().position(|ch| *ch != '\t').unwrap_or(slice.len());
+                let first_non_tab = slice
+                    .iter()
+                    .position(|ch| *ch != '\t')
+                    .unwrap_or(slice.len());
                 &slice[first_non_tab..]
             } else {
                 slice
@@ -951,7 +960,10 @@ mod tests {
         assert!(!is_command_safe("echo $((1 + $(sudo id)))"));
         assert!(!is_command_safe("cat <<EOF\n$(sudo id)\nEOF"));
         assert!(!is_command_safe("format C:"));
-        assert!(!is_command_safe(&format!("echo {}", "a".repeat(MAX_COMMAND_LENGTH))));
+        assert!(!is_command_safe(&format!(
+            "echo {}",
+            "a".repeat(MAX_COMMAND_LENGTH)
+        )));
 
         let deeply_nested = format!("{}{}{}", "\"$(".repeat(500), "echo hi", ")\"".repeat(500));
         assert!(!is_command_safe(&deeply_nested));

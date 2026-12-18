@@ -167,11 +167,13 @@ pub trait PolicyGate: Send + Sync {
 }
 
 /// Primary coordinator holding a verified open workspace directory handle and policy gate.
+
 pub struct ExecutionEngine {
     workspace_root: PathBuf,
     workspace_dir: Arc<Dir>,
     gate: Arc<dyn PolicyGate>,
     shutdown_tx: watch::Sender<bool>,
+    _shutdown_rx: watch::Receiver<bool>,
 }
 
 impl ExecutionEngine {
@@ -194,13 +196,12 @@ impl ExecutionEngine {
             });
         }
 
-        let dir =
-            Dir::open_ambient_dir(&canonical_root, ambient_authority()).map_err(|e| {
-                ExecError::Io {
-                    path: canonical_root.to_string_lossy().to_string(),
-                    message: format!("Failed to open workspace root: {}", e),
-                }
-            })?;
+        let dir = Dir::open_ambient_dir(&canonical_root, ambient_authority()).map_err(|e| {
+            ExecError::Io {
+                path: canonical_root.to_string_lossy().to_string(),
+                message: format!("Failed to open workspace root: {}", e),
+            }
+        })?;
 
         let opened_meta = dir.dir_metadata().map_err(|e| ExecError::Io {
             path: canonical_root.to_string_lossy().to_string(),
@@ -213,13 +214,14 @@ impl ExecutionEngine {
             });
         }
 
-        let (shutdown_tx, _shutdown_rx) = watch::channel(false);
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
         Ok(Self {
             workspace_root: canonical_root,
             workspace_dir: Arc::new(dir),
             gate,
             shutdown_tx,
+            _shutdown_rx: shutdown_rx,
         })
     }
 
@@ -227,9 +229,19 @@ impl ExecutionEngine {
         &self.workspace_root
     }
 
-    /// Signals all in-flight shell executions to abort and terminate their process groups.
+    /// Signals all in-flight and future operations to abort and terminate child process groups.
+
     pub fn shutdown(&self) {
-        let _ = self.shutdown_tx.send(true);
+        let _ = self.shutdown_tx.send_replace(true);
+    }
+
+    fn ensure_active(&self) -> ExecOutcome<()> {
+        if *self.shutdown_tx.borrow() {
+            return Err(ExecError::Denied {
+                reason: "Execution engine is shutting down".to_string(),
+            });
+        }
+        Ok(())
     }
 
     /// Executes a shell command after fail-fast validation, `PolicyGate` authorization,
@@ -239,11 +251,7 @@ impl ExecutionEngine {
     /// under the host OS permissions of the daemon process; this method does not impose
     /// an OS filesystem sandbox or route child syscalls back through `FsPermissionGate`.
     pub async fn run_shell(&self, command: &str) -> ExecOutcome<ExecutionResult> {
-        if *self.shutdown_tx.borrow() {
-            return Err(ExecError::Denied {
-                reason: "Execution engine is shutting down".to_string(),
-            });
-        }
+        self.ensure_active()?;
 
         // 1. Fail fast on disallowed or oversized commands before prompting/granting via PolicyGate.
         validator::validate_command(command)?;
@@ -252,11 +260,7 @@ impl ExecutionEngine {
         self.gate.check_shell(command).await?;
 
         // 3. Re-check admission barrier after potentially blocking in operator consent.
-        if *self.shutdown_tx.borrow() {
-            return Err(ExecError::Denied {
-                reason: "Execution engine shut down before shell spawn".to_string(),
-            });
-        }
+        self.ensure_active()?;
 
         // 4. Execute with process-group cleanup and bounded spill capture.
         shell::execute_command(
@@ -271,6 +275,7 @@ impl ExecutionEngine {
 
     /// Safely reads up to `MAX_READ_BYTES` from a workspace-confined file.
     pub async fn read_file(&self, target_path: &str) -> ExecOutcome<FileReadResult> {
+        self.ensure_active()?;
         let rel = fs::normalize_relative_path(target_path)?;
         if rel.as_os_str().is_empty() {
             return Err(ExecError::PolicyBlocked {
@@ -279,12 +284,14 @@ impl ExecutionEngine {
         }
         let gate_path = rel.to_string_lossy().into_owned();
         self.gate.check_fs(&gate_path, false).await?;
+        self.ensure_active()?;
         fs::read_file(Arc::clone(&self.workspace_dir), &rel).await
     }
 
     /// Safely writes bytes to a workspace-confined file, enforcing `CreateDir` permission
     /// when missing parent directories must be created.
     pub async fn write_file(&self, target_path: &str, data: &[u8]) -> ExecOutcome<()> {
+        self.ensure_active()?;
         let rel = fs::normalize_relative_path(target_path)?;
         if rel.as_os_str().is_empty() {
             return Err(ExecError::PolicyBlocked {
@@ -300,6 +307,7 @@ impl ExecutionEngine {
         self.gate
             .check_write(&gate_path, data.len(), &missing_parents)
             .await?;
+        self.ensure_active()?;
 
         fs::write_file(
             Arc::clone(&self.workspace_dir),
@@ -312,6 +320,7 @@ impl ExecutionEngine {
 
     /// Safely lists sorted UTF-8 entries inside a workspace-confined directory.
     pub async fn list_directory(&self, target_path: &str) -> ExecOutcome<Vec<String>> {
+        self.ensure_active()?;
         let rel = fs::normalize_relative_path(target_path)?;
         let gate_path = if rel.as_os_str().is_empty() {
             ".".to_string()
@@ -319,6 +328,7 @@ impl ExecutionEngine {
             rel.to_string_lossy().into_owned()
         };
         self.gate.check_fs(&gate_path, false).await?;
+        self.ensure_active()?;
         fs::list_directory(Arc::clone(&self.workspace_dir), &rel).await
     }
 }
@@ -413,8 +423,7 @@ mod tests {
 
     #[tokio::test]
     async fn oversized_command_blocks_before_calling_gate() {
-        let ws =
-            std::env::temp_dir().join(format!("exec-engine-oversize-{}", std::process::id()));
+        let ws = std::env::temp_dir().join(format!("exec-engine-oversize-{}", std::process::id()));
         std::fs::create_dir_all(&ws).expect("create workspace");
         let gate = Arc::new(RecordingGate::new());
         let engine = ExecutionEngine::new(ws.clone(), gate.clone()).expect("init engine");
@@ -473,6 +482,36 @@ mod tests {
 
         let read = engine.read_file("./notes.txt").await.expect("read file");
         assert_eq!(read.content, b"hello");
+
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[tokio::test]
+    async fn shutdown_blocks_all_file_and_shell_operations() {
+        let ws = std::env::temp_dir().join(format!("exec-engine-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&ws).expect("create workspace");
+        let gate = Arc::new(RecordingGate::new());
+        let engine = ExecutionEngine::new(ws.clone(), gate.clone()).expect("init engine");
+
+        engine.shutdown();
+
+        assert!(matches!(
+            engine.read_file("a.txt").await,
+            Err(ExecError::Denied { .. })
+        ));
+        assert!(matches!(
+            engine.write_file("a.txt", b"x").await,
+            Err(ExecError::Denied { .. })
+        ));
+        assert!(matches!(
+            engine.list_directory(".").await,
+            Err(ExecError::Denied { .. })
+        ));
+        assert!(matches!(
+            engine.run_shell("echo hi").await,
+            Err(ExecError::Denied { .. })
+        ));
+        assert_eq!(gate.calls.load(Ordering::SeqCst), 0);
 
         let _ = std::fs::remove_dir_all(&ws);
     }

@@ -1,12 +1,12 @@
 #[cfg(unix)]
 use fs_command_exec::ExecutionEngine;
 use fs_permission_gate::ipc::UiService;
-#[cfg(unix)]
-use fs_permission_gate::{FsExecMcp, FsGateAdapter};
 use fs_permission_gate::{
     AllowList, AllowListConfig, AuditLoggerSync, ChannelConsentBridge, FsPermissionGate,
     PasswordVault, SecretManager,
 };
+#[cfg(unix)]
+use fs_permission_gate::{FsExecMcp, FsGateAdapter};
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,8 +15,7 @@ use tokio::sync::mpsc;
 use automatron_mcp::{AutomatronMcp, HarnessClient};
 use mcp_host::{AllowListPolicy, McpHost};
 
-fn load_and_scrub_operator_password(
-) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+fn load_and_scrub_operator_password() -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     let val = match std::env::var("AUTOMATRON_OPERATOR_PASSWORD") {
         Ok(val) if !val.trim().is_empty() => val,
         _ => {

@@ -1,6 +1,4 @@
-use crate::fs::{
-    missing_parent_dirs, open_dir_nofollow, same_dir_identity, same_file_identity,
-};
+use crate::fs::{missing_parent_dirs, open_dir_nofollow, same_dir_identity, same_file_identity};
 use crate::{ExecError, ExecOutcome, ExecStatus, ExecutionResult, PolicyGate};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, File, OpenOptions};
@@ -146,11 +144,9 @@ impl AsyncSpillCapture {
         if let Some(mut writer) = self.writer.take() {
             writer.published.store(false, Ordering::SeqCst);
             drop(writer.tx.take());
-            let _ = tokio::time::timeout(
-                Duration::from_millis(SPILL_FINISH_TIMEOUT_MS),
-                writer.join,
-            )
-            .await;
+            let _ =
+                tokio::time::timeout(Duration::from_millis(SPILL_FINISH_TIMEOUT_MS), writer.join)
+                    .await;
         }
     }
 
@@ -692,13 +688,9 @@ mod tests {
         let (ws, dir) = temp_workspace("inline");
         let mut cap = AsyncSpillCapture::new(ws.clone(), dir, Arc::new(AllowAllGate));
         cap.push_chunk(ActiveStream::Stdout, b"ok").await;
-        let res = build_result_from_captured(
-            ExecStatus::Completed,
-            Some(0),
-            10,
-            cap.finish(true).await,
-        )
-        .expect("inline result");
+        let res =
+            build_result_from_captured(ExecStatus::Completed, Some(0), 10, cap.finish(true).await)
+                .expect("inline result");
 
         assert!(!res.truncated());
         assert!(res.spill_path().is_none());
@@ -716,13 +708,9 @@ mod tests {
         let raw = vec![0xFFu8; 30_000];
         cap.push_chunk(ActiveStream::Stdout, &raw).await;
 
-        let res = build_result_from_captured(
-            ExecStatus::Completed,
-            Some(0),
-            10,
-            cap.finish(true).await,
-        )
-        .expect("lossy-expanded result");
+        let res =
+            build_result_from_captured(ExecStatus::Completed, Some(0), 10, cap.finish(true).await)
+                .expect("lossy-expanded result");
 
         assert!(res.truncated());
         assert!(res.spill_path().is_some());
@@ -738,13 +726,9 @@ mod tests {
         let big = vec![b'x'; DEFAULT_MAX_INLINE_BYTES + 128];
         cap.push_chunk(ActiveStream::Stdout, &big).await;
 
-        let res = build_result_from_captured(
-            ExecStatus::Completed,
-            Some(7),
-            12,
-            cap.finish(true).await,
-        )
-        .expect("outcome preserved even if spill denied");
+        let res =
+            build_result_from_captured(ExecStatus::Completed, Some(7), 12, cap.finish(true).await)
+                .expect("outcome preserved even if spill denied");
 
         assert_eq!(res.exit_code(), Some(7));
         assert!(res.spill_path().is_none());
