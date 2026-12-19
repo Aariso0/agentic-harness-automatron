@@ -49,6 +49,140 @@ contract is in [`release.md`](release.md).
 Conformance coverage lives in `crates/ui-introspection/tests/conformance/`;
 `CONTEXT.md` there is the status map.
 
+### Desktop UI
+
+The palette is its own workspace with its own suite:
+
+```bash
+cd crates/desktop-ui
+cargo test --locked --all-targets          # socket, endpoint, status, consent, brand, LLM
+node --test web/render.test.mjs            # renderer model, sessions, history, Markdown, key actions
+cargo fmt --all --check
+cargo clippy --all-targets --locked -- -D warnings
+sh scripts/check-tree.sh                   # no retired UI references or sources
+```
+
+That is 63 unit tests (one ignored) plus 2 client round-trip and 2 endpoint/spawn
+integration tests, and 35 renderer tests, including the layout, sessions,
+sidebar, resize handles, opacity, history, Markdown, and chat contracts. All
+five commands run together
+through `sh scripts/test.sh`. The
+provider HTTP path is covered against a local mock OpenAI-compatible server for
+both keyless endpoints and bearer-key endpoints, including redacted HTTP errors.
+The repository gate is:
+
+```bash
+cargo test --workspace --all-targets --locked && sh crates/desktop-ui/scripts/test.sh
+```
+
+The keyring round-trip is ignored by default because it touches a real Secret
+Service collection. Run it explicitly:
+
+```bash
+cd crates/desktop-ui
+cargo test --locked --lib -- --ignored
+```
+
+It stores, reads, and clears a throwaway entry under the `automatron-test`
+service. Without a running Secret Service the first call fails; that is a
+missing session, not a code defect.
+
+The UI tests do not open a webview and do not need a daemon. They use a fake
+Unix-socket peer for the round trip and pure functions for state, consent, and
+the renderer. The contracts they prove are in [`ui.md`](ui.md).
+
+### The four visual states, checked by a bot
+
+`scripts/states.sh` boots the real renderer in headless Chrome behind a mock
+Tauri bridge, applies each status the daemon can send, and writes one screenshot
+and one JSON report per state. It asserts the painted result, not only the
+declarations: the centre pixel of the status dot is sampled from each PNG.
+
+```bash
+sh crates/desktop-ui/scripts/states.sh
+```
+
+It prints one row per state and exits non-zero on a mismatch:
+
+```
+state    tone   brand     computed           painted            label
+idle     red    #ff3366   rgb(255, 51, 102)  rgb(255, 51, 102)  Idle
+working  blue   #00c0fe   rgb(0, 192, 254)   rgb(0, 192, 254)   Working
+stopped  grey   #9a9aa0   rgb(154, 154, 160) rgb(154, 154, 160) Stopped
+offline  grey   #9a9aa0   rgb(154, 154, 160) rgb(154, 154, 160) Harness offline
+```
+
+Screenshots and reports land in `/tmp/automatron-states`; override with
+`STATES_OUT`, `STATES_PORT`, and `STATES_DEBUG_PORT`. The script needs
+`google-chrome-stable` or `chromium`, plus Python with Pillow.
+
+To have an AI reviewer confirm the same thing, give it the directory and this
+prompt:
+
+> Read `/tmp/automatron-states/*.png`. For each of the four images report the
+> header label and the colour of the small status dot next to it. Idle must be
+> red `#ff3366` and labelled `Idle`; working must be blue `#00c0fe` and labelled
+> `Working`; stopped and offline must be grey `#9a9aa0` and labelled `Stopped`
+> and `Harness offline`. Say whether any grey state is labelled Idle, and
+> whether any state shows the wrong dot colour. Describe what you see; do not
+> read the JSON reports for the answer.
+
+A text-only bot can still run the script and read its table, which is the
+machine-checkable half of the same contract.
+
+### LLM settings and a live reply
+
+The gear button opens the settings pane. Provider, model, key, and (for
+OpenAI-compatible) base URL are the inputs; Save writes the settings to the OS
+keyring and Clear removes them. With a configured provider, Enter on a prompt
+calls the provider from the UI process. OpenAI-compatible allows an empty key for
+local endpoints but requires a base URL and model.
+
+Manual check on a real display:
+
+```bash
+cargo build --bin automatron-harness
+(cd crates/desktop-ui && cargo run -- --no-spawn --socket /tmp/automatron-harness.sock)
+```
+
+Start a harness on that socket with `--ui-backend fixture`, then verify:
+
+1. The palette opens with the red idle brand, and Escape hides it.
+2. A prompt turns it blue while the fixture streams, then returns to red Idle.
+3. Stop turns it grey and refuses new prompts; Resume returns to the daemon
+   state.
+4. A consent request renders a card; a Tier 2 card refuses an empty password.
+5. Moving focus to another window leaves the palette open; the tray icon tracks
+   the same state.
+6. `New chat` creates an empty session, a prompt retitles the active session,
+   clicking another session switches histories, and deleting a session removes
+   it; hiding and relaunching the app restores the sessions and active chat.
+   Collapsing the sidebar hides it and shows the top-bar toggle.
+7. The gear opens settings. Paste a provider key and Save. The pane reports
+   "Saved to the system keyring." and the key field is empty again. Without a
+   keyring it reports "Saved for this session; the system keyring is not
+   available." instead. For OpenAI-compatible, enter a base URL and model and
+   leave the key empty to confirm the no-auth local path.
+8. Confirm the entry exists in the same Secret Service. The `keyring` crate
+   writes the attributes `service` and `username`, so:
+   `secret-tool lookup service automatron username planner` prints the stored
+   JSON with the provider, model, and key. `secret-tool search --all service
+   automatron` lists it with its label.
+9. Submit a prompt. The palette turns blue, then shows the model reply, then
+   returns to the previous status. A rejected key shows the provider message and
+   the same restore.
+10. Clear reports "API key cleared." and the pane returns to "No key yet. Prompts
+    run the built-in harness demo."; a prompt then returns to the demo reply.
+
+Steps 7–10 use the real keyring and a real provider key when run against a live
+service. Without those, the unit suite covers the keyring round-trip (ignored
+unless explicitly run) and the full provider HTTP call against a local mock
+OpenAI-compatible server; a real external provider call still needs a key and
+network access.
+
+`crates/desktop-ui/scripts/capture.sh [output.png]` builds, toggles, and
+screenshots the palette for a visual diff.
+
 ---
 
 ## 2. Level 1 — call the facade directly
@@ -303,6 +437,13 @@ token; tool arguments arrive as a JSON string; tool messages carry
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Palette says `Harness offline` | no live socket, spawn disabled, or the sibling harness is missing | start the harness, install it next to `automatron-ui`, or drop `--no-spawn` |
+| Tray icon missing | no StatusNotifier/AppIndicator host | start a tray host; use `--toggle` to summon |
+| `Alt+Space` does nothing | Wayland session | use the tray or `automatron-ui --toggle` |
+| Renderer test fails on an unknown key | `render.js` key map changed | update `keyAction` and its test together |
+| `check-tree.sh` reports a retired reference | a doc or build file still names the old UI | update the live doc; historical records are excluded |
+| Settings report "Saved for this session" | no running Secret Service collection | start the keyring daemon; the key stays memory-only until then |
+| A prompt shows a provider error | rejected key, unknown model, no network, or a timeout | fix the key or model in settings; the message is the provider's and the key is redacted |
 | `BackendUnavailable` | daemon not running / wrong socket | start it; set `AUTOMATRON_HARNESS_SOCKET` |
 | `BackendUnavailable` naming `--ui-backend` | daemon started with `none` | restart with `fixture` |
 | `Timeout` | wedged daemon or backend | check the daemon; run `doctor` |

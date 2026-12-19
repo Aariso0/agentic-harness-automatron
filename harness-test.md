@@ -1,6 +1,7 @@
 # Test the harness by hand
 
-Three pieces, one machine: the Rust daemon, the Qt UI, and the AT-SPI tree dump.
+Three pieces, one machine: the Rust daemon, the automatron-ui palette, and
+the AT-SPI tree dump.
 No model needed. About 10 minutes from a clean checkout, 2 minutes if you have
 built before.
 
@@ -25,24 +26,22 @@ Two sockets now exist:
 
 | Socket | Who talks to it |
 |---|---|
-| `/tmp/automatron-harness.sock` | the Qt UI |
+| `/tmp/automatron-harness.sock` | the automatron-ui palette |
 | `$XDG_RUNTIME_DIR/automatron/mcp.sock` | any MCP client |
 
 ## 2. Start the UI
 
-Run from the repo root (the subshell keeps your working directory):
+Build the palette once, from the repository root:
 
 ```bash
-(cd ui && mkdir -p build && cd build \
-  && cmake -DCMAKE_BUILD_TYPE=Release .. \
-  && cmake --build . -j$(nproc))
-QT_ACCESSIBILITY=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 ui/build/bin/Voice-AI
+(cd crates/desktop-ui && cargo build)
+./crates/desktop-ui/target/debug/automatron-ui --no-spawn
 ```
 
-First build is about a minute. `QT_ACCESSIBILITY=1` is what makes the app show
-up in the accessibility tree; without it the tree dump will not list it.
-
-Pass: `pgrep -x Voice-AI` prints a pid, and the daemon log gains no error line.
+First build takes several minutes because it compiles the webview stack. The
+palette starts hidden; click its tray icon to open it. Pass: `pgrep -x
+automatron-ui` prints a pid, the palette opens on the red Idle brand, and the
+daemon log gains no error line.
 
 ## 3. Dump the real tree
 
@@ -56,17 +55,16 @@ for a in json.load(open('/tmp/atspi.json')):
 "
 ```
 
-Pass: `Voice-AI` appears, plus whatever else is open. Real windows are not
+Pass: `automatron-ui` appears, plus whatever else is open. Real windows are not
 empty:
 
 ```
-Thunar  | application | 4
-Voice-AI | application | 1
+Thunar        | application | 4
+automatron-ui | application | 1
 ```
 
-Our own app exposes a custom-painted orb, so its subtree is shallow
-(`application -> filler`). That is expected, not a failure — walk `Thunar` to see
-a populated tree.
+Need AT-SPI to see the palette? Start it with `GTK_A11Y=1` if your session has
+accessibility disabled. Walk `Thunar` to see a populated tree.
 
 **If it says "AT-SPI accessibility is disabled":**
 
@@ -75,7 +73,7 @@ gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
   --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
 ```
 
-Then **restart the UI**. The bridge decides at startup whether to register.
+Then **restart the palette**. The bridge decides at startup whether to register.
 
 ## 4. Call the gateway
 
@@ -112,7 +110,7 @@ next piece of work, not a test failure.
 ## 5. Stop everything
 
 ```bash
-pkill -x Voice-AI
+pkill -x automatron-ui
 pgrep -x automatron-harn | xargs -r kill -INT   # comm is truncated to 15 chars
 ```
 
@@ -125,7 +123,7 @@ pgrep -x automatron-harn | xargs -r kill -INT   # comm is truncated to 15 chars
 | Symptom | Cause | Fix |
 |---|---|---|
 | `AddrInUse` on start | another daemon owns the gateway | `pgrep -x automatron-harn \| xargs -r kill -INT` |
-| tree dump lists no apps | a11y status false, or app launched without `QT_ACCESSIBILITY=1` | set status (step 3), relaunch UI |
+| tree dump lists no apps | a11y status false, or the app did not register | set status (step 3), relaunch the palette |
 | `ToolNotFound` for a real tool | tool not in the allowlist | `src/main.rs`, `AllowListPolicy::new([...])` |
 | UI exits instantly, empty log | no `WAYLAND_DISPLAY` / `DISPLAY` | run it inside the graphical session |
 | gateway socket missing | daemon started with `--ui-backend none` | drop the flag |

@@ -1,10 +1,11 @@
 # Harness IPC Protocol
 
 The contract between the harness daemon (`automatron-harness`) and any client:
-the Qt UI, the MCP server (`automatron-mcp`), or a debugging tool. The payload
-types live in [`crates/harness-ipc`](../crates/harness-ipc/src/lib.rs); the
-envelope lives in [`src/ipc/protocol.rs`](../src/ipc/protocol.rs). Change a type
-and both ends must compile.
+the desktop UI (`automatron-ui`), the MCP server (`automatron-mcp`), or a
+debugging tool. The payload types live in
+[`crates/harness-ipc`](../crates/harness-ipc/src/lib.rs); the envelope lives in
+[`src/ipc/protocol.rs`](../src/ipc/protocol.rs). Change a type and both ends must
+compile.
 
 This document describes the **daemon** channel. The model-facing MCP surface is
 the read-only operations in §9 wrapped in MCP tool results; the v2 gateway, the
@@ -37,9 +38,14 @@ The daemon creates the socket. It removes a stale file at its own path at
 startup, then binds. A client that finds a socket but gets `ECONNREFUSED` should
 report it and retry; it must not unlink a socket it has not proved is dead.
 
-The daemon is **multi-client**. The Qt UI and the MCP server may be connected at
-the same time. A client disconnect ends only that client's task; the accept loop
-stops on SIGINT or a listener failure.
+The daemon is **multi-client**. The desktop UI and the MCP server may be connected
+at the same time. A client disconnect ends only that client's task; the accept
+loop stops on SIGINT or a listener failure.
+
+The desktop UI probes its candidates in this order: explicit `--socket`, then
+`AUTOMATRON_HARNESS_SOCKET`, then `$XDG_RUNTIME_DIR/automatron/ui.sock`, then the
+development default. It spawns the sibling harness only when none is live. The
+full contract is in [`ui.md`](ui.md).
 
 ---
 
@@ -485,7 +491,7 @@ request's.
 ## 15. Consent v2
 
 `ConsentRequest` grows generic fields. Filesystem tools keep `path` and
-`operation` populated, so a v1 Qt card still renders.
+`operation` populated, so a v1 consent card still renders.
 
 ```jsonc
 {"type":"consent_request","id":"req-42",

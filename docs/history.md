@@ -263,6 +263,77 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-14 — The palette stays usable, and takes a provider key
+
+- The palette stopped hiding itself on focus loss and became 96% opaque with no
+  `backdrop-filter`; the footer is pinned to the bottom of the window. On the
+  Linux target a compositor can move focus to a tray menu, and a window cannot
+  blur the desktop behind it, so the Raycast dismissal and frost patterns were
+  unusable. See
+  [D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md).
+- A settings pane now takes an OpenAI, Anthropic, OpenRouter, or OpenAI-compatible
+  provider, a model, an optional base URL, and a key. Settings are stored through
+  the `keyring` crate at the `automatron` / `planner` coordinates the planner card
+  already names; the `secret-tool` subprocess prototype was removed. Without a
+  keyring the settings are session-only and the pane says so. OpenAI-compatible
+  may omit the key for local no-auth endpoints but requires a base URL and model.
+- With a key saved, a prompt is one provider HTTP call from the UI process. The
+  palette turns blue while waiting, then shows the reply or a redacted typed
+  error and restores the previous status. The harness still never sees the key.
+  See
+  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md).
+- R25.4 was rewritten to require the keyring and forbid every other sink.
+  R25.6 and R25.7 add the provider reply and typed-error restore.
+- `scripts/states.sh` captures red Idle, blue Working, and grey Stopped/Offline
+  in headless Chrome and asserts the painted dot pixel, so the four states can be
+  reviewed by a bot from screenshots instead of by eye. `docs/testing.md` has the
+  prompt to give the reviewer.
+- `scripts/check-tree.sh` now prunes `target/`: the new TLS dependency vendors
+  `.h` files under `crates/desktop-ui/target`, and the retired-source scan was
+  treating build output as source.
+
+---
+
+## 2026-12-18 — Resizable palette, conversation history, and Markdown replies
+
+- The palette window is resizable with a 420×320 minimum and eight edge/corner
+  handles calling Tauri's `startResizeDragging`; the panel fills the window and
+  the workspace scrolls. See
+  [D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md).
+- Prompts and replies are kept in a capped conversation history persisted in the
+  webview's `localStorage`, restored on boot, and rendered as cards above the
+  current answer.
+- Assistant replies render a Markdown subset through a DOM-only parser and
+  builder without `innerHTML`; `http(s)` links open through `xdg-open` via a
+  validated Tauri command instead of navigating the palette webview.
+- Provider HTTP calls are covered against a local mock OpenAI-compatible server
+  for keyless and bearer-key endpoints, including redacted HTTP errors.
+- The layout has a Claude-style sessions sidebar and bottom composer. Sessions
+  are created, switched, deleted, and persisted in `localStorage` under
+  `automatron.sessions.v1`; legacy `automatron.chat-history.v1` data migrates
+  into the first session. See
+  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md).
+
+---
+
+## 2026-12-19 — Error notices expire and sessions survive a restart
+
+- Errors no longer live in renderer state. A failed action shows a floating
+  notice above the composer for 0.5 s and then clears it, so a fixed error
+  cannot reappear on the next render.
+- Boot restores stored sessions before `ready`, `ready` preserves the restored
+  sessions and active id, and the store is saved after boot and on `pagehide`.
+  A restart opens the previously active chat instead of adding a new empty one.
+  See
+  [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md).
+- The consent test password is generated at runtime instead of using a string
+  literal, clearing the CodeQL hard-coded-password alert in
+  `crates/desktop-ui/src/consent.rs`.
+- Merged `main` (including the website integration) and updated the website FAQ
+  and integration summary so the retired-UI tree scan stays green.
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated
@@ -277,6 +348,8 @@ otherwise. They are historical evidence, not a promise about the current tree.
 | `cargo test --workspace --all-targets --locked` after the gateway work | 32 test binaries, all green |
 | `cargo test --workspace --all-targets --locked` on 2026-12-10 | 193 passed, 0 failed |
 | `cargo test --workspace --all-targets --locked` on 2026-12-11 | 194 passed, 0 failed |
+| `cargo test --workspace --all-targets --locked` on 2026-12-18 | 193 passed, 0 failed |
+| `sh crates/desktop-ui/scripts/test.sh` on 2026-12-19 | 62 unit passed (1 ignored), 4 integration passed, 35 renderer passed; fmt, clippy, tree check green |
 | `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` on 2026-12-10 | Built `Voice-AI` and compiled in `0.1.0` |
 | Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
 

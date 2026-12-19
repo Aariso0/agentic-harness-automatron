@@ -41,3 +41,12 @@ One file per durable decision, in the format required by the project rules.
 | 0035 | [The Flatpak runs the AppRun from the copied AppDir](0035-the-flatpak-runs-the-copied-appdir-apprun.md) | accepted |
 | 0036 | [The Flatpak exports the rendered PNG icon](0036-the-flatpak-exports-the-rendered-png-icon.md) | accepted |
 | 0037 | [Main merges require the repository owner's approval](0037-main-merges-require-the-owners-approval.md) | accepted |
+| 0038 | [The desktop client is a clean-room Tauri palette](0038-the-desktop-client-is-a-clean-room-tauri-palette.md) | accepted |
+| 0039 | [The desktop UI is its own Cargo workspace](0039-the-desktop-ui-is-its-own-cargo-workspace.md) | accepted |
+| 0040 | [Tauri-native packaging replaces nfpm and Flatpak](0040-tauri-native-packaging-replaces-nfpm-and-flatpak.md) | accepted |
+| 0041 | [The client event keeps the unboxed daemon payload](0041-the-client-event-keeps-the-unboxed-daemon-payload.md) | accepted |
+| 0042 | [The palette stays open on focus loss and is opaque without window blur](0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md) | accepted |
+| 0043 | [The desktop UI holds the provider key in the keyring and calls the provider](0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md) | accepted |
+| 0044 | [The palette resizes, keeps local conversation history, and renders Markdown](0044-the-palette-resizes-and-keeps-local-history-and-markdown.md) | accepted |
+| 0045 | [The palette adds a sessions sidebar and a Claude-style conversation layout](0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md) | accepted |
+| 0046 | [Errors are short-lived notices and the active session is restored on launch](0046-errors-expire-and-the-active-session-survives-launch.md) | accepted |

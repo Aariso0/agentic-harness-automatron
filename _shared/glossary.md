@@ -15,8 +15,9 @@ never calls a model and never plans (D17).
 planner adapters, the local grounder, and the MCP client. Holds the provider
 credential; never spawns a server and never writes the audit log (D17).
 
-**UI** — the Qt desktop client in `ui/`. Prompts, audio, consent cards,
-transcript, plan/tool feed, and the live view. It is a client, not a controller.
+**UI** — `automatron-ui`, the Tauri desktop palette in `crates/desktop-ui`.
+Prompts, answer and activity feed, consent cards, status, and the emergency stop.
+It is a client, not a controller.
 
 **Controller** — the abstract component that decides what to do. In this
 product the controller is `automatron-agent`; older docs use the word for the

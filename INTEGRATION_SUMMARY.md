@@ -90,7 +90,7 @@ Already point to correct repository:
 
 ✅ `.github/workflows/rust.yml` - Preserved
 ✅ `.github/workflows/cmake-single-platform.yml` - Preserved
-✅ `src/`, `crates/`, `ui/`, `modules/`, `docs/` - Preserved
+✅ `src/`, `crates/`, `modules/`, `docs/` - Preserved
 ✅ Main repository `.gitignore` - Not modified
 
 ---

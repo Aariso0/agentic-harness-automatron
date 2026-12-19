@@ -1,0 +1,15 @@
+Crate: ndk-context
+Version: 0.1.1
+License: MIT OR Apache-2.0
+Repository: https://github.com/rust-windowing/android-ndk-rs
+Authors: The Rust Windowing contributors
+Source: https://crates.io/crates/ndk-context/0.1.1
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+elected license option is reproduced below, followed by any
+authors file the crate does ship.
+
+===== MIT (elected; text not shipped by crate) =====
+The crate did not ship this license text. See the project election
+recorded in THIRD_PARTY_LICENSES/README.md and docs/dependencies.md.

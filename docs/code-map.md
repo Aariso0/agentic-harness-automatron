@@ -138,6 +138,48 @@ Design: [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md),
 
 ---
 
+## Desktop UI (`crates/desktop-ui`)
+
+The crate is its own workspace; see
+[D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md). Its contracts
+are in [`ui.md`](ui.md).
+
+| File | Purpose |
+|---|---|
+| `Cargo.toml`, `Cargo.lock` | Crate manifest and its own dependency lock |
+| `build.rs` | `tauri-build` entry point |
+| `tauri.conf.json` | Window, webview assets, CSP, bundle targets and payload |
+| `capabilities/default.json` | Webview capability set |
+| `icons/*.png` | Bundle icons derived from the red brand logo |
+| `src/lib.rs` | Module re-exports |
+| `src/main.rs` | CLI parsing, endpoint resolution, single instance, hotkey, Tauri builder, window events |
+| `src/status.rs` | Daemon state to `VisualState` and `Tone`, including the offline and unknown fallbacks |
+| `src/protocol.rs` | Harness event decoding, consent payloads, `UiCommand` line encoding |
+| `src/endpoint.rs` | Candidate order, resolution, data directory, seed, spawn spec |
+| `src/client.rs` | Background Unix socket client, reconnect backoff, `ClientEvent` stream |
+| `src/daemon.rs` | Runtime directory preparation and process spawn |
+| `src/consent.rs` | Consent queue, password gating, response construction |
+| `src/lifecycle.rs` | Lifecycle commands, visibility transitions, tray enablement |
+| `src/brand.rs` | Brand PNG decode, background removal, crop, square resize, tint, tooltip |
+| `src/tray.rs` | Tray icon, menu, and state-driven enablement |
+| `src/app_state.rs` | Shared model, event fan-out, Tauri commands, external-link opener |
+| `src/llm.rs` | Provider table, keyring bridge, request builders, reply parsing, redaction |
+| `src/web.rs` | Embedded assets and webview payload types |
+| `web/index.html` | Sessions sidebar, main conversation header, bottom composer, settings pane, and resize-handle markup |
+| `web/styles.css` | Dark Claude-style sidebar/main layout, ambient tint, motion, type, bottom composer, resize handles, Markdown and history layout |
+| `web/render.js` | Pure renderer model, sessions reducer, local session/history persistence and migration, Markdown parser, status view, key actions |
+| `web/render.test.mjs` | Node tests for the renderer model, sessions, history, Markdown, window config, and layout |
+| `web/app.js` | Tauri IPC wiring, DOM rendering, Markdown DOM builder, resize handles, consent interactions |
+| `web/fonts/Inter-Variable.woff2` | Inter variable font with its SIL OFL license |
+| `scripts/test.sh` | Rust, Node, format, clippy, and tree check |
+| `scripts/check-tree.sh` | Rejects retired UI references and source files |
+| `scripts/capture.sh` | Manual palette screenshot |
+| `scripts/states.sh` | Boots the renderer in headless Chrome and checks the four visual states |
+| `scripts/states.mjs` | Chrome DevTools Protocol driver for the state capture |
+| `scripts/states_check.py` | Asserts tone, label, painted dot pixel, and page height per state |
+
+---
+
 ## Tests
 
 | File | Proves |
@@ -157,7 +199,11 @@ Design: [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md),
 | `tests/fs_permission_gate_tests.rs` | Gate decisions, overrides, and audit records |
 | `tests/mcp_e2e.rs` | Real `rmcp` client through the daemon socket |
 | `tests/module_card_conformance.rs` | Module cards agree with the code |
-| `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, the launcher resolves its `AppRun` symlink and seeds the data directory, and the release workflow stays wired to the metadata and gated on both CI workflows |
+| `crates/desktop-ui/tests/client_round_trip.rs` | Socket connect, event decoding, chunk order, disconnect |
+| `crates/desktop-ui/tests/endpoint_spawn.rs` | Public endpoint, seed, and spawn-spec contracts |
+| `crates/desktop-ui/src/*` unit tests | Status mapping, protocol, consent, lifecycle, brand icons, tray rules, provider requests and replies, keyring round trip (ignored by default) |
+| `crates/desktop-ui/web/render.test.mjs` | Answer accumulation, activity cap and order, consent cards, key actions, chat state transitions, sessions and migration, history persistence, Markdown parsing, resize window config, sidebar/composer layout |
+| `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, Tauri bundles carry the sibling binaries, the release workflow stays wired to the metadata and gated on both CI workflows, and the retired UI paths stay gone |
 
 The test procedure is [`testing.md`](testing.md).
 
@@ -170,14 +216,8 @@ The test procedure is [`testing.md`](testing.md).
 | `release.toml` | The release name and version source |
 | `scripts/release-metadata.sh` | Prints `[release] name` or `[release] version` |
 | `scripts/sync-version.sh` | Stamps the `release.toml` version into the Cargo manifests before a release build |
-| `cmake/ReleaseMetadata.cmake` | Reads `release.toml` for the CMake builds |
-| `packaging/Voice-AI` | Runtime wrapper that creates the data directory, seeds the policy, and starts the UI |
-| `packaging/Voice-AI.launcher` | `/usr/bin/Voice-AI` entry point for deb and rpm |
-| `packaging/nfpm.yaml` | deb and rpm layout and dependencies |
-| `packaging/flatpak.yaml` | Flatpak manifest over the staged AppDir |
-| `packaging/io.github.Aariso0.Automatron.desktop` | Desktop entry |
-| `packaging/io.github.Aariso0.Automatron.svg` | Application icon |
-| `.github/workflows/release.yml` | Runs the CI workflows, then builds and publishes the six unsigned Linux artifacts |
+| `crates/desktop-ui/tauri.conf.json` | Tauri bundle targets and the files mapped into deb, rpm, and AppImage |
+| `.github/workflows/release.yml` | Runs the CI workflows, then builds the root binaries, the Tauri bundles, and the archives |
 
 The release contract is [`release.md`](release.md).
 
@@ -187,10 +227,10 @@ The release contract is [`release.md`](release.md).
 
 | File | Purpose |
 |---|---|
-| `Cargo.toml` | Workspace metadata, shared dependencies, workspace lints, root package |
+| `Cargo.toml` | Workspace metadata, shared dependencies, workspace lints, root package, UI exclusion |
 | `crates/*/Cargo.toml` | Per-crate dependencies and lint inheritance |
-| `CMakeLists.txt` | Root CMake wrapper; reads `release.toml` |
-| `ui/CMakeLists.txt` | Qt 6 / C++20 UI build; reads `release.toml` |
-| `ui/build.sh` | UI build helper |
+| `crates/desktop-ui/Cargo.toml` | Standalone Tauri workspace manifest |
+| `.github/workflows/rust.yml` | Root workspace test and advisory lint |
+| `.github/workflows/desktop-ui.yml` | Desktop UI system dependencies, Rust tests, renderer tests, lint, and tree check |
 
 The stack and versions are listed only in [`stack.md`](stack.md).

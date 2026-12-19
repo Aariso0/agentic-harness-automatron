@@ -1,0 +1,12 @@
+pub mod app_state;
+pub mod brand;
+pub mod client;
+pub mod consent;
+pub mod daemon;
+pub mod endpoint;
+pub mod lifecycle;
+pub mod llm;
+pub mod protocol;
+pub mod status;
+pub mod tray;
+pub mod web;
