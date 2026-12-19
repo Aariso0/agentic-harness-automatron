@@ -133,10 +133,13 @@ impl ConsentQueue {
         Some(command)
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_credential() -> String {
+        format!("test-val-{}", std::process::id())
+    }
 
     fn request(tier: u8, requires_password: bool) -> ConsentRequestData {
         ConsentRequestData {
@@ -180,21 +183,23 @@ mod tests {
         assert!(queue.push(request(2, true)));
         assert!(queue.answer("req-2", true, Scope::Once, None).is_none());
         assert_eq!(queue.len(), 1);
+        let credential = test_credential();
         assert!(queue
-            .answer("req-2", true, Scope::Session, Some("secret"))
+            .answer("req-2", true, Scope::Session, Some(credential.as_str()))
             .is_some());
         assert!(queue.is_empty());
     }
 
     #[test]
     fn test_ac7_password_is_used_once_and_cleared() {
+        let credential = test_credential();
         let mut draft = ConsentDraft::new(&request(2, true));
-        draft.set_password("secret");
+        draft.set_password(&credential);
         assert!(draft.can_approve());
         let command = draft.approve().expect("approve with password");
         match command {
             UiCommand::ConsentResponse { password, .. } => {
-                assert_eq!(password.as_deref(), Some("secret"));
+                assert_eq!(password.as_deref(), Some(credential.as_str()));
             }
             other => panic!("unexpected command {other:?}"),
         }
@@ -204,10 +209,11 @@ mod tests {
 
     #[test]
     fn test_ac7_denial_sends_no_password_and_clears_it() {
+        let credential = test_credential();
         let mut queue = ConsentQueue::default();
         queue.push(request(2, true));
         let command = queue
-            .answer("req-2", false, Scope::Once, Some("secret"))
+            .answer("req-2", false, Scope::Once, Some(credential.as_str()))
             .expect("deny");
         match command {
             UiCommand::ConsentResponse {
