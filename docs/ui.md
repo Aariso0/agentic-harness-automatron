@@ -151,7 +151,16 @@ of 250 ms to 5 s.
   `automatron.sessions.v1`, restored and sanitized on boot. If no sessions
   store exists but the legacy `automatron.chat-history.v1` history does, that
   history migrates into one session. The sidebar collapse preference persists
-  under `automatron.sidebar-collapsed.v1`.
+  under `automatron.sidebar-collapsed.v1`. Boot restores the stored sessions
+  before the daemon `ready` payload is applied, and `ready` preserves the
+  restored sessions and active id, so a restart opens the chat that was active
+  before the restart rather than adding another empty chat. The restored (or
+  initial) sessions are saved again after boot and on `pagehide`.
+- **Errors.** A failed action shows a floating notice above the composer for
+  0.5 s, then it hides and clears itself. The notice is not part of the
+  persistent renderer model, so a re-render cannot bring a fixed error back; a
+  later success clears it immediately. [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md)
+  records the expiry and restore behavior.
 - **Answer and history.** Chunks accumulate into one answer. The prompt and reply
   are appended to the active session's conversation history. The workspace is
   the scroll container and follows new history or streamed answer text; a long
@@ -347,5 +356,6 @@ prompt.
   decision record 0040,
   [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md),
   [D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md),
+  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md),
   and
-  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md).
+  [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md).

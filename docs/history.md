@@ -316,6 +316,22 @@ The advice was recorded, not implemented.
 
 ---
 
+## 2026-12-19 — Error notices expire and sessions survive a restart
+
+- Errors no longer live in renderer state. A failed action shows a floating
+  notice above the composer for 0.5 s and then clears it, so a fixed error
+  cannot reappear on the next render.
+- Boot restores stored sessions before `ready`, `ready` preserves the restored
+  sessions and active id, and the store is saved after boot and on `pagehide`.
+  A restart opens the previously active chat instead of adding a new empty one.
+  See
+  [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md).
+- The consent test password is generated at runtime instead of using a string
+  literal, clearing the CodeQL hard-coded-password alert in
+  `crates/desktop-ui/src/consent.rs`.
+
+---
+
 ## Verification baseline
 
 These are the last recorded full-suite results, from 2026-11-03 unless stated
@@ -331,7 +347,7 @@ otherwise. They are historical evidence, not a promise about the current tree.
 | `cargo test --workspace --all-targets --locked` on 2026-12-10 | 193 passed, 0 failed |
 | `cargo test --workspace --all-targets --locked` on 2026-12-11 | 194 passed, 0 failed |
 | `cargo test --workspace --all-targets --locked` on 2026-12-18 | 193 passed, 0 failed |
-| `sh crates/desktop-ui/scripts/test.sh` on 2026-12-18 | 62 unit passed (1 ignored), 4 integration passed, 34 renderer passed; fmt, clippy, tree check green |
+| `sh crates/desktop-ui/scripts/test.sh` on 2026-12-19 | 62 unit passed (1 ignored), 4 integration passed, 35 renderer passed; fmt, clippy, tree check green |
 | `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` on 2026-12-10 | Built `Voice-AI` and compiled in `0.1.0` |
 | Live MCP end-to-end test | Real daemon socket and real `rmcp` client passed |
 

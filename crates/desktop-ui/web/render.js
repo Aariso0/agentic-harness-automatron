@@ -318,6 +318,11 @@ export function reduce(model, action) {
         consents: payload.consents?.requests ?? [],
         stopped: Boolean(payload.stopped),
         connected: Boolean(payload.connected),
+        sessions: model.sessions,
+        activeSessionId: model.activeSessionId,
+        history: model.history,
+        nextEntry: model.nextEntry,
+        nextSession: model.nextSession,
       };
     }
     case "history": {

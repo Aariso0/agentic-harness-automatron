@@ -63,7 +63,7 @@ sh scripts/check-tree.sh                   # no retired UI references or sources
 ```
 
 That is 63 unit tests (one ignored) plus 2 client round-trip and 2 endpoint/spawn
-integration tests, and 34 renderer tests, including the layout, sessions,
+integration tests, and 35 renderer tests, including the layout, sessions,
 sidebar, resize handles, opacity, history, Markdown, and chat contracts. All
 five commands run together
 through `sh scripts/test.sh`. The

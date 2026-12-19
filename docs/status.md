@@ -24,7 +24,7 @@ updated when the state changes; it is not a change log. Chronology is in
 
 `cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
 on 2026-12-18. The desktop UI adds 67 Rust tests (63 unit, one ignored, plus 4
-integration) and 34 renderer tests; the command is in
+integration) and 35 renderer tests; the command is in
 [`testing.md`](testing.md). The provider HTTP path is tested against a local
 mock OpenAI-compatible server; the four-state screenshot check is manual or
 headless, not part of the gate. The release workflow ran the full

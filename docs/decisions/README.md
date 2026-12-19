@@ -49,3 +49,4 @@ One file per durable decision, in the format required by the project rules.
 | 0043 | [The desktop UI holds the provider key in the keyring and calls the provider](0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md) | accepted |
 | 0044 | [The palette resizes, keeps local conversation history, and renders Markdown](0044-the-palette-resizes-and-keeps-local-history-and-markdown.md) | accepted |
 | 0045 | [The palette adds a sessions sidebar and a Claude-style conversation layout](0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md) | accepted |
+| 0046 | [Errors are short-lived notices and the active session is restored on launch](0046-errors-expire-and-the-active-session-survives-launch.md) | accepted |

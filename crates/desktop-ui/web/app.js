@@ -54,7 +54,6 @@ const ui = {
   prompt: "",
   passwords: {},
   scopes: {},
-  notice: "",
   chatting: false,
 };
 
@@ -209,10 +208,26 @@ function targetOf(request) {
   return request.operation || request.id;
 }
 
+let noticeTimer = 0;
+
 function setNotice(message) {
-  ui.notice = message;
-  elements.notice.textContent = message;
-  elements.notice.hidden = message.length === 0;
+  const text = String(message ?? "");
+  window.clearTimeout(noticeTimer);
+  elements.notice.classList.remove("is-visible");
+  if (text.length === 0) {
+    elements.notice.hidden = true;
+    elements.notice.textContent = "";
+    return;
+  }
+  elements.notice.textContent = text;
+  elements.notice.hidden = false;
+  void elements.notice.offsetWidth;
+  elements.notice.classList.add("is-visible");
+  noticeTimer = window.setTimeout(() => {
+    elements.notice.classList.remove("is-visible");
+    elements.notice.hidden = true;
+    elements.notice.textContent = "";
+  }, 500);
 }
 
 function setSettingsStatus(message, tone = "") {
@@ -550,8 +565,6 @@ function render() {
   for (const button of elements.sessions.querySelectorAll("button")) {
     button.disabled = ui.chatting;
   }
-
-  setNotice(ui.notice);
 
   const follow = model.history !== seenHistory || model.answer !== seenAnswer;
   seenHistory = model.history;
@@ -930,14 +943,14 @@ async function boot() {
   });
 
   const storedSessions = loadStoredSessions();
+  if (storedSessions.sessions.length > 0) {
+    model = reduce(model, { kind: "sessions-restore", payload: storedSessions });
+  }
   const payload = await invoke("ready");
   icons = payload.icons;
   applySettings(payload.settings);
   model = reduce(model, { kind: "ready", payload });
-  if (storedSessions.sessions.length > 0) {
-    model = reduce(model, { kind: "sessions-restore", payload: storedSessions });
-    storeSessions();
-  }
+  storeSessions();
   if (loadSidebarCollapsed()) {
     elements.root.classList.add("sidebar-collapsed");
   }
@@ -947,6 +960,7 @@ async function boot() {
 }
 
 bindResizeHandles();
+window.addEventListener("pagehide", storeSessions);
 
 boot().catch((error) => {
   setNotice(String(error));

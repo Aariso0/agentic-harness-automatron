@@ -743,6 +743,30 @@ test("ui session titles derive from the first prompt and truncate long ones", ()
   assert.ok(long.length <= 48);
 });
 
+test("ui ready keeps restored sessions and the active chat", () => {
+  const restored = reduce(initialModel(), {
+    kind: "sessions-restore",
+    payload: {
+      activeSessionId: 2,
+      sessions: [{ id: 2, history: [{ role: "user", text: "keep me" }] }],
+    },
+  });
+  const ready = reduce(restored, {
+    kind: "ready",
+    payload: {
+      status: { state: "idle", label: "Idle", detail: "Ready", tone: "red" },
+      consents: { requests: [] },
+      stopped: false,
+      connected: true,
+    },
+  });
+  assert.equal(ready.sessions.length, 1);
+  assert.equal(ready.activeSessionId, 2);
+  assert.equal(ready.history[0].text, "keep me");
+  assert.equal(ready.nextEntry, 2);
+  assert.equal(ready.nextSession, 3);
+});
+
 test("ui the layout adds a sessions sidebar and a bottom composer", () => {
   assert.match(INDEX, /<aside[^>]*class="sidebar"[^>]*id="sidebar"/);
   assert.match(INDEX, /id="new-session"/);
@@ -767,6 +791,9 @@ test("ui the layout adds a sessions sidebar and a bottom composer", () => {
   assert.match(APP, /data-delete-session/);
   assert.match(APP, /#new-session/);
   assert.match(APP, /#send/);
+  assert.doesNotMatch(APP, /setNotice\(ui\.notice\)/);
+  assert.match(APP, /window\.setTimeout\([^,]+, 500\)/);
+  assert.match(STYLES, /\.notice\.is-visible\s*\{/);
 });
 
 test("ui markdown keeps raw HTML as text and refuses non-http links", () => {
