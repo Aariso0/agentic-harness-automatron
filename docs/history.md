@@ -329,6 +329,8 @@ The advice was recorded, not implemented.
 - The consent test password is generated at runtime instead of using a string
   literal, clearing the CodeQL hard-coded-password alert in
   `crates/desktop-ui/src/consent.rs`.
+- Merged `main` (including the website integration) and updated the website FAQ
+  and integration summary so the retired-UI tree scan stays green.
 
 ---
 
