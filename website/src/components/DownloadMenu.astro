@@ -169,12 +169,23 @@ const {
   const repository = 'Aariso0/agentic-harness-automatron';
   const latestReleaseUrl = `https://api.github.com/repos/${repository}/releases/latest`;
   const releasesPageUrl = `https://github.com/${repository}/releases/latest`;
+  const requestTimeout = 15000; // 15 second timeout
 
   function getLatestRelease() {
     window.automatronReleasePromise ??= fetch(latestReleaseUrl, {
       headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(requestTimeout),
     }).then(async (response) => {
-      if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
+      if (!response.ok) {
+        // Handle rate limiting (403/429 with rate limit headers)
+        const isRateLimited = (response.status === 403 || response.status === 429) &&
+          response.headers.get('X-RateLimit-Remaining') === '0';
+        if (isRateLimited) {
+          const rateLimitReset = response.headers.get('X-RateLimit-Reset');
+          throw new Error(`GitHub API rate limited${rateLimitReset ? ` (resets at ${new Date(Number(rateLimitReset) * 1000).toLocaleString()})` : ''}`);
+        }
+        throw new Error(`GitHub returned ${response.status}`);
+      }
       return response.json() as Promise<GithubRelease>;
     });
     return window.automatronReleasePromise;
@@ -211,6 +222,25 @@ const {
     container.innerHTML = `<a class="release-fallback" href="${releasesPageUrl}" target="_blank" rel="noopener noreferrer">View downloads on GitHub</a>`;
   }
 
+  function handleRateLimitError(error: Error) {
+    if (error.message.includes('rate limited')) {
+      // Show a gentle message about rate limiting with fallback link
+      const menus = document.querySelectorAll<HTMLElement>('[data-download-menu]');
+      menus.forEach((menu) => {
+        const options = menu.querySelector<HTMLElement>('[data-release-options]');
+        if (options) {
+          options.innerHTML = `<span class="release-loading">Rate limited, please try again later</span>`;
+          // Preserve fallback link
+          const fallbackLink = menu.querySelector<HTMLElement>('a.release-fallback');
+          if (fallbackLink) {
+            const originalHTML = fallbackLink.outerHTML;
+            fallbackLink.outerHTML = `${originalHTML}<br><span class="release-loading">Rate limited, please try again later</span>`;
+          }
+        }
+      });
+    }
+  }
+
   document.querySelectorAll<HTMLElement>('[data-download-menu]').forEach((menu) => {
     const options = menu.querySelector<HTMLElement>('[data-release-options]');
     if (!options) return;
@@ -219,6 +249,9 @@ const {
         updateReleaseLabels(release);
         renderAssets(options, release);
       })
-      .catch(() => renderFailure(options));
+      .catch((error) => {
+        renderFailure(options);
+        handleRateLimitError(error);
+      });
   });
 </script>
