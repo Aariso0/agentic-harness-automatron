@@ -1,0 +1,22 @@
+# Astro build artifacts and generated files
+dist/
+.astro/
+
+# Dependencies
+node_modules/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# OS and editor metadata
+.DS_Store
+.idea/
+.vscode/

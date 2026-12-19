@@ -1,0 +1,224 @@
+---
+interface Props {
+  label?: string;
+  className?: string;
+}
+
+const {
+  label = 'Download',
+  className = 'btn btn-primary',
+} = Astro.props;
+---
+
+<details class="download-menu" data-download-menu>
+  <summary class={className} aria-label="Download">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      <polyline points="7 10 12 15 17 10"></polyline>
+      <line x1="12" y1="15" x2="12" y2="3"></line>
+    </svg>
+    <span>{label}</span>
+    <svg class="download-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+  </summary>
+
+  <div class="release-popover" role="group" aria-label="Latest release downloads">
+    <div class="release-popover-heading">
+      <span class="release-popover-title">Latest release</span>
+      <span class="release-version" data-release-label>Loading…</span>
+    </div>
+    <div class="release-options" data-release-options aria-live="polite">
+      <span class="release-loading">Loading available packages…</span>
+    </div>
+  </div>
+</details>
+
+<style>
+  .download-menu { position: relative; }
+  .download-menu > summary { list-style: none; white-space: nowrap; }
+  .download-menu > summary::-webkit-details-marker { display: none; }
+  .download-chevron { transition: transform 0.2s var(--ease-out); }
+  .download-menu[open] .download-chevron { transform: rotate(180deg); }
+
+  .release-popover {
+    position: absolute;
+    z-index: 120;
+    top: calc(100% + 0.65rem);
+    right: 0;
+    width: min(24rem, calc(100vw - 2rem));
+    padding: 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 0.75rem;
+    background: #0c0e14;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-0.35rem);
+    transition: opacity 0.18s ease, transform 0.18s var(--ease-out), visibility 0.18s ease;
+  }
+
+  .download-menu:hover .release-popover,
+  .download-menu:focus-within .release-popover,
+  .download-menu[open] .release-popover {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .release-popover-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.25rem 0.35rem 0.65rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .release-popover-title { color: var(--text-primary); font-size: 0.8125rem; font-weight: 700; }
+  .release-version { color: #ff9fb2; font-family: var(--font-mono); font-size: 0.6875rem; }
+
+  .release-options {
+    display: grid;
+    gap: 0.3rem;
+    max-height: 20rem;
+    margin-top: 0.6rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :global(.release-option),
+  :global(.release-fallback) {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 2.5rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+
+  :global(.release-option)::before {
+    content: '↓';
+    flex: 0 0 auto;
+    margin-right: 0.65rem;
+    color: #ff8ca3;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  :global(.release-option-name) {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: inherit;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(.release-option):hover,
+  :global(.release-option):focus-visible,
+  :global(.release-fallback):hover,
+  :global(.release-fallback):focus-visible {
+    border-color: rgba(255, 51, 102, 0.3);
+    background: rgba(255, 51, 102, 0.12);
+    color: #ffffff;
+    outline: none;
+  }
+
+  .release-loading { display: block; padding: 0.65rem 0.35rem; color: var(--text-muted); font-size: 0.75rem; }
+
+  @media (max-width: 639px) {
+    .release-popover { right: 50%; transform: translate(50%, -0.35rem); }
+    .download-menu:hover .release-popover,
+    .download-menu:focus-within .release-popover,
+    .download-menu[open] .release-popover { transform: translate(50%, 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .download-chevron, .release-popover, .release-option, .release-fallback { transition: none; }
+  }
+</style>
+
+<script>
+  interface ReleaseAsset {
+    name: string;
+    browser_download_url: string;
+  }
+
+  interface GithubRelease {
+    tag_name: string;
+    name: string;
+    assets: ReleaseAsset[];
+  }
+
+  declare global {
+    interface Window {
+      automatronReleasePromise?: Promise<GithubRelease>;
+    }
+  }
+
+  const repository = 'Aariso0/agentic-harness-automatron';
+  const latestReleaseUrl = `https://api.github.com/repos/${repository}/releases/latest`;
+  const releasesPageUrl = `https://github.com/${repository}/releases/latest`;
+
+  function getLatestRelease() {
+    window.automatronReleasePromise ??= fetch(latestReleaseUrl, {
+      headers: { Accept: 'application/vnd.github+json' },
+    }).then(async (response) => {
+      if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
+      return response.json() as Promise<GithubRelease>;
+    });
+    return window.automatronReleasePromise;
+  }
+
+  function updateReleaseLabels(release: GithubRelease) {
+    document.querySelectorAll<HTMLElement>('[data-release-version], [data-release-label]').forEach((label) => {
+      label.textContent = release.tag_name;
+    });
+  }
+
+  function renderAssets(container: HTMLElement, release: GithubRelease) {
+    if (!release.assets?.length) {
+      container.innerHTML = `<a class="release-fallback" href="${releasesPageUrl}" target="_blank" rel="noopener noreferrer">View release downloads on GitHub</a>`;
+      return;
+    }
+
+    container.replaceChildren(...release.assets.map((asset) => {
+      const link = document.createElement('a');
+      link.className = 'release-option';
+      link.href = asset.browser_download_url;
+      link.download = '';
+      link.setAttribute('aria-label', `Download ${asset.name}`);
+
+      const name = document.createElement('span');
+      name.className = 'release-option-name';
+      name.textContent = asset.name;
+      link.append(name);
+      return link;
+    }));
+  }
+
+  function renderFailure(container: HTMLElement) {
+    container.innerHTML = `<a class="release-fallback" href="${releasesPageUrl}" target="_blank" rel="noopener noreferrer">View downloads on GitHub</a>`;
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-download-menu]').forEach((menu) => {
+    const options = menu.querySelector<HTMLElement>('[data-release-options]');
+    if (!options) return;
+    getLatestRelease()
+      .then((release) => {
+        updateReleaseLabels(release);
+        renderAssets(options, release);
+      })
+      .catch(() => renderFailure(options));
+  });
+</script>
