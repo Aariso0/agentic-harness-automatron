@@ -1,8 +1,8 @@
 //! Revision-stamped freshness window — the **cache-manager** module.
 //!
 //! Guards against repeated expensive tree walks with a short-lived cache and
-//! makes staleness *detectable* rather than silent. See `docs/decisions.md` D8,
-//! `docs/requirements.md` R11, and `docs/protocol.md` §`invalidate` / §7.
+//! makes staleness *detectable* rather than silent. See `docs/adr/README.md` D8,
+//! `docs/requirements.md` R11, and `docs/api/protocol.md` §`invalidate` / §7.
 //!
 //! Three rules this module exists to enforce:
 //!

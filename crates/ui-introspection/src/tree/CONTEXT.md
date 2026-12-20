@@ -12,7 +12,7 @@ and deterministic pre-pruning address synthesis.
 | **Inputs** | Raw accessibility hierarchy or arena nodes from the backend/walker; normalized `Role`s from `normalize` |
 | **Process** | 1. Canonical coordinate normalization (`Rect`, `DisplayRect`, `CoordSpace`).<br>2. Depth-first pre-pruning traversal generating 0-indexed `StructuralPath`s.<br>3. Deterministic `ContentHash` computation over `(Role, Name, Bounds, State)`.<br>4. Composite `NodeId` synthesis (`path@hash`).<br>5. Checkpoint verification comparing expected `NodeId`s against live nodes. |
 | **Outputs** | Addressed spanning tree nodes (`TreeNode`, `WireNode`, `UITreeNode`) with immutable `NodeId` assignments prior to pruning |
-| **Human Check** | Run `cargo test -p ui-introspection`; assert that `NodeId` string formats match `docs/schema.md` §6; verify checkpoint matching handles attribute changes cleanly |
+| **Human Check** | Run `cargo test -p ui-introspection`; assert that `NodeId` string formats match `docs/api/schema.md` §6; verify checkpoint matching handles attribute changes cleanly |
 
 ---
 

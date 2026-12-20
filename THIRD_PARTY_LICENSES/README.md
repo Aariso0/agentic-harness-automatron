@@ -73,7 +73,7 @@ notice is complete even if that election changes.
   copyleft. The source of the MPL-covered files is available in this
   repository and in the published crate. MPL-2.0 is not on the project's
   permissive-license preferred list and is recorded as an accepted exception
-  in `docs/dependencies.md`.
+  in `docs/development/dependencies.md`.
 - **`r-efi` 6.0.0 — `MIT OR Apache-2.0 OR LGPL-2.1-or-later`.** This is an
   either/or expression. The project elects MIT; no LGPL obligation is taken.
   The notice file reproduces the MIT text and states that the crate tarball

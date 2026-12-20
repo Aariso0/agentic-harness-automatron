@@ -12,7 +12,7 @@ read-only operations.
 
 1. **Read-only.** No public API mutates screen state. Not behind a feature flag,
    not "for internal use." If the underlying engine can act, that capability is
-   **not wrapped**. See [`../../docs/decisions/`](../../docs/decisions/) D1.
+   **not wrapped**. See [`../../docs/adr/`](../../docs/adr/) D1.
 2. **No I/O.** Dependencies are `serde`, `serde_json`, `thiserror`. **Nothing
    else.** No transport, no socket, no CLI, no filesystem. See D9.
 
@@ -106,5 +106,5 @@ node count against a real desktop; assert *shape*.
 |---|---|
 | Design | [`README.md`](../../README.md#the-spanning-tree-stage-by-stage) |
 | Requirements | [`docs/requirements.md`](../../docs/requirements.md) |
-| Wire schema | [`docs/schema.md`](../../docs/schema.md) |
-| Decisions | [`docs/decisions/`](../../docs/decisions/) |
+| Wire schema | [`docs/api/schema.md`](../../docs/api/schema.md) |
+| Decisions | [`docs/adr/`](../../docs/adr/) |

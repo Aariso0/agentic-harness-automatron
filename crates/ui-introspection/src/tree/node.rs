@@ -1,4 +1,4 @@
-//! Node representations and the `AddressableNode` trait matching `docs/schema.md`.
+//! Node representations and the `AddressableNode` trait matching `docs/api/schema.md`.
 //!
 //! Provides [`NodeState`], [`AddressableNode`], [`TreeNode`], [`WireNode`],
 //! [`WalkReport`], and [`UITreeNode`].

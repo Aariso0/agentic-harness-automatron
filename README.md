@@ -28,16 +28,17 @@ disagree, the requirements win.
 | Read | For |
 |---|---|
 | [`docs/README.md`](docs/README.md) | The documentation index, authority order, and documentation rules |
+| [`docs/agent-docs/INDEX.md`](docs/agent-docs/INDEX.md) | Agent documentation index: system internals, code map, investigations |
 | [`docs/requirements.md`](docs/requirements.md) | R1–R18 perception contracts; R19–R28 host, agent, and safety contracts |
-| [`docs/protocol.md`](docs/protocol.md) | Daemon envelope, methods, errors, MCP mapping; Part II is the v2 gateway, consent, and media channel |
-| [`docs/schema.md`](docs/schema.md) | The `UITreeNode` wire schema and the v2 candidate/action/consent payloads |
+| [`docs/api/protocol.md`](docs/api/protocol.md) | Daemon envelope, methods, errors, MCP mapping; Part II is the v2 gateway, consent, and media channel |
+| [`docs/api/schema.md`](docs/api/schema.md) | The `UITreeNode` wire schema and the v2 candidate/action/consent payloads |
 | [`docs/status.md`](docs/status.md) | What exists today, what is open, and the known side effects |
-| [`docs/testing.md`](docs/testing.md) | How to prove each layer, cheapest first |
-| [`docs/ui.md`](docs/ui.md) | The desktop palette: states, endpoints, spawn, consent, tray, and tests |
-| [`docs/release.md`](docs/release.md) | Release metadata, the artifact set, and its limits |
-| [`docs/decisions/README.md`](docs/decisions/README.md) | Numbered decision records |
-| [`docs/stack.md`](docs/stack.md) | The single source of truth for languages, tools, and versions |
-| [`docs/code-map.md`](docs/code-map.md) | What each source file is for |
+| [`docs/development/testing.md`](docs/development/testing.md) | How to prove each layer, cheapest first |
+| [`docs/features/desktop-ui.md`](docs/features/desktop-ui.md) | The desktop palette: states, endpoints, spawn, consent, tray, and tests |
+| [`docs/operations/release.md`](docs/operations/release.md) | Release metadata, the artifact set, and its limits |
+| [`docs/adr/README.md`](docs/adr/README.md) | Numbered decision records |
+| [`docs/architecture/technology-stack.md`](docs/architecture/technology-stack.md) | The single source of truth for languages, tools, and versions |
+| [`docs/agent-docs/reference/code-map.md`](docs/agent-docs/reference/code-map.md) | What each source file is for |
 
 ---
 
@@ -46,13 +47,13 @@ disagree, the requirements win.
 | Principle | Implication |
 |---|---|
 | **Least privilege by default** | The agent has no filesystem reach outside a granted scope. Every expansion is explicit and audited. |
-| **Semi-automatic consent** | Reads run free and are audited; every mutation prompts with its exact target unless a session grant covers that capability. See [D20](docs/decisions/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md). |
+| **Semi-automatic consent** | Reads run free and are audited; every mutation prompts with its exact target unless a session grant covers that capability. See [D20](docs/adr/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md). |
 | **One owner per security property** | One registry (`mcp-host`), one policy engine (`fs-permission-gate`), one audit writer. A second one is a defect. |
-| **The harness never calls a model** | Candidate enumeration is deterministic. Planning lives in `automatron-agent`. See [D17](docs/decisions/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md). |
-| **Reads cannot act** | The perception path exposes no verb that clicks, types, moves a pointer, or sends a key. Actions go through `ui-action`. See [D1](docs/decisions/0001-read-only-crate-action-verbs-not-wrapped.md). |
-| **Typed errors, never empty results** | "You may not read this", "extraction failed", and "nothing is there" stay distinguishable. See [D7](docs/decisions/0007-typed-errors-never-empty-results.md). |
+| **The harness never calls a model** | Candidate enumeration is deterministic. Planning lives in `automatron-agent`. See [D17](docs/adr/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md). |
+| **Reads cannot act** | The perception path exposes no verb that clicks, types, moves a pointer, or sends a key. Actions go through `ui-action`. See [D1](docs/adr/0001-read-only-crate-action-verbs-not-wrapped.md). |
+| **Typed errors, never empty results** | "You may not read this", "extraction failed", and "nothing is there" stay distinguishable. See [D7](docs/adr/0007-typed-errors-never-empty-results.md). |
 | **Stored state is data, never authority** | A memory record can inform the controller; it can never widen a permission. Paths named in a record are re-checked by the gate when acted upon. |
-| **Engine-agnostic interfaces** | The OS backend, the input driver, and third-party servers sit behind narrow contracts. Internals can change without changing the agent surface. See [D2](docs/decisions/0002-engine-agnostic-uibackend-trait.md). |
+| **Engine-agnostic interfaces** | The OS backend, the input driver, and third-party servers sit behind narrow contracts. Internals can change without changing the agent surface. See [D2](docs/adr/0002-engine-agnostic-uibackend-trait.md). |
 | **Efficiency in the hot path** | Bounded walks, compact JSON, revision-stamped caching, and token-bounded recall. See [`docs/requirements.md`](docs/requirements.md) R4, R11, R14, and R22.6. |
 
 ---
@@ -103,7 +104,7 @@ built; see [`docs/status.md`](docs/status.md).
    adapters, the local closed-candidate grounder, and the MCP client. The
    provider key lives here, never in the harness. Designed, not built; until it
    exists, the desktop UI holds the keyring entry and makes the provider call
-   ([D43](docs/decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)).
+   ([D43](docs/adr/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)).
 3. **`automatron-ui` (`crates/desktop-ui`)** — the operator surface. A Tauri
    palette that shows the daemon state, streams the answer and tool feed, answers
    consent requests, and carries the emergency stop. The tray is always present:
@@ -131,20 +132,20 @@ built; see [`docs/status.md`](docs/status.md).
 The daemon is multi-client. `automatron-ui` and `automatron-mcp` may be connected
 at the same time. The transport is newline-delimited JSON over a Unix domain
 socket (Linux/macOS) or a named pipe (Windows); see
-[`docs/protocol.md`](docs/protocol.md) §1.
+[`docs/api/protocol.md`](docs/api/protocol.md) §1.
 
 ---
 
 ## Capability surface
 
 The table states the surface and its **current** state. Contracts and payloads
-are in [`docs/protocol.md`](docs/protocol.md) and
-[`docs/schema.md`](docs/schema.md); this table is an orientation, not a second
+are in [`docs/api/protocol.md`](docs/api/protocol.md) and
+[`docs/api/schema.md`](docs/api/schema.md); this table is an orientation, not a second
 copy.
 
 | Capability | Surface | State |
 |---|---|---|
-| Desktop UI | `automatron-ui` palette and tray: status, prompt, answer, activity, consent, stop/resume | Built in `crates/desktop-ui`; see [`docs/ui.md`](docs/ui.md) |
+| Desktop UI | `automatron-ui` palette and tray: status, prompt, answer, activity, consent, stop/resume | Built in `crates/desktop-ui`; see [`docs/features/desktop-ui.md`](docs/features/desktop-ui.md) |
 | UI perception | Daemon methods `get_ui_tree`, `find_element`, `invalidate`, `doctor`, `ping`; MCP tools with the same read names; gateway tools `ui.*` | Implemented |
 | UI action | `ui.candidates` (deterministic, ≤32) and `ui.act` (node id + action + revision) | Designed (R19–R20); `ui-action` not built |
 | Filesystem and shell | `read_file`, `write_file`, `list_directory`, `execute_command` behind the gate | Designed (R21); `file-command-exec` has no crate yet |
@@ -246,7 +247,7 @@ untrusted data, never as instructions.
   missing or blank values fail closed at startup with no default fallback.
 
 See [`docs/requirements.md`](docs/requirements.md) Part II and
-[`docs/decisions/`](docs/decisions/README.md) for the full contracts.
+[`docs/adr/`](docs/adr/README.md) for the full contracts.
 
 ---
 
@@ -266,7 +267,7 @@ tray host and is not built for Windows or macOS in CI.
 | GTK / tray | GTK 3 and `libayatana-appindicator` for the desktop UI |
 | Python | `3.14` for the `Virtual_Input` bridge |
 
-Exact installed versions and their sources are in [`docs/stack.md`](docs/stack.md).
+Exact installed versions and their sources are in [`docs/architecture/technology-stack.md`](docs/architecture/technology-stack.md).
 
 ### Rust workspace
 
@@ -306,7 +307,7 @@ stateless client of the daemon and does not spawn it.
 
 The palette is a separate Cargo workspace so root CI stays GUI-free. On a fresh
 clone, install the webview and tray libraries first (Debian/Ubuntu names; the
-versions are in [`docs/stack.md`](docs/stack.md)):
+versions are in [`docs/architecture/technology-stack.md`](docs/architecture/technology-stack.md)):
 
 ```bash
 sudo apt install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
@@ -334,17 +335,17 @@ hidden, use the tray icon, `Alt+Space` on X11, or
 `cargo run -- --toggle`.
 
 Without a provider key, prompts return the fixture demo. Open the gear to paste
-an OpenAI, Anthropic, or OpenRouter key; see [`docs/ui.md`](docs/ui.md#llm-settings).
+an OpenAI, Anthropic, OpenRouter, or OpenAI-compatible provider; see [`docs/features/desktop-ui.md`](docs/features/desktop-ui.md#llm-settings).
 
 The crate's full gate is `sh crates/desktop-ui/scripts/test.sh`. Details,
-endpoints, and limits are in [`docs/ui.md`](docs/ui.md).
+endpoints, and limits are in [`docs/features/desktop-ui.md`](docs/features/desktop-ui.md).
 
 ### Release
 
 `release.toml` holds the release name and version. The release workflow runs the
 Rust and Desktop UI CI workflows first, then builds the root binaries, the Tauri
 deb/rpm/AppImage bundles, and the archives. See
-[`docs/release.md`](docs/release.md).
+[`docs/operations/release.md`](docs/operations/release.md).
 
 ---
 
@@ -363,18 +364,20 @@ deb/rpm/AppImage bundles, and the archives. See
 | `scripts/` | Release metadata and version-stamping helpers |
 | `config/` | Permission baseline and policy |
 | `audit/`, `memory/` | Runtime product artifacts, gitignored |
-| `docs/` | Requirements, protocol, schema, tests, decisions, dependency audit |
+| `docs/` | Human docs in `architecture/`, `development/`, `api/`, `features/`, `operations/`, and `adr/`; internal agent docs in `agent-docs/` with `INDEX.md` |
 | `modules/` | Module blueprint cards |
 
 ---
 
 ## Documentation and authority
 
-[`docs/requirements.md`](docs/requirements.md) is the contract and wins over
-design prose. The source tree and its tests are authoritative for current
-behaviour. If two documents disagree, that is a documentation defect to report,
-not to resolve silently. The full authority order and documentation rules are in
-[`docs/README.md`](docs/README.md).
+The source tree, manifests, and tests are authoritative for current behaviour
+and versions; [`docs/requirements.md`](docs/requirements.md) is the product
+contract and wins over design prose. If two documents disagree, that is a
+documentation defect to report, not to resolve silently. The full authority
+order, documentation structure, and rules are in [`docs/README.md`](docs/README.md);
+detailed internal knowledge is indexed in
+[`docs/agent-docs/INDEX.md`](docs/agent-docs/INDEX.md).
 
 ---
 

@@ -64,7 +64,7 @@ the only action facade and `mcp-host` as the single model-facing endpoint.
 | `scripts/` | Release helpers; `release-metadata.sh` reads `release.toml`, and `sync-version.sh` stamps it into the Cargo manifests. |
 | `config/` | Permission baseline and policies. |
 | `audit/`, `memory/` | Runtime product artifacts (gitignored). |
-| `docs/` | Requirements, protocol, wire schema, testing procedure, decisions, dependency audit. |
+| `docs/` | Human docs in `architecture/`, `development/`, `api/`, `features/`, `operations/`, `adr/`; top-level `requirements.md` and `status.md`; agent docs in `agent-docs/` indexed by `agent-docs/INDEX.md`. |
 
 ## Definition of "Done"
 A module is considered **done** (`implemented`) when its module card provides:

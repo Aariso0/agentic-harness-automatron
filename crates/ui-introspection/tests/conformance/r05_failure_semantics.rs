@@ -19,7 +19,7 @@
 //! The walk-behaviour half (R5.2 skipped nodes, R5.3 leaves, R5.4 bounds) lands
 //! with the tree-walker, which does not exist yet.
 //!
-//! Spec: docs/requirements.md § R5; docs/decisions.md D7; docs/protocol.md §6
+//! Spec: docs/requirements.md § R5; docs/adr/README.md D7; docs/api/protocol.md §6
 
 use ui_introspection::IntrospectionError;
 

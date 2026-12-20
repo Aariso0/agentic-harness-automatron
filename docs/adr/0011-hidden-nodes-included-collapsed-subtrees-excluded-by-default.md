@@ -29,5 +29,5 @@ None recorded.
 **What would change our mind.**
 
 If measurement shows callers routinely need collapsed subtrees, the default
-flips. **This is [open question 3](../../README.md#open-questions) and it is not
+flips. **This is [open question 3](../status.md#open-questions) and it is not
 settled.**

@@ -39,5 +39,5 @@ None recorded.
 **What would change our mind.**
 
 Nothing about the principle. **The exact scheme is unsettled** — it affects
-whatever consumes this crate, so it is [open question 5](../../README.md#open-questions)
+whatever consumes this crate, so it is [open question 5](../status.md#open-questions)
 and not a unilateral call.

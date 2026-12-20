@@ -13,7 +13,7 @@ the source notes (local time, UTC+05:30) unless stated otherwise.
 
 ## 2026-09-30 — Sensitive values in snapshots raised
 
-[D14](decisions/0014-untrusted-text-includes-secrets.md) was raised: a snapshot
+[D14](../../adr/0014-untrusted-text-includes-secrets.md) was raised: a snapshot
 is a durable copy of whatever was on screen, and marking content as untrusted
 does not address how sensitive it is. The decision remains proposed.
 
@@ -26,10 +26,10 @@ does not address how sensitive it is. The decision remains proposed.
   and a trait sketch in the decision log that predated the implemented trait.
   The implemented trait was treated as authoritative.
 - The revision-stamped tree cache and its five conformance tests were added
-  ([D8](decisions/0008-revision-stamped-cache-50-ms-explicit-invalidation.md)).
+  ([D8](../../adr/0008-revision-stamped-cache-50-ms-explicit-invalidation.md)).
   The 50 ms TTL remained an unmeasured starting point.
 - The distribution model was recorded as commercial and closed source. This was
-  later replaced by [D21](decisions/0021-source-available-commercial-license-sacl-1-0.md).
+  later replaced by [D21](../../adr/0021-source-available-commercial-license-sacl-1-0.md).
 - Documentation was updated to remove the "distribution model unknown" blocker
   and treat permissive-only dependency licensing as policy.
 
@@ -48,10 +48,10 @@ does not address how sensitive it is. The decision remains proposed.
   was withdrawn until a generator exists.
 - The five `NodeState` keys were fixed as always-present, superseding the older
   "selective state emission" blueprint. See
-  [D24](decisions/0024-encoder-emits-all-nodestate-keys.md).
+  [D24](../../adr/0024-encoder-emits-all-nodestate-keys.md).
 - `IntrospectionError` moved into the shared leaf crate
   `ui-introspection-error`. See
-  [D23](decisions/0023-introspectionerror-lives-in-a-shared-leaf-crate.md).
+  [D23](../../adr/0023-introspectionerror-lives-in-a-shared-leaf-crate.md).
 - The finalizer module card was added to own the public entry point
   (`get_ui_tree` / `find_element`) that the stage cards did not own.
 
@@ -61,7 +61,7 @@ does not address how sensitive it is. The decision remains proposed.
 
 - The model-facing transport changed from a hand-rolled JSON-RPC server to the
   official `rmcp` Rust SDK, pinned exactly at `3.6.0`. See
-  [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md).
+  [D22](../../adr/0022-model-facing-mcp-server-uses-rmcp.md).
 - The AT-SPI2 prototype was verified on Arch Linux against a live session. The
   working sequence depends on `org.a11y.Status.IsEnabled` on the session bus,
   not on the `toolkit-accessibility` setting alone. The prototype emits a
@@ -77,7 +77,7 @@ does not address how sensitive it is. The decision remains proposed.
 The separate `ui-introspection-module` repository was dissolved into this
 workspace: the code, wire types, daemon transport, and MCP server became part
 of the workspace, and no folder named `ui-introspection-module` remained. See
-[D25](decisions/0025-harness-absorbs-the-ui-introspection-pipeline.md).
+[D25](../../adr/0025-harness-absorbs-the-ui-introspection-pipeline.md).
 
 What landed:
 
@@ -87,7 +87,7 @@ What landed:
   wire types, MCP server, and aggregated gateway.
 - A multi-client daemon that outlives its clients, with request/response ids.
 - An end-to-end MCP test using a real daemon socket and a real `rmcp` client.
-- The four-layer testing guide in [`testing.md`](testing.md).
+- The four-layer testing guide in [`testing.md`](../../development/testing.md).
 
 Verification at the time: `cargo test --workspace --all-targets` reported 173
 passed and 0 failed.
@@ -116,14 +116,14 @@ passed and 0 failed.
   pointed at private working-note paths. Those references were rewritten into
   plain project terms without rewriting Git history.
 - Four product decisions were recorded:
-  - [D17](decisions/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md):
+  - [D17](../../adr/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md):
     the harness hosts MCP servers and a separate reasoning process is the
     client.
-  - [D18](decisions/0018-two-model-tiers-a-local-closed-candidate-grounder-and-a-byo-key-planner.md):
+  - [D18](../../adr/0018-two-model-tiers-a-local-closed-candidate-grounder-and-a-byo-key-planner.md):
     a local closed-candidate grounder plus a bring-your-own-key planner.
-  - [D19](decisions/0019-linux-first-an-isolated-agent-desktop-plus-explicit-takeover-shipped-as-deb-rpm.md):
+  - [D19](../../adr/0019-linux-first-an-isolated-agent-desktop-plus-explicit-takeover-shipped-as-deb-rpm.md):
     Linux first, with an isolated desktop and explicit takeover.
-  - [D20](decisions/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md):
+  - [D20](../../adr/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md):
     reads run free; every mutation prompts with its exact target.
 - A phased build plan for the host, Linux backend, candidate engine, gateway,
   sandbox, reasoning process, local model, agent desktop, voice, packaging, and
@@ -176,14 +176,14 @@ The advice was recorded, not implemented.
 
 - The project relicensed under the Automatron Source-Available Commercial
   License 1.0 (`LicenseRef-SACL-1.0`). See
-  [D21](decisions/0021-source-available-commercial-license-sacl-1-0.md).
+  [D21](../../adr/0021-source-available-commercial-license-sacl-1-0.md).
 - `THIRD_PARTY_LICENSES/` was added with per-crate notices for 182 resolved
   Rust crates, the Python dependencies, and the Qt 6 option. Recorded exceptions
   are MPL-2.0 for `option-ext` and the LGPL-3.0/GPL-3.0/commercial choice for
   Qt.
 - Documentation was rebuilt around this directory: the monolithic decision log
   was split into numbered records, the stack list was consolidated in
-  [`stack.md`](stack.md), and the private working notes were summarized here and
+  [`technology-stack.md`](../../architecture/technology-stack.md), and the private working notes were summarized here and
   removed.
 
 ---
@@ -191,16 +191,16 @@ The advice was recorded, not implemented.
 ## 2026-12-10 — VERSION-driven Linux release
 
 - The root `VERSION` file became the single release version. See
-  [D31](decisions/0031-version-file-drives-releases.md).
+  [D31](../../adr/0031-version-file-drives-releases.md).
 - `.github/workflows/release.yml` builds an unsigned Linux release from that
   value: AppImage, tar.gz, zip, deb, rpm, and Flatpak. See
-  [D32](decisions/0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md)
-  and [`release.md`](release.md).
+  [D32](../../adr/0032-0-1-0-ships-unsigned-linux-previews-including-flatpak.md)
+  and [`release.md`](../../operations/release.md).
 - The CMake CI matrix was reduced to Linux; the macOS and Windows jobs had no
   built, tested target behind them.
 - Dependabot version updates were configured for the Cargo workspace, the
   Python input bridge, and GitHub Actions. See
-  [D30](decisions/0030-dependabot-manages-dependency-updates.md).
+  [D30](../../adr/0030-dependabot-manages-dependency-updates.md).
 
 ---
 
@@ -208,8 +208,8 @@ The advice was recorded, not implemented.
 
 - The root `VERSION` file became `release.toml`, holding `[release] name` and
   `[release] version`. See
-  [D33](decisions/0033-release-metadata-lives-in-release-toml.md), which
-  supersedes [D31](decisions/0031-version-file-drives-releases.md).
+  [D33](../../adr/0033-release-metadata-lives-in-release-toml.md), which
+  supersedes [D31](../../adr/0031-version-file-drives-releases.md).
 - `scripts/release-metadata.sh` reads the fields, `scripts/sync-version.sh`
   stamps the version, and `cmake/ReleaseMetadata.cmake` supplies it to both
   CMake builds.
@@ -222,7 +222,7 @@ The advice was recorded, not implemented.
 
 - The Rust CI and CMake CI workflows became reusable (`workflow_call`), and the
   release workflow calls both before its release job starts. See
-  [D34](decisions/0034-releases-run-the-ci-workflows-first.md).
+  [D34](../../adr/0034-releases-run-the-ci-workflows-first.md).
 - The called workflows now use concurrency groups that combine the caller and
   the workflow name (`${{ github.workflow }}-rust-<ref>` and
   `${{ github.workflow }}-cmake-<ref>`), because a called workflow sees the
@@ -235,11 +235,11 @@ The advice was recorded, not implemented.
   dependency.
 - The next attempt failed because a relative Flatpak `command` is looked up
   under `/app/bin`. The manifest now uses `/app/automatron/AppRun`. See
-  [D35](decisions/0035-the-flatpak-runs-the-copied-appdir-apprun.md).
+  [D35](../../adr/0035-the-flatpak-runs-the-copied-appdir-apprun.md).
 - The attempt after that got through the build and failed in `flatpak
   build-export`: the runner's icon validator cannot read SVG. The Flatpak now
   installs the AppDir's rendered PNG and leaves the SVG out of `share/icons`.
-  See [D36](decisions/0036-the-flatpak-exports-the-rendered-png-icon.md).
+  See [D36](../../adr/0036-the-flatpak-exports-the-rendered-png-icon.md).
 - The next run passed the CI gate, built all six artifacts, and published
   `v0.1.0` at `a76102f`.
 
@@ -251,13 +251,13 @@ The advice was recorded, not implemented.
   through `.github/CODEOWNERS` plus the `main-approval` ruleset. The owner keeps
   an admin-role bypass in `pull_request` mode so they can merge their own pull
   requests. See
-  [D37](decisions/0037-main-merges-require-the-owners-approval.md).
+  [D37](../../adr/0037-main-merges-require-the-owners-approval.md).
 - A live test repository showed that a required review count of zero disables
   code-owner enforcement; the ruleset uses a count of one.
 - `tests/repository_governance.rs` guards the CODEOWNERS rule the ruleset
   depends on.
 - The root `README.md` and `PLAN.md` were rewritten against
-  [`status.md`](status.md), [`requirements.md`](requirements.md), and the module
+  [`status.md`](../../status.md), [`requirements.md`](../../requirements.md), and the module
   cards. The old drafts described `ui/`, `Voice-AI`, and the build as future work
   that no longer matched the tree.
 
@@ -270,7 +270,7 @@ The advice was recorded, not implemented.
   Linux target a compositor can move focus to a tray menu, and a window cannot
   blur the desktop behind it, so the Raycast dismissal and frost patterns were
   unusable. See
-  [D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md).
+  [D42](../../adr/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md).
 - A settings pane now takes an OpenAI, Anthropic, OpenRouter, or OpenAI-compatible
   provider, a model, an optional base URL, and a key. Settings are stored through
   the `keyring` crate at the `automatron` / `planner` coordinates the planner card
@@ -281,12 +281,12 @@ The advice was recorded, not implemented.
   palette turns blue while waiting, then shows the reply or a redacted typed
   error and restores the previous status. The harness still never sees the key.
   See
-  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md).
+  [D43](../../adr/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md).
 - R25.4 was rewritten to require the keyring and forbid every other sink.
   R25.6 and R25.7 add the provider reply and typed-error restore.
 - `scripts/states.sh` captures red Idle, blue Working, and grey Stopped/Offline
   in headless Chrome and asserts the painted dot pixel, so the four states can be
-  reviewed by a bot from screenshots instead of by eye. `docs/testing.md` has the
+  reviewed by a bot from screenshots instead of by eye. `docs/development/testing.md` has the
   prompt to give the reviewer.
 - `scripts/check-tree.sh` now prunes `target/`: the new TLS dependency vendors
   `.h` files under `crates/desktop-ui/target`, and the retired-source scan was
@@ -299,7 +299,7 @@ The advice was recorded, not implemented.
 - The palette window is resizable with a 420×320 minimum and eight edge/corner
   handles calling Tauri's `startResizeDragging`; the panel fills the window and
   the workspace scrolls. See
-  [D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md).
+  [D44](../../adr/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md).
 - Prompts and replies are kept in a capped conversation history persisted in the
   webview's `localStorage`, restored on boot, and rendered as cards above the
   current answer.
@@ -312,7 +312,7 @@ The advice was recorded, not implemented.
   are created, switched, deleted, and persisted in `localStorage` under
   `automatron.sessions.v1`; legacy `automatron.chat-history.v1` data migrates
   into the first session. See
-  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md).
+  [D45](../../adr/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md).
 
 ---
 
@@ -325,7 +325,7 @@ The advice was recorded, not implemented.
   sessions and active id, and the store is saved after boot and on `pagehide`.
   A restart opens the previously active chat instead of adding a new empty one.
   See
-  [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md).
+  [D46](../../adr/0046-errors-expire-and-the-active-session-survives-launch.md).
 - The consent test password is generated at runtime instead of using a string
   literal, clearing the CodeQL hard-coded-password alert in
   `crates/desktop-ui/src/consent.rs`.
@@ -374,7 +374,7 @@ otherwise. They are historical evidence, not a promise about the current tree.
 ## Open work at consolidation
 
 The following are open. They are tracked in
-[`status.md`](status.md) as well.
+[`status.md`](../../status.md) as well.
 
 1. Implement `UiBackend` for `crates/backend-linux` and make it selectable.
 2. Write the remaining conformance tests: R2, R3, R4, R7–R10, R12, R13,

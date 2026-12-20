@@ -323,7 +323,7 @@ fn test_ac13_the_retired_desktop_tree_is_gone() {
 #[test]
 fn test_ac15_docs_describe_the_new_ui() {
     let root = repo_root();
-    let ui = fs::read_to_string(root.join("docs/ui.md")).expect("read docs/ui.md");
+    let ui = fs::read_to_string(root.join("docs/features/desktop-ui.md")).expect("read docs/features/desktop-ui.md");
     for term in [
         "crates/desktop-ui",
         "Idle",
@@ -336,21 +336,21 @@ fn test_ac15_docs_describe_the_new_ui() {
         "tray",
         "scripts/test.sh",
     ] {
-        assert!(ui.contains(term), "docs/ui.md must describe {term}");
+        assert!(ui.contains(term), "docs/features/desktop-ui.md must describe {term}");
     }
 
     let readme = fs::read_to_string(root.join("README.md")).expect("read README");
     assert!(readme.contains("assets/logo.png"));
     assert!(readme.contains("automatron-ui"));
-    assert!(readme.contains("docs/ui.md"));
+    assert!(readme.contains("docs/features/desktop-ui.md"));
 
     for doc in [
-        "docs/stack.md",
+        "docs/architecture/technology-stack.md",
         "docs/status.md",
-        "docs/release.md",
-        "docs/code-map.md",
-        "docs/testing.md",
-        "docs/protocol.md",
+        "docs/operations/release.md",
+        "docs/agent-docs/reference/code-map.md",
+        "docs/development/testing.md",
+        "docs/api/protocol.md",
     ] {
         let text = fs::read_to_string(root.join(doc)).expect("read doc");
         let lower = text.to_lowercase();
@@ -361,11 +361,11 @@ fn test_ac15_docs_describe_the_new_ui() {
     }
 
     let index =
-        fs::read_to_string(root.join("docs/decisions/README.md")).expect("read decision index");
+        fs::read_to_string(root.join("docs/adr/README.md")).expect("read decision index");
     for number in ["0038", "0039", "0040"] {
         assert!(index.contains(number), "decision index must list {number}");
         let prefix = format!("{number}-");
-        let found = fs::read_dir(root.join("docs/decisions"))
+        let found = fs::read_dir(root.join("docs/adr"))
             .expect("read decisions")
             .filter_map(Result::ok)
             .any(|entry| entry.file_name().to_string_lossy().starts_with(&prefix));

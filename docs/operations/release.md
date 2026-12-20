@@ -1,6 +1,6 @@
 # Release
 
-Release metadata is in [`../release.toml`](../release.toml):
+Release metadata is in [`../release.toml`](../../release.toml):
 
 ```toml
 [release]
@@ -9,8 +9,8 @@ version = "0.1.0"
 ```
 
 The mechanics are recorded in
-[D33](decisions/0033-release-metadata-lives-in-release-toml.md), which
-supersedes [D31](decisions/0031-version-file-drives-releases.md). The move to
+[D33](../adr/0033-release-metadata-lives-in-release-toml.md), which
+supersedes [D31](../adr/0031-version-file-drives-releases.md). The move to
 Tauri-native packaging is decision record 0040.
 
 ---
@@ -23,14 +23,14 @@ Tauri-native packaging is decision record 0040.
 `.github/workflows/release.yml` runs only when `release.toml` changed. It first
 calls the Rust CI and Desktop UI CI workflows as reusable workflows and starts
 the release job only when both pass (see
-[D34](decisions/0034-releases-run-the-ci-workflows-first.md)). It then checks
+[D34](../adr/0034-releases-run-the-ci-workflows-first.md)). It then checks
 that the `v<version>` tag does not exist, reads the name and version with
 `scripts/release-metadata.sh`, stamps the Cargo manifests with
 `scripts/sync-version.sh`, and creates the GitHub release and tag.
 
 The release build uses the same system packages as desktop UI CI, including
 `cmake` for the TLS stack the UI now links (`reqwest` / `aws-lc-sys`). The list
-in [`.github/workflows/desktop-ui.yml`](../.github/workflows/desktop-ui.yml) is
+in [`.github/workflows/desktop-ui.yml`](../../.github/workflows/desktop-ui.yml) is
 the reference.
 
 `workflow_dispatch` repeats the process for the current `release.toml` version
@@ -85,10 +85,10 @@ The daemon serves the UI on the platform default endpoint
 gateway under `$XDG_RUNTIME_DIR/automatron/mcp.sock`. The UI probes
 `$XDG_RUNTIME_DIR/automatron/ui.sock` first. `automatron-mcp` reads
 `AUTOMATRON_HARNESS_SOCKET` when a non-default endpoint is required. The full
-endpoint and spawn contract is in [`ui.md`](ui.md).
+endpoint and spawn contract is in [`desktop-ui.md`](../features/desktop-ui.md).
 
 The deb and rpm declare the WebKitGTK ABI, GTK, and libayatana-appindicator as
-runtime dependencies; the versions are in [`stack.md`](stack.md). The AppImage
+runtime dependencies; the versions are in [`technology-stack.md`](../architecture/technology-stack.md). The AppImage
 relies on the host's WebKitGTK and tray host.
 The palette is X11-friendly; on Wayland the tray and `--toggle` are the guaranteed
 summon paths, because the global shortcut is X11-only.
@@ -103,7 +103,7 @@ summon paths, because the global shortcut is X11-only.
 - The `0.1.0` preview published on 2026-12-10 used the retired desktop
   pipeline. The next release uses the Tauri pipeline described here.
 - The signed repository, systemd user units, and the udev rule remain open. See
-  [`status.md`](status.md).
+  [`status.md`](../status.md).
 - The AppImage needs FUSE at run time. On a host without FUSE, run it with
   `--appimage-extract-and-run`.
 - Only Linux x86_64 is built. Windows and macOS packaging are out of scope.

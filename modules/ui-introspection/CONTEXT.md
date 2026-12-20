@@ -13,4 +13,4 @@ pieces that sit immediately around it:
 The action layer (`ui-action`, `virtual-input`), the host (`mcp-host`), and the
 agent (`agent`) are cards at the root of `modules/`. Blueprints are
 authoritative; implementations are in `crates/`. The wire shape is
-`docs/schema.md`; the daemon protocol is `docs/protocol.md`.
+`docs/api/schema.md`; the daemon protocol is `docs/api/protocol.md`.

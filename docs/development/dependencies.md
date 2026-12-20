@@ -34,7 +34,7 @@ unlicensed code, and any dependency with no licence field at all.
 source-available and commercial under SACL 1.0. A strong-copyleft obligation
 cannot be honoured in a commercial distribution, so permissive licences (MIT,
 Apache-2.0, BSD) remain the default answer — see
-[`_shared/project-constraints.md`](../_shared/project-constraints.md).
+[`_shared/project-constraints.md`](../../_shared/project-constraints.md).
 
 **Recorded exception: MPL-2.0.** `option-ext` 0.2.0 is MPL-2.0, a file-level
 copyleft licence. It is compatible with a commercial distribution provided the
@@ -67,7 +67,7 @@ authoritative home for the distribution model.
 **Consequence:** every dependency must be permissive (MIT/Apache-2.0/BSD or
 equivalent) unless an exception is recorded above. Audit every package as if
 the binary ships to customers. Third-party notices and license texts are
-collected in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
+collected in [`THIRD_PARTY_LICENSES/`](../../THIRD_PARTY_LICENSES/README.md).
 
 Recorded as a prerequisite for the engine gate: the candidate engine is MIT,
 which is fine under this model — but "the licence looks right" is not an audit,
@@ -89,15 +89,15 @@ and the distinction matters more here than it looks.
 **Pins that exist:** `rmcp =3.6.0`, `atspi =0.30.0`, and `xa11y =0.15.1` if the
 engine gate adopts it. Other direct dependencies use a caret within their major
 series, as §1 permits. Resolved versions are read from `Cargo.lock` and are
-restated only in [`stack.md`](stack.md).
+restated only in [`technology-stack.md`](../architecture/technology-stack.md).
 
 ### Full resolved tree — audited 2026-12-09
 
-`cargo metadata` against the resolved [`Cargo.lock`](../Cargo.lock) enumerates
+`cargo metadata` against the resolved [`Cargo.lock`](../../Cargo.lock) enumerates
 197 packages: 15 workspace-internal path crates and 182 third-party registry
 crates. Every third-party crate declares a licence. The per-crate notice files
 and full license texts are in
-[`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
+[`THIRD_PARTY_LICENSES/`](../../THIRD_PARTY_LICENSES/README.md).
 
 | Manifest licence field | Count |
 |---|---|
@@ -136,7 +136,7 @@ obligation** and need no audit row. Listed so the dependency graph is legible:
 ### `atspi` / `tokio` — audited 2026-10-02, tree enumerated
 
 Both are direct dependencies of
-[`crates/backend-linux`](../crates/backend-linux/CONTEXT.md).
+[`crates/backend-linux`](../../crates/backend-linux/CONTEXT.md).
 
 | Property | `atspi` | `tokio` |
 |---|---|---|
@@ -146,7 +146,7 @@ Both are direct dependencies of
 | MSRV | 1.77.2 | 1.71 |
 
 The **entire resolved tree was enumerated, and all 120 registry packages in
-[`Cargo.lock`](../Cargo.lock) were queried at their exact versions**:
+[`Cargo.lock`](../../Cargo.lock) were queried at their exact versions**:
 
 ```sh
 cargo tree -p backend-linux --edges normal,build
@@ -235,7 +235,7 @@ not a reason to reject it. The manifest now pins it exactly.
 4. §2 (distribution model) is recorded: source-available and commercial under
    SACL 1.0 — no further licence-model blocker from this crate's side.
 5. This crate is **not** a resolution of the engine gate — see
-   [`engine-gate.md`](engine-gate.md) and D16.
+   [`engine-gate.md`](../agent-docs/investigations/engine-gate.md) and D16.
 
 ### `tokio` — adopted, audited 2026-10-02
 
@@ -265,7 +265,7 @@ Evaluated **2026-09-30**. **Not yet adopted; gated.**
 3. Licence re-audited **at the pinned version**, including the transitive tree.
 4. Distribution model confirmed (§2): source-available, commercial under SACL 1.0. Satisfied
    2026-10-19.
-5. The engine gate resolved. See [`engine-gate.md`](engine-gate.md).
+5. The engine gate resolved. See [`engine-gate.md`](../agent-docs/investigations/engine-gate.md).
 
 **Not a licence issue, but the same discipline applies:** a single publisher on a
 0.x crate with that release cadence is a supply-chain concentration. That is a

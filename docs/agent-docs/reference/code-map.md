@@ -5,8 +5,8 @@ It covers the files whose explanatory comments were removed when the project
 adopted this documentation rule. Files not listed here either carry no
 explanatory comments or still carry comments written by another author.
 
-The contracts these files implement are in [`requirements.md`](requirements.md),
-[`schema.md`](schema.md), and [`protocol.md`](protocol.md). Behaviour is
+The contracts these files implement are in [`requirements.md`](../../requirements.md),
+[`schema.md`](../../api/schema.md), and [`protocol.md`](../../api/protocol.md). Behaviour is
 verified by the tests listed at the end.
 
 ---
@@ -23,8 +23,8 @@ verified by the tests listed at the end.
 | `src/fs_permissions/audit.rs` | Synchronous append-only audit record writer |
 
 The permission flow and its invariants are in
-[`../modules/fs-permission-gate.md`](../modules/fs-permission-gate.md) and
-[`../src/fs_permissions/CONTEXT.md`](../src/fs_permissions/CONTEXT.md).
+[`../modules/fs-permission-gate.md`](../../../modules/fs-permission-gate.md) and
+[`../src/fs_permissions/CONTEXT.md`](../../../src/fs_permissions/CONTEXT.md).
 
 ---
 
@@ -38,7 +38,7 @@ The permission flow and its invariants are in
 | `src/ipc/ui.rs` | UI-facing methods: tree, find, invalidate, doctor |
 | `src/ipc/writer.rs` | Serialized, ordered writes to a connected client |
 
-The wire contract is [`protocol.md`](protocol.md).
+The wire contract is [`protocol.md`](../../api/protocol.md).
 
 ---
 
@@ -52,8 +52,8 @@ The wire contract is [`protocol.md`](protocol.md).
 | `src/memory/screen.rs` | Write-side secret screen |
 | `src/memory/budget.rs` | Token estimate and untrusted-recall delimiters |
 
-The store contract is [`../memory/CONTEXT.md`](../memory/CONTEXT.md) and
-[`../modules/long-term-memory.md`](../modules/long-term-memory.md).
+The store contract is [`../memory/CONTEXT.md`](../../../memory/CONTEXT.md) and
+[`../modules/long-term-memory.md`](../../../modules/long-term-memory.md).
 
 ---
 
@@ -75,10 +75,10 @@ The store contract is [`../memory/CONTEXT.md`](../memory/CONTEXT.md) and
 | `src/tree/address.rs` | Structural `NodeId` construction |
 | `src/tree/coords.rs` | Coordinate and bounds handling |
 
-Design: [D4](decisions/0004-synthesized-nodeid-structural-path-content-hash.md),
-[D5](decisions/0005-id-graph-wire-format-not-nested-subtrees.md),
-[D8](decisions/0008-revision-stamped-cache-50-ms-explicit-invalidation.md),
-[D24](decisions/0024-encoder-emits-all-nodestate-keys.md).
+Design: [D4](../../adr/0004-synthesized-nodeid-structural-path-content-hash.md),
+[D5](../../adr/0005-id-graph-wire-format-not-nested-subtrees.md),
+[D8](../../adr/0008-revision-stamped-cache-50-ms-explicit-invalidation.md),
+[D24](../../adr/0024-encoder-emits-all-nodestate-keys.md).
 
 ### `crates/backend-trait`, `backend-fixture`, `backend-linux`
 
@@ -89,9 +89,9 @@ Design: [D4](decisions/0004-synthesized-nodeid-structural-path-content-hash.md),
 | `crates/backend-fixture/src/node.rs` | Fixture node model |
 | `crates/backend-linux/src/tree.rs` | AT-SPI2 prototype tree reader |
 
-Design: [D2](decisions/0002-engine-agnostic-uibackend-trait.md),
-[D10](decisions/0010-fixture-backend-is-mandatory-not-optional.md),
-[D16](decisions/0016-platform-engines-get-their-own-crates-outside-the-core.md).
+Design: [D2](../../adr/0002-engine-agnostic-uibackend-trait.md),
+[D10](../../adr/0010-fixture-backend-is-mandatory-not-optional.md),
+[D16](../../adr/0016-platform-engines-get-their-own-crates-outside-the-core.md).
 
 ### Pipeline stage crates
 
@@ -117,8 +117,8 @@ Design: [D2](decisions/0002-engine-agnostic-uibackend-trait.md),
 | `crates/ui-introspection-role/src/lib.rs` | Shared role vocabulary |
 | `crates/ui-introspection-error/src/lib.rs` | Shared typed error enum |
 
-Design: [D7](decisions/0007-typed-errors-never-empty-results.md),
-[D23](decisions/0023-introspectionerror-lives-in-a-shared-leaf-crate.md).
+Design: [D7](../../adr/0007-typed-errors-never-empty-results.md),
+[D23](../../adr/0023-introspectionerror-lives-in-a-shared-leaf-crate.md).
 
 ### Transport and MCP
 
@@ -133,16 +133,16 @@ Design: [D7](decisions/0007-typed-errors-never-empty-results.md),
 | `crates/mcp-host/src/policy.rs` | Tool allow-list policy |
 | `crates/mcp-host/src/gateway.rs` | Aggregated socket server |
 
-Design: [D22](decisions/0022-model-facing-mcp-server-uses-rmcp.md),
-[D17](decisions/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md).
+Design: [D22](../../adr/0022-model-facing-mcp-server-uses-rmcp.md),
+[D17](../../adr/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md).
 
 ---
 
 ## Desktop UI (`crates/desktop-ui`)
 
 The crate is its own workspace; see
-[D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md). Its contracts
-are in [`ui.md`](ui.md).
+[D39](../../adr/0039-the-desktop-ui-is-its-own-cargo-workspace.md). Its contracts
+are in [`desktop-ui.md`](../../features/desktop-ui.md).
 
 | File | Purpose |
 |---|---|
@@ -205,7 +205,7 @@ are in [`ui.md`](ui.md).
 | `crates/desktop-ui/web/render.test.mjs` | Answer accumulation, activity cap and order, consent cards, key actions, chat state transitions, sessions and migration, history persistence, Markdown parsing, resize window config, sidebar/composer layout |
 | `tests/release_automation.rs` | `release.toml` is well formed, the sync script stamps every manifest, Tauri bundles carry the sibling binaries, the release workflow stays wired to the metadata and gated on both CI workflows, and the retired UI paths stay gone |
 
-The test procedure is [`testing.md`](testing.md).
+The test procedure is [`testing.md`](../../development/testing.md).
 
 ---
 
@@ -219,7 +219,7 @@ The test procedure is [`testing.md`](testing.md).
 | `crates/desktop-ui/tauri.conf.json` | Tauri bundle targets and the files mapped into deb, rpm, and AppImage |
 | `.github/workflows/release.yml` | Runs the CI workflows, then builds the root binaries, the Tauri bundles, and the archives |
 
-The release contract is [`release.md`](release.md).
+The release contract is [`release.md`](../../operations/release.md).
 
 ---
 
@@ -233,4 +233,4 @@ The release contract is [`release.md`](release.md).
 | `.github/workflows/rust.yml` | Root workspace test and advisory lint |
 | `.github/workflows/desktop-ui.yml` | Desktop UI system dependencies, Rust tests, renderer tests, lint, and tree check |
 
-The stack and versions are listed only in [`stack.md`](stack.md).
+The stack and versions are listed only in [`technology-stack.md`](../../architecture/technology-stack.md).
