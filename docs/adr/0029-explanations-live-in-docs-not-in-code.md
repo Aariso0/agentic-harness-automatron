@@ -19,7 +19,7 @@ other authors and functional directives in place.
 ## Decision
 
 Explanatory comments and Rustdoc are not written in source files. Their content
-belongs in `docs/`, primarily [`../code-map.md`](../code-map.md) for file
+belongs in `docs/`, primarily [`../code-map.md`](../agent-docs/reference/code-map.md) for file
 purpose and the decision records for rationale.
 
 Functional exceptions remain: shebangs, encoding and pragma lines, license
@@ -41,7 +41,7 @@ Rustdoc on every public item, which directly contradicts this rule.
 
 ## Consequences
 
-- A reader learns file purpose from [`../code-map.md`](../code-map.md) and
+- A reader learns file purpose from [`../code-map.md`](../agent-docs/reference/code-map.md) and
   rationale from the decision records.
 - Public Rust items in `crates/mcp-host` no longer require Rustdoc.
 - Comments by other authors and functional directives remain in the tree.

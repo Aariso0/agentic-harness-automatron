@@ -128,7 +128,7 @@ crates/agent/
   and `model-status` for the desktop UI.
 - **Interim owner:** `crates/agent` does not exist yet, so the desktop UI holds
   the keyring entry and makes the provider call itself
-  ([D43](../docs/decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)).
+  ([D43](../docs/adr/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)).
   The entry coordinates and the no-plaintext rule are unchanged, so this moves
   into the planner when the crate lands.
 

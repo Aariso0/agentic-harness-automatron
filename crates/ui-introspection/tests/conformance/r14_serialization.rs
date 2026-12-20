@@ -3,7 +3,7 @@
 //! - R14.1 Minified JSON, short keys, no whitespace.
 //! - R14.2 Flat array with an id graph. Not nested subtrees.
 //! - R14.3 A pruned tree serializes under 100 KB on a typical desktop.
-//! - R14.4 The wire schema is documented in `docs/schema.md` and generated from
+//! - R14.4 The wire schema is documented in `docs/api/schema.md` and generated from
 //!   the source types, so it cannot drift.
 //!
 //! Why it matters:
@@ -14,11 +14,11 @@
 //! a typical desktop well under the size ceiling, so the caller can afford to
 //! perceive the whole screen rather than guess at regions.
 //!
-//! Spec: docs/requirements.md § R14; docs/schema.md
+//! Spec: docs/requirements.md § R14; docs/api/schema.md
 //!
 //! Note on R14.4: a `gen-schema` binary does not exist yet (deferred; tracked as
 //! a follow-up). This file asserts the *shape* the schema documents, so drift
-//! between `docs/schema.md` and the source types fails the suite even while the
+//! between `docs/api/schema.md` and the source types fails the suite even while the
 //! generator is outstanding.
 
 use ui_introspection::*;

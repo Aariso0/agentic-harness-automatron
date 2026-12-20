@@ -2,7 +2,7 @@
 
 The verified state of the tree and the work that remains open. This page is
 updated when the state changes; it is not a change log. Chronology is in
-[`history.md`](history.md), and the contracts are in
+[`history.md`](agent-docs/investigations/history.md), and the contracts are in
 [`README.md`](README.md).
 
 ---
@@ -25,12 +25,12 @@ updated when the state changes; it is not a change log. Chronology is in
 `cargo test --workspace --all-targets --locked` reported 193 passed and 0 failed
 on 2026-12-18. The desktop UI adds 67 Rust tests (63 unit, one ignored, plus 4
 integration) and 35 renderer tests; the command is in
-[`testing.md`](testing.md). The provider HTTP path is tested against a local
+[`testing.md`](development/testing.md). The provider HTTP path is tested against a local
 mock OpenAI-compatible server; the four-state screenshot check is manual or
 headless, not part of the gate. The release workflow ran the full
 suites and published `v0.1.0` on 2026-12-10, before the UI replacement. Bumping
 `release.toml` to `0.1.1` has not been released yet. The
-packaging contract is in [`release.md`](release.md).
+packaging contract is in [`release.md`](operations/release.md).
 
 ---
 
@@ -51,7 +51,7 @@ packaging contract is in [`release.md`](release.md).
    error code.
 9. Build the file, shell, memory, voice, and system-utility MCP servers.
 10. Build the signed package repository and systemd user units. The unsigned
-    0.1.0 artifacts are in [`release.md`](release.md).
+    0.1.0 artifacts are in [`release.md`](operations/release.md).
 
 ---
 
@@ -61,13 +61,13 @@ These are unresolved and make the documents that depend on them provisional.
 
 | # | Question | Documents affected |
 |---|---|---|
-| 1 | Which extraction engine? | [`schema.md`](schema.md) §6 (`NodeId` shape), [`dependencies.md`](dependencies.md) §4 |
+| 1 | Which extraction engine? | [`schema.md`](api/schema.md) §6 (`NodeId` shape), [`dependencies.md`](development/dependencies.md) §4 |
 | 2 | Latency budget per call | Root README performance table |
-| 3 | Hidden versus collapsed elements | [`schema.md`](schema.md) §5 (`v` field semantics) |
-| 4 | Change subscriptions | [`protocol.md`](protocol.md) — no subscription method yet |
-| 5 | Untrusted-content marking | [`schema.md`](schema.md) §7 — the `u` field is a proposal |
+| 3 | Hidden versus collapsed elements | [`schema.md`](api/schema.md) §5 (`v` field semantics) |
+| 4 | Change subscriptions | [`protocol.md`](api/protocol.md) — no subscription method yet |
+| 5 | Untrusted-content marking | [`schema.md`](api/schema.md) §7 — the `u` field is a proposal |
 | 6 | Chromium and Electron coverage | [`requirements.md`](requirements.md) R3.4 assumes it holds |
-| 7 | Sensitive values in snapshots | [D14](decisions/0014-untrusted-text-includes-secrets.md) — proposed |
+| 7 | Sensitive values in snapshots | [D14](adr/0014-untrusted-text-includes-secrets.md) — proposed |
 
 ---
 
@@ -80,7 +80,7 @@ These are unresolved and make the documents that depend on them provisional.
   --all-targets --locked` is the blocking gate. The desktop UI is formatted and
   linted with `-D warnings` by its own test script.
 - The desktop UI needs the WebKitGTK ABI, GTK, and a tray host at run time; the
-  versions are in [`stack.md`](stack.md). Without a StatusNotifier/AppIndicator
+  versions are in [`technology-stack.md`](architecture/technology-stack.md). Without a StatusNotifier/AppIndicator
   host the palette runs but cannot be summoned from a tray.
 - A saved provider key needs a running Secret Service collection; otherwise the
   key is session-only. The provider HTTP path is tested against a local mock
@@ -93,4 +93,4 @@ These are unresolved and make the documents that depend on them provisional.
   changes (after the crates have been fetched into the local Cargo registry).
 - The absolute permission floor is measured against `rullama-permission`
   0.12.0. Do not bump it without re-measuring. See
-  [D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).
+  [D26](adr/0026-security-critical-dependency-versions-are-measured-pins.md).

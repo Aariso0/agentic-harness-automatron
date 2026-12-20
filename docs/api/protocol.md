@@ -3,8 +3,8 @@
 The contract between the harness daemon (`automatron-harness`) and any client:
 the desktop UI (`automatron-ui`), the MCP server (`automatron-mcp`), or a
 debugging tool. The payload types live in
-[`crates/harness-ipc`](../crates/harness-ipc/src/lib.rs); the envelope lives in
-[`src/ipc/protocol.rs`](../src/ipc/protocol.rs). Change a type and both ends must
+[`crates/harness-ipc`](../../crates/harness-ipc/src/lib.rs); the envelope lives in
+[`src/ipc/protocol.rs`](../../src/ipc/protocol.rs). Change a type and both ends must
 compile.
 
 This document describes the **daemon** channel. The model-facing MCP surface is
@@ -45,7 +45,7 @@ loop stops on SIGINT or a listener failure.
 The desktop UI probes its candidates in this order: explicit `--socket`, then
 `AUTOMATRON_HARNESS_SOCKET`, then `$XDG_RUNTIME_DIR/automatron/ui.sock`, then the
 development default. It spawns the sibling harness only when none is live. The
-full contract is in [`ui.md`](ui.md).
+full contract is in [`desktop-ui.md`](../features/desktop-ui.md).
 
 ---
 

@@ -127,7 +127,7 @@ except the model CDN and the distro mirror.
   `crates/desktop-ui` for deb, rpm, and AppImage. It stages `tar.gz` and `zip`
   archives from the same three binaries, the permission baseline, and the
   licences. It contains `automatron-ui`, not an agent desktop. See
-  [`../docs/release.md`](../docs/release.md) and
+  [`../docs/operations/release.md`](../docs/operations/release.md) and
   See decision record 0040.
   The signed repository, user units, udev rule, and clean-VM proof described on
   this card are still open.

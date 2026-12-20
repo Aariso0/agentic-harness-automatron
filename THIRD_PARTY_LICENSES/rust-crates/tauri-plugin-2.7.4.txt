@@ -12,4 +12,4 @@ authors file the crate does ship.
 
 ===== MIT (elected; text not shipped by crate) =====
 The crate did not ship this license text. See the project election
-recorded in THIRD_PARTY_LICENSES/README.md and docs/dependencies.md.
+recorded in THIRD_PARTY_LICENSES/README.md and docs/development/dependencies.md.

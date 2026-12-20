@@ -30,7 +30,7 @@ Ensures that failures (e.g., backend timeouts, permission denials) are never rep
 # Excluded
 - Does not handle logging or telemetry (left to the server/CLI shells).
 - Does not provide recovery logic (only reports the failure).
-- Does not define the wire JSON shape. `docs/protocol.md` §6 fixes the codes; the
+- Does not define the wire JSON shape. `docs/api/protocol.md` §6 fixes the codes; the
   transport shell assembles `{code,message,retryable,detail}` from the `code()`
   and `retryable()` accessors. The shared crate stays free of `serde`.
 
@@ -46,7 +46,7 @@ Ensures that failures (e.g., backend timeouts, permission denials) are never rep
     - `InvalidArgument`: A well-formed parameter of the wrong value.
     - `Internal`: Opaque wrapper for unexpected 3rd-party errors.
 - **Accessors:** `code() -> &'static str` and `retryable() -> bool`, matching the
-  `docs/protocol.md` §6 table exactly. Nine codes.
+  `docs/api/protocol.md` §6 table exactly. Nine codes.
 - **Conversions:** `backend-trait` maps its `NodeError` into `IntrospectionError`;
   the core maps `AddressError`, `UnknownRoleError`, and `EncodeError` into it
   (all via `Internal`, preserving detail).

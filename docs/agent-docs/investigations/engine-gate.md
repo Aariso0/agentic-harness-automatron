@@ -41,14 +41,14 @@ all three platforms with CSS-like locators.
 | Ships **action verbs** (`press`, `focus`, `blur`, `toggle`, `expand`, `collapse`, `select`, `set_value`, `type_text`, `increment`, `decrement`, `show_menu`) on the same locator handle used for reads | A read-only backend must **actively withhold** them. Leaking them puts input injection inside the one component with no permission gate and no emergency stop. |
 | `default = ["cli"]` ships a CLI binary | A library consumer wants `default-features = false`. |
 | **MSRV 1.88**, 0.x versioning (0.15 → 0.16 is breaking), ~28 releases in ~6 months, single publisher | Must be pinned with `=`. "Latest" is a build-time accident waiting to happen. |
-| MIT at every published version | No licence blocker; distribution model recorded as source-available commercial ([`dependencies.md`](dependencies.md) §2), under which MIT is acceptable. |
+| MIT at every published version | No licence blocker; distribution model recorded as source-available commercial ([`dependencies.md`](../../development/dependencies.md) §2), under which MIT is acceptable. |
 
 **None of this is a verdict.** It is the input to the spike.
 
 ### Measured alongside it: AT-SPI2 directly
 
 A Linux prototype now exists in-tree:
-[`crates/backend-linux`](../crates/backend-linux/CONTEXT.md),
+[`crates/backend-linux`](../../../crates/backend-linux/CONTEXT.md),
 walking the accessibility bus with `atspi 0.30.0`. Measured **2026-10-02**:
 
 | Observation | Consequence |
@@ -101,7 +101,7 @@ performance table. Measure on a real desktop or the table is fiction.
 Does it expose anything resembling a **subscription** — a change feed, a focus
 event, a tree-mutation signal? Or is polling the only option?
 
-This decides [open question 4](../README.md#open-questions), and it decides
+This decides [open question 4](../../status.md#open-questions), and it decides
 whether `revision` is a change counter or merely a build counter.
 
 ### Q5 — Role coverage

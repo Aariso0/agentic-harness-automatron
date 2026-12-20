@@ -44,7 +44,7 @@ the tool list, a whole-tree read, a selector hit, a malformed-selector
 manifests, that the launcher resolves the `AppRun` symlink and seeds the data
 directory, and that the release workflow stays triggered by `release.toml`,
 names every artifact, and runs both CI workflows before releasing. The release
-contract is in [`release.md`](release.md).
+contract is in [`release.md`](../operations/release.md).
 
 Conformance coverage lives in `crates/ui-introspection/tests/conformance/`;
 `CONTEXT.md` there is the status map.
@@ -89,7 +89,7 @@ missing session, not a code defect.
 
 The UI tests do not open a webview and do not need a daemon. They use a fake
 Unix-socket peer for the round trip and pure functions for state, consent, and
-the renderer. The contracts they prove are in [`ui.md`](ui.md).
+the renderer. The contracts they prove are in [`desktop-ui.md`](../features/desktop-ui.md).
 
 ### The four visual states, checked by a bot
 
@@ -259,9 +259,9 @@ print(call("3", {"method": "find_element", "query": "button[name='Save']"}))
 
 The daemon sends `{"type":"state_change","state":"Idle"}` to every client on
 connect. Do not assume the first line is the answer; skip messages without your
-`id`. `docs/protocol.md` §3 and §10 state the same rule.
+`id`. `docs/api/protocol.md` §3 and §10 state the same rule.
 
-The wire shapes are in `docs/schema.md`; tree nodes are flat and use one-letter
+The wire shapes are in `docs/api/schema.md`; tree nodes are flat and use one-letter
 keys (`i` id, `r` role, `n` name, `b` bounds, `k` children, `s` state, `v`
 visible, `u` untrusted).
 
@@ -463,4 +463,4 @@ token; tool arguments arrive as a JSON string; tool messages carry
 No action tools on the daemon's read-only `UiRequest` channel. Mutations are
 gateway tools (`ui.act`) routed through `ui-action` and the gate. No daemon
 spawning from the adapter, no model-chosen walk budget. See
-`modules/ui-introspection/mcp.md` and `docs/decisions/` D1.
+`modules/ui-introspection/mcp.md` and `docs/adr/` D1.

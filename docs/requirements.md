@@ -203,7 +203,7 @@ actions against disabled or unchecked elements. Every OS-reported property is
 - **R14.1** Minified JSON, short keys, no whitespace.
 - **R14.2** Flat array with an id graph. Not nested subtrees.
 - **R14.3** A pruned tree serializes under 100 KB on a typical desktop.
-- **R14.4** The wire schema is documented in `docs/schema.md` and generated from
+- **R14.4** The wire schema is documented in `docs/api/schema.md` and generated from
   the source types, so it cannot drift.
 
 ---
@@ -286,7 +286,7 @@ actions against disabled or unchecked elements. Every OS-reported property is
 
 > **Never delete or weaken a test to make the suite pass.** A removed assertion
 > is a finding, not a fix. If a test is wrong, fix the test and record why in
-> `docs/decisions/`.
+> `docs/adr/`.
 
 ---
 

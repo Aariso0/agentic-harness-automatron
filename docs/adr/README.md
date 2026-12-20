@@ -1,6 +1,11 @@
-# Decision records
+# Architecture Decision Records
 
 One file per durable decision, in the format required by the project rules.
+
+Accepted records are historical: do not rewrite a decision when the system
+changes. Add a new numbered record and mark the old one superseded.
+
+Statuses are recorded in each file and in the index below.
 
 | # | Decision | Status |
 |---|---|---|

@@ -15,9 +15,9 @@ coordination. It was also never committed, so it did not survive a clone.
 Durable project memory lives in `docs/`:
 
 - decisions in [`decisions/`](README.md),
-- chronology in [`../history.md`](../history.md),
+- chronology in [`../history.md`](../agent-docs/investigations/history.md),
 - current state and open work in [`../status.md`](../status.md),
-- file purposes in [`../code-map.md`](../code-map.md).
+- file purposes in [`../code-map.md`](../agent-docs/reference/code-map.md).
 
 The separate working-notes folder is summarized into those pages and removed.
 Transient coordination does not need a persistent store.

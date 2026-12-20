@@ -9,7 +9,7 @@ stop. It replaces the retired desktop client and is built clean-room under
 The crate is a Rust and Tauri application. The window is a plain HTML, CSS, and
 ES-module webview with no Node build step, bundler, or npm dependency. Node's
 built-in test runner executes the renderer tests only. Versions are in
-[`stack.md`](stack.md).
+[`technology-stack.md`](../architecture/technology-stack.md).
 
 ---
 
@@ -44,11 +44,11 @@ aligned scrollable conversation/empty state, and a rounded bottom composer. The
 sidebar can collapse behind the top-bar toggle. The palette fills the window and
 the workspace is the vertical scroll container, which keeps the composer at the
 bottom while a long conversation scrolls inside the panel.
-[D42](decisions/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md)
+[D42](../adr/0042-the-palette-stays-open-on-focus-loss-and-is-opaque-without-window-blur.md)
 records why the palette stays open and opaque;
-[D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md)
+[D44](../adr/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md)
 records the resize handles, local history, and Markdown rendering;
-[D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md)
+[D45](../adr/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md)
 records the sessions model, migration, and Claude-style layout.
 
 ---
@@ -81,7 +81,7 @@ The renderer receives `harness://status` with `{state, label, detail, tone}` and
 
 ## Wire contract
 
-The client speaks the daemon envelope in [`protocol.md`](protocol.md) §1. It
+The client speaks the daemon envelope in [`protocol.md`](../api/protocol.md) §1. It
 decodes `state_change`, `response_chunk`, `response_complete`, `transcript`,
 `tool_event`, `consent_request`, `error`, `session_terminated`, and `pong`; an
 unknown `type` is ignored and a malformed line is reported locally and skipped.
@@ -159,7 +159,7 @@ of 250 ms to 5 s.
 - **Errors.** A failed action shows a floating notice above the composer for
   0.5 s, then it hides and clears itself. The notice is not part of the
   persistent renderer model, so a re-render cannot bring a fixed error back; a
-  later success clears it immediately. [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md)
+  later success clears it immediately. [D46](../adr/0046-errors-expire-and-the-active-session-survives-launch.md)
   records the expiry and restore behavior.
 - **Answer and history.** Chunks accumulate into one answer. The prompt and reply
   are appended to the active session's conversation history. The workspace is
@@ -206,7 +206,7 @@ settings are held in memory for the session only, and the pane says so instead o
 claiming a save. Clear deletes the keyring entry and returns the UI to local
 demo mode. The view passed to the renderer (`LlmSettingsView`) carries
 `has_key`/`configured`/`persisted` and never the key itself, so no key can reach
-the webview, an event payload, or a log line. [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)
+the webview, an event payload, or a log line. [D43](../adr/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md)
 records why the UI process owns this rather than the harness.
 
 With a configured provider, Enter on a prompt is a provider request instead of
@@ -281,7 +281,7 @@ A fresh clone needs the webview and tray libraries before the palette can
 build: `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`,
 `librsvg2-dev`, `libgtk-3-dev`, `libxdo-dev`, and `libssl-dev` on
 Debian/Ubuntu, plus `build-essential` and `pkg-config`. Versions are in
-[`stack.md`](stack.md).
+[`technology-stack.md`](../architecture/technology-stack.md).
 
 Build the harness first:
 
@@ -320,7 +320,7 @@ sh crates/desktop-ui/scripts/test.sh
 That runs `cargo test --locked --all-targets`, `node --test web/render.test.mjs`,
 `cargo fmt --all --check`, `cargo clippy --all-targets --locked -- -D warnings`,
 and `scripts/check-tree.sh`. The repository-level test command adds the root
-workspace suite; see [`testing.md`](testing.md).
+workspace suite; see [`testing.md`](../development/testing.md).
 
 `scripts/capture.sh [output.png]` builds the palette, toggles it, and captures
 the screen with `grim` (Wayland) or `gnome-screenshot` (X11). It is a manual
@@ -328,7 +328,7 @@ visual check, not part of the gate.
 
 `scripts/states.sh` runs headless Chrome against the renderer with a mock Tauri
 bridge and checks red Idle, blue Working, grey Stopped, and grey Offline from the
-painted pixels; see [`testing.md`](testing.md) for the report and the reviewer
+painted pixels; see [`testing.md`](../development/testing.md) for the report and the reviewer
 prompt.
 
 ---
@@ -351,11 +351,11 @@ prompt.
 - Tray availability depends on a StatusNotifier/AppIndicator host. Without one
   the palette still runs, but summoning is limited to launching the binary again
   or `--toggle`.
-- The decision records are [D38](decisions/0038-the-desktop-client-is-a-clean-room-tauri-palette.md),
-  [D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md),
+- The decision records are [D38](../adr/0038-the-desktop-client-is-a-clean-room-tauri-palette.md),
+  [D39](../adr/0039-the-desktop-ui-is-its-own-cargo-workspace.md),
   decision record 0040,
-  [D43](decisions/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md),
-  [D44](decisions/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md),
-  [D45](decisions/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md),
+  [D43](../adr/0043-the-desktop-ui-holds-the-provider-key-in-the-keyring-and-calls-the-provider.md),
+  [D44](../adr/0044-the-palette-resizes-and-keeps-local-history-and-markdown.md),
+  [D45](../adr/0045-the-palette-adds-a-sessions-sidebar-and-bottom-composer.md),
   and
-  [D46](decisions/0046-errors-expire-and-the-active-session-survives-launch.md).
+  [D46](../adr/0046-errors-expire-and-the-active-session-survives-launch.md).

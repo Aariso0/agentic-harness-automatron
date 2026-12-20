@@ -26,7 +26,7 @@ change. Other documents link here rather than restating versions.
 The root Rust MSRV, the desktop UI MSRV, and the installed toolchain are
 different facts: each crate must build on its own minimum, and the local
 toolchain is `1.100.1`. The desktop UI is its own workspace; see
-[D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md).
+[D39](../adr/0039-the-desktop-ui-is-its-own-cargo-workspace.md).
 
 ---
 
@@ -54,11 +54,11 @@ bundler, and no Node dependency for the shipped application.
 | System libraries | `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, GTK 3 | Build and runtime for the desktop UI |
 
 The product name and version are in the root `release.toml`, not a stack entry.
-The release contract is in [`release.md`](release.md) and
-[D33](decisions/0033-release-metadata-lives-in-release-toml.md).
+The release contract is in [`release.md`](../operations/release.md) and
+[D33](../adr/0033-release-metadata-lives-in-release-toml.md).
 
 Dependabot policy is recorded in
-[D30](decisions/0030-dependabot-manages-dependency-updates.md).
+[D30](../adr/0030-dependabot-manages-dependency-updates.md).
 
 ---
 
@@ -69,7 +69,7 @@ says otherwise, the version comes from the root `Cargo.lock`. The Tauri rows,
 `tauri-build`, `reqwest`, and `keyring` resolve from
 `crates/desktop-ui/Cargo.lock`. The desktop UI lock
 resolves `serde` 1.0.230 and `serde_json` 1.0.157. Third-party notices are in
-[`../THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md).
+[`../THIRD_PARTY_LICENSES/`](../../THIRD_PARTY_LICENSES/README.md).
 
 | Dependency | Manifest requirement | Resolved | Role |
 |---|---|---|---|
@@ -100,7 +100,7 @@ dependency stays at `1.0.x`; the two majors coexist by design.
 
 `rullama-permission` and `thiserror` are security-critical measured pins, not
 routine dependency updates. See
-[D26](decisions/0026-security-critical-dependency-versions-are-measured-pins.md).
+[D26](../adr/0026-security-critical-dependency-versions-are-measured-pins.md).
 
 ---
 
@@ -124,7 +124,7 @@ routine dependency updates. See
 | `typing-inspection` | `>=0.4.4` |
 
 Python dependency notices are in
-[`../THIRD_PARTY_LICENSES/python-dependencies.md`](../THIRD_PARTY_LICENSES/python-dependencies.md).
+[`../THIRD_PARTY_LICENSES/python-dependencies.md`](../../THIRD_PARTY_LICENSES/python-dependencies.md).
 
 ---
 
@@ -140,7 +140,7 @@ files. The daemon communicates over a Unix domain socket on Unix
 (`/tmp/automatron-harness.sock` by default) or a Windows named pipe
 (`\\.\pipe\automatron-harness`). The desktop UI probes
 `$XDG_RUNTIME_DIR/automatron/ui.sock` before the development default; the full
-order is in [`ui.md`](ui.md).
+order is in [`desktop-ui.md`](../features/desktop-ui.md).
 
 ---
 
@@ -170,5 +170,5 @@ The workspace root is the `fs-permission-gate` package with
 `crates/desktop-ui` (`automatron-ui`) is intentionally outside this workspace: it
 is its own workspace with its own lockfile, because it needs the webview and tray
 libraries that root CI does not install. See
-[D39](decisions/0039-the-desktop-ui-is-its-own-cargo-workspace.md). The UI's
-files and contracts are in [`ui.md`](ui.md).
+[D39](../adr/0039-the-desktop-ui-is-its-own-cargo-workspace.md). The UI's
+files and contracts are in [`desktop-ui.md`](../features/desktop-ui.md).

@@ -53,13 +53,13 @@ than its own node type.
 **The engine gate is still open.** Adopting `atspi` for Linux is not the same
 question as adopting `xa11y` for all three platforms, and this decision does not
 answer it. What changed is that the **hybrid** option in
-[`engine-gate.md`](../engine-gate.md) §5 is no longer hypothetical — one of the two
+[`engine-gate.md`](../agent-docs/investigations/engine-gate.md) §5 is no longer hypothetical — one of the two
 platform backends now has a working, permissively licensed, in-workspace
 implementation to build on.
 
 Measured while writing this (2026-10-02): `atspi 0.30.0` is `Apache-2.0 OR MIT`,
 MSRV 1.77.2, and its full 102-package tree is clear of every non-permissive
-licence. See [`dependencies.md`](../dependencies.md) §3.
+licence. See [`dependencies.md`](../development/dependencies.md) §3.
 
 **What would change our mind.**
 

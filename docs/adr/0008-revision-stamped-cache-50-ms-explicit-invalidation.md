@@ -19,7 +19,7 @@ collapse duplicate calls within a single action.
 
 Long enough to collapse duplicate calls inside one action; short enough that a
 human-speed UI cannot meaningfully diverge. **This has not been measured.**
-It is a starting point to tune against [open question 2](../../README.md#open-questions).
+It is a starting point to tune against [open question 2](../status.md#open-questions).
 
 ## Decision
 

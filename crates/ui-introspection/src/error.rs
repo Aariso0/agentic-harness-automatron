@@ -6,8 +6,8 @@
 //! module re-exports it and adds the conversions from the core's own, more
 //! specific error types.
 //!
-//! See `docs/decisions.md` D7 ("typed errors, never empty results"),
-//! `docs/requirements.md` R5, and `docs/protocol.md` §6 for the wire codes.
+//! See `docs/adr/README.md` D7 ("typed errors, never empty results"),
+//! `docs/requirements.md` R5, and `docs/api/protocol.md` §6 for the wire codes.
 
 pub use ui_introspection_error::IntrospectionError;
 

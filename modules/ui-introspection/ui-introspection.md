@@ -40,7 +40,7 @@ A malformed selector is `InvalidQuery`, never an empty success (R5.1, D7).
 | Concern | Choice | Version | Why |
 |---|---|---|---|
 | Language | Rust | 1.88+ | One implementation across backends; the workspace `rust-version`. |
-| Serialization | `serde` / `serde_json` | 1.0 | Compact wire schema in [`docs/schema.md`](../../docs/schema.md). |
+| Serialization | `serde` / `serde_json` | 1.0 | Compact wire schema in [`docs/api/schema.md`](../../docs/api/schema.md). |
 | Errors | `thiserror` | 1.0.x | Shared typed error vocabulary in `ui-introspection-error`. Pinned to the harness baseline. |
 | Backend seam | `backend-trait` | workspace | Object-safe `UiBackend` + `BoxedBackend`; no FFI in this crate. |
 | Fixture | `backend-fixture` | workspace | The only backend used by CI; deterministic headless tree. |
