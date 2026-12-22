@@ -9,3 +9,5 @@ memory/records.jsonl
 *.png
 *.jpg
 *.jpeg
+
+**/target/

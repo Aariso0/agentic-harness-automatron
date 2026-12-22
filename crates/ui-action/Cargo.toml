@@ -1,0 +1,23 @@
+[package]
+name = "ui-action"
+description = "Safe, named UI actuation: deterministic candidate enumeration (<=32) and revision-checked node actions with virtual-input fallback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+ui-introspection = { workspace = true }
+virtual-input = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
