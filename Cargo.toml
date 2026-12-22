@@ -81,3 +81,7 @@ rmcp = { workspace = true, features = ["client"] }
 [[bin]]
 name = "automatron-harness"
 path = "src/main.rs"
+
+[[bin]]
+name = "fs-mcp-stdio"
+path = "src/bin/fs_mcp_stdio.rs"
