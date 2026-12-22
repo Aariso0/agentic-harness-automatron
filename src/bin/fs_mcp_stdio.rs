@@ -80,7 +80,7 @@ async fn async_main(
     });
     let audit = Arc::new(AuditLoggerSync::new(&audit_path)?);
 
-    // Fail-closed consent handler for standalone stdio mode (no Qt IPC UI attached).
+    // Fail-closed consent handler for standalone stdio mode (no  IPC UI attached).
     let handler = Arc::new(AutomatedConsentHandler::new(false, None));
     let vault = Arc::new(PasswordVault::new(operator_password));
     let gate = Arc::new(FsPermissionGate::new(
