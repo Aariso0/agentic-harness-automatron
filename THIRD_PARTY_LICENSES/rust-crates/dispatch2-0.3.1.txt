@@ -1,0 +1,13 @@
+Crate: dispatch2
+Version: 0.3.1
+License: Zlib OR Apache-2.0 OR MIT
+Repository: https://github.com/madsmtm/objc2
+Authors: Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>
+Source: https://crates.io/crates/dispatch2/0.3.1
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== Zlib OR Apache-2.0 OR MIT (declared; text not shipped by crate) =====
+The crate did not ship this license text.

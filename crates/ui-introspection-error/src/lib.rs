@@ -3,7 +3,7 @@
 //!
 //! One error vocabulary, shared by the core crate and every backend crate, so a
 //! failure is always a distinct, typed value rather than an empty result. See
-//! `docs/decisions.md` D7 ("typed errors, never empty results") and
+//! `docs/adr/README.md` D7 ("typed errors, never empty results") and
 //! `docs/requirements.md` R5.
 //!
 //! # Why a separate crate

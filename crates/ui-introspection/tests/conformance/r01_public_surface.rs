@@ -13,7 +13,7 @@
 //! *whole* crate, so it is asserted by inspecting every `pub fn` in `src/` —
 //! not by testing one function.
 //!
-//! Spec: docs/requirements.md § R1; docs/decisions.md D1
+//! Spec: docs/requirements.md § R1; docs/adr/README.md D1
 
 use std::fs;
 use std::path::Path;

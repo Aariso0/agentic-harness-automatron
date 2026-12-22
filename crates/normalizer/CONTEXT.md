@@ -9,7 +9,7 @@ Different operating systems define completely different accessibility taxonomies
 - **Linux (AT-SPI2):** `"push button"`, `"entry"`, `"frame"`, `"panel"`, etc.
 - **Windows (UI Automation):** `UIA_ButtonControlTypeId`, `UIA_EditControlTypeId`, etc.
 
-The `normalizer` module decouples agent perception from host OS variations by mapping raw roles into canonical `Role` variants defined in `docs/schema.md` §3.
+The `normalizer` module decouples agent perception from host OS variations by mapping raw roles into canonical `Role` variants defined in `docs/api/schema.md` §3.
 
 ## Conformance Rule: Requirement R3 (No Silent Omission)
 

@@ -228,7 +228,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "automatron-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "harness-ipc",
  "rmcp",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "backend-fixture"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "backend-trait",
  "thiserror 1.0.69",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "backend-linux"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "atspi",
  "serde",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "backend-trait"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 1.0.69",
  "ui-introspection-error",
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "fs-permission-gate"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "automatron-mcp",
@@ -742,7 +742,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "harness-ipc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -907,7 +907,7 @@ checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
 
 [[package]]
 name = "mcp-host"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "harness-ipc",
  "rmcp",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "node-arena"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "normalizer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "node-arena",
  "serde",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "query-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "backend-fixture",
  "backend-trait",
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "tree-pruner"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "backend-fixture",
  "backend-trait",
@@ -1729,7 +1729,7 @@ dependencies = [
 
 [[package]]
 name = "tree-walker"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "backend-fixture",
  "backend-trait",
@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "ui-introspection"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "backend-fixture",
  "backend-trait",
@@ -1772,14 +1772,14 @@ dependencies = [
 
 [[package]]
 name = "ui-introspection-error"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "ui-introspection-role"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",

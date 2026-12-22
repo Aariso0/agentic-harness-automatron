@@ -19,6 +19,25 @@ updates:
         update-types:
           - "patch"
 
+  - package-ecosystem: "cargo"
+    directory: "/crates/desktop-ui"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "cargo"
+      include: "scope"
+    groups:
+      desktop-ui-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+
   - package-ecosystem: "pip"
     directory: "/Virtual_Input"
     schedule:

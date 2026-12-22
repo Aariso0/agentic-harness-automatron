@@ -1,0 +1,13 @@
+Crate: objc2-encode
+Version: 4.1.0
+License: MIT
+Repository: https://github.com/madsmtm/objc2
+Authors: Mads Marquart <mads@marquart.dk>
+Source: https://crates.io/crates/objc2-encode/4.1.0
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== MIT (declared; text not shipped by crate) =====
+The crate did not ship this license text.

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Automatron",
+  "mainBinaryName": "automatron-ui",
+  "identifier": "io.github.Aariso0.Automatron",
+  "build": {
+    "frontendDist": "web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "palette",
+        "title": "Automatron",
+        "width": 680,
+        "height": 520,
+        "minWidth": 420,
+        "minHeight": 320,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "center": true,
+        "focus": true,
+        "shadow": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "category": "Utility",
+    "shortDescription": "Permission-gated desktop automation",
+    "longDescription": "Automatron runs desktop automation tasks behind an operator consent gate. The palette shows the agent state and the tray icon stays visible while the harness runs.",
+    "licenseFile": "../../LICENSE",
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/bin/automatron-harness": "../../target/release/automatron-harness",
+          "/usr/bin/automatron-mcp": "../../target/release/automatron-mcp",
+          "/usr/share/automatron/config/permissions.json": "../../config/permissions.json",
+          "/usr/share/licenses/automatron/LICENSE": "../../LICENSE"
+        }
+      },
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libayatana-appindicator3-1",
+          "libgtk-3-0"
+        ],
+        "files": {
+          "/usr/bin/automatron-harness": "../../target/release/automatron-harness",
+          "/usr/bin/automatron-mcp": "../../target/release/automatron-mcp",
+          "/usr/share/automatron/config/permissions.json": "../../config/permissions.json",
+          "/usr/share/licenses/automatron/LICENSE": "../../LICENSE"
+        }
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "gtk3"],
+        "files": {
+          "/usr/bin/automatron-harness": "../../target/release/automatron-harness",
+          "/usr/bin/automatron-mcp": "../../target/release/automatron-mcp",
+          "/usr/share/automatron/config/permissions.json": "../../config/permissions.json",
+          "/usr/share/licenses/automatron/LICENSE": "../../LICENSE"
+        }
+      }
+    }
+  }
+}

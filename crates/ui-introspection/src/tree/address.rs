@@ -1,4 +1,4 @@
-//! Node identity synthesis and checkpoint verification matching `docs/schema.md` §6.
+//! Node identity synthesis and checkpoint verification matching `docs/api/schema.md` §6.
 //!
 //! Provides [`StructuralPath`], [`ContentHash`], [`NodeId`], and [`Addresser`].
 //! All content hashing uses strictly the Rust standard library `DefaultHasher`.
