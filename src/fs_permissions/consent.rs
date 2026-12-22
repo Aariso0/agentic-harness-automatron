@@ -74,7 +74,8 @@ impl PasswordVault {
         password: impl Into<String>,
     ) -> Self {
         let prefix = path_prefix.into().replace('\\', "/");
-        self.path_passwords.insert(prefix.trim_end_matches('/').to_string(), password.into());
+        self.path_passwords
+            .insert(prefix.trim_end_matches('/').to_string(), password.into());
         self
     }
 
@@ -258,13 +259,11 @@ impl ConsentHandler for AutomatedConsentHandler {
             request_id: req_id,
             approved: true,
             scope_expansion: ScopeExpansion::Session,
-            operator_notes: Some(
-                if credential_gate {
-                    "Auto-approved: credential presented for Credential Gate validation".into()
-                } else {
-                    "Auto-approved by policy handler".into()
-                },
-            ),
+            operator_notes: Some(if credential_gate {
+                "Auto-approved: credential presented for Credential Gate validation".into()
+            } else {
+                "Auto-approved by policy handler".into()
+            }),
             password_provided: if credential_gate {
                 self.presented_credential.clone()
             } else {
@@ -283,8 +282,7 @@ mod tests {
     use super::*;
 
     fn vault() -> PasswordVault {
-        PasswordVault::new(Some("root-pw".into()))
-            .with_path_password("/vault/private", "vault-pw")
+        PasswordVault::new(Some("root-pw".into())).with_path_password("/vault/private", "vault-pw")
     }
 
     #[test]

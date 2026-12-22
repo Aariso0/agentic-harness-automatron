@@ -4,15 +4,18 @@
 //! (General Consent Gate and Credential Gate), deny-override precedence logic,
 //! asynchronous operator consent bridges, and synchronous durable audit logging.
 
+pub mod fs_mcp;
 pub mod fs_permissions;
 pub mod ipc;
 pub mod memory;
 
+pub use fs_mcp::FsExecMcp;
 pub use fs_permissions::{
-    AllowCheckResult, AllowList, AllowListConfig, AuditLoggerSync, AuditRecord,
-    AutomatedConsentHandler, ChannelConsentBridge, ConsentError, ConsentHandler, ConsentRequest,
-    ConsentResponse, CredentialGrant, DecisionOutcome, FsPermissionGate, PasswordVault,
-    PathOperation, PermissionDecision, ScopeExpansion, SecretManager, is_credential_material,
+    is_credential_material, AllowCheckResult, AllowList, AllowListConfig, AuditLoggerSync,
+    AuditRecord, AutomatedConsentHandler, ChannelConsentBridge, ConsentError, ConsentHandler,
+    ConsentRequest, ConsentResponse, CredentialGrant, DecisionOutcome, FsGateAdapter,
+    FsPermissionGate, PasswordVault, PathOperation, PermissionDecision, ScopeExpansion,
+    SecretManager,
 };
 
 pub use memory::{
