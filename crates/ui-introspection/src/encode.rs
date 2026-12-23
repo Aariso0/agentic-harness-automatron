@@ -2,7 +2,7 @@
 //!
 //! Converts an addressed, pruned [`TreeNode`] hierarchy into the flat,
 //! id-addressed wire payload ([`UITreeNode`]) and serializes it as minified
-//! JSON. See `docs/requirements.md` § R14 and `docs/schema.md` for the normative
+//! JSON. See `docs/requirements.md` § R14 and `docs/api/schema.md` for the normative
 //! wire contract.
 //!
 //! # Why the wire shape is what it is (R14.2)
@@ -30,12 +30,12 @@
 //!
 //! # State emission
 //!
-//! `docs/schema.md` §4 is normative: **all five [`NodeState`](crate::NodeState)
+//! `docs/api/schema.md` §4 is normative: **all five [`NodeState`](crate::NodeState)
 //! keys are always present**, and absent-key-means-default is explicitly *not* a
 //! rule. The encoder module blueprint once proposed omitting state fields that
 //! equal a role default; that idea is superseded — it contradicts the schema and
 //! R2.4's tri-state rule, where `None` and `Some(false)` are different facts.
-//! See `docs/decisions.md` and the R14 conformance test.
+//! See `docs/adr/README.md` and the R14 conformance test.
 
 use serde_json::Error as JsonError;
 use thiserror::Error;

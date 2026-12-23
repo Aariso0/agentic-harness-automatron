@@ -1,4 +1,4 @@
-//! Unified `Role` enum matching `docs/schema.md` §3.
+//! Unified `Role` enum matching `docs/api/schema.md` §3.
 //!
 //! A closed vocabulary of 35 normalized UI roles. Every host platform
 //! accessibility role maps into one of these variants.

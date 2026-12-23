@@ -99,7 +99,7 @@ crates/voice/
   word plays feels broken; per-sentence streaming fixes the perceived latency.
 
 # Connections
-- **Consumes:** `audio-frame` from the Qt UI over the media socket;
+- **Consumes:** `audio-frame` from the desktop UI over the media socket;
   `permission-decision` for `voice.transcribe` and `voice.speak`.
 - **Produces:** `voice-transcription-text` to `agent`; `audio-frame` playback
   to the UI; `tool-event` to the transcript.

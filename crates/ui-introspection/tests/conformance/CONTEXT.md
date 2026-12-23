@@ -37,7 +37,7 @@ breaks all three silently.
 
 **R18 is a build-time check, not a unit test.** It reads the manifests and asserts
 every direct dependency has a row in
-[`docs/dependencies.md`](../../../../docs/dependencies.md) §3. That is how the
+[`docs/development/dependencies.md`](../../../../docs/development/dependencies.md) §3. That is how the
 licence-audit policy stops being a policy and becomes a fact.
 
 ---
@@ -100,7 +100,7 @@ Three habits:
 > **Never delete or weaken a test to make the suite pass.**
 
 A removed assertion is a finding, not a fix. If a test is wrong, **fix the test**
-and record why in [`docs/decisions/`](../../../../docs/decisions/).
+and record why in [`docs/adr/`](../../../../docs/adr/).
 
 The same applies to a requirement: if one turns out to be wrong, change the
 requirement and note it. Do not leave the code and the spec disagreeing quietly.

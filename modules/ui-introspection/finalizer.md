@@ -40,14 +40,14 @@ both.
 1. **`docs/requirements.md`** — the numbered contract every conformance test
    maps to. § "The four gaps" below is the work list that defined the
    finalizer's real job.
-2. **`docs/decisions/`** (D1–D16) — the binding choices, including D1
+2. **`docs/adr/`** (D1–D16) — the binding choices, including D1
    read-only, D7 typed error, and D9 no I/O.
-3. **`docs/protocol.md` and `docs/schema.md`** — the wire contract the harness
+3. **`docs/api/protocol.md` and `docs/api/schema.md`** — the wire contract the harness
    README already promises.
 4. **`PLAN.md`** — outstanding harness work; keep it current as you go.
 
 **Precedence, highest first:** the user's instruction → the verified code →
-`docs/decisions/` → the module cards.
+`docs/adr/` → the module cards.
 
 **This card was rewritten on 2026-10-22.** The previous version described a
 13-row seam inventory written *before* `tree-walker`, `node-arena`,
@@ -192,7 +192,7 @@ anyway.
 | **(B) Path dependency under `src/`** | `src/ui_introspection/` as a path dep of the existing single package | Keeps the harness's build intact; but the harness's package then depends on the ui-introspection crates, and the `[[bin]]` grows a dependency it does not need — and there is nowhere clean to put a second binary |
 
 **If you are the next agent and you disagree with (A)**, add an entry to
-`docs/decisions/` with the reason, and follow it everywhere. But note the
+`docs/adr/` with the reason, and follow it everywhere. But note the
 constraint that settles it: **the MCP server is a separate binary**, and a
 separate binary with its own dependency set is awkward inside a single package
 that also contains the daemon.
@@ -225,20 +225,20 @@ crates/
 | `crates/ui-introspection-server/` | **do not carry it over** | The harness already has `src/ipc/`. Reconcile, do not duplicate |
 | `crates/ui-introspection-cli/` | `crates/ui-introspection-cli/` **or** a `doctor` subcommand on the harness binary | The harness has no CLI crate today |
 | `docs/requirements.md` | `modules/ui-introspection/ui-introspection.md` + `docs/` in the harness | Merge; do not duplicate |
-| `docs/protocol.md`, `docs/schema.md` | harness `docs/` | **These are the wire contract the harness README already promises.** They are the most valuable thing in this repo — do not lose them |
-| `docs/decisions/` (D1–D14), `docs/engine-gate.md` | harness `modules/ui-introspection/ui-introspection.md` §Decisions, or the harness `docs/` | D1 (read-only), D7 (typed error), D9 (no I/O) are **binding** on the harness module |
+| `docs/api/protocol.md`, `docs/api/schema.md` | harness `docs/` | **These are the wire contract the harness README already promises.** They are the most valuable thing in this repo — do not lose them |
+| `docs/adr/` (D1–D14), `docs/agent-docs/investigations/engine-gate.md` | harness `modules/ui-introspection/ui-introspection.md` §Decisions, or the harness `docs/` | D1 (read-only), D7 (typed error), D9 (no I/O) are **binding** on the harness module |
 | `modules/*.md` (15 cards) | the harness's `modules/` — **merge with the existing `modules/ui-introspection/ui-introspection.md`**, do not overwrite it | The existing card says "use xa11y"; that row is superseded |
-| `docs/dependencies.md` (licence audit) | harness `_shared/` or the module card's licence section | The harness is source-available commercial and allows permissive licences, with recorded exceptions |
+| `docs/development/dependencies.md` (licence audit) | harness `_shared/` or the module card's licence section | The harness is source-available commercial and allows permissive licences, with recorded exceptions |
 | `tests/conformance/` | the harness's `tests/` | R5/R6/R11/R14 suites are the harness's proof |
 | Working notes | harness-specific notes stay in the harness; this repo's history stays with the archive | Only the harness copy is live after the move |
 
 ### The one thing that must not be lost
 
-`docs/protocol.md` and `docs/schema.md` define the **exact wire format** the
+`docs/api/protocol.md` and `docs/api/schema.md` define the **exact wire format** the
 harness README §Tool interface already advertises
 (`get_ui_tree(root_id?) -> UITreeNode`, `find_element(query) -> UITreeNode[]`).
 They are generated-from-source in principle (R14.4) but there is **no
-`gen-schema` binary yet** — `docs/schema.md` is hand-maintained today, and
+`gen-schema` binary yet** — `docs/api/schema.md` is hand-maintained today, and
 the R14 conformance test is what guards it against drift. Carry both files
 and the test, and do not let the schema drift during the move.
 
@@ -252,10 +252,10 @@ exercise, and it is the thing the user will check.
 
 | Tool | Params | Returns | Wire source |
 |---|---|---|---|
-| `get_ui_tree` | `root_id?: string`, `include_collapsed?: bool` (default `false`, R8.2) | `UITreeNode` — `{revision, root, coord, nodes[], report}` | `docs/protocol.md` §4 `get_ui_tree` |
-| `find_element` | `query: string` (required), `limit?: number` (default `50`) | `UITreeNode[]` — the matching nodes | `docs/protocol.md` §4 `find_element` |
-| `invalidate` | — | `{revision: u64}` | `docs/protocol.md` §4 `invalidate` |
-| `doctor` | — | platform prerequisite report | `docs/protocol.md` §4 `doctor` |
+| `get_ui_tree` | `root_id?: string`, `include_collapsed?: bool` (default `false`, R8.2) | `UITreeNode` — `{revision, root, coord, nodes[], report}` | `docs/api/protocol.md` §4 `get_ui_tree` |
+| `find_element` | `query: string` (required), `limit?: number` (default `50`) | `UITreeNode[]` — the matching nodes | `docs/api/protocol.md` §4 `find_element` |
+| `invalidate` | — | `{revision: u64}` | `docs/api/protocol.md` §4 `invalidate` |
+| `doctor` | — | platform prerequisite report | `docs/api/protocol.md` §4 `doctor` |
 
 ### Rules the tool surface inherits
 
@@ -293,7 +293,7 @@ built.
 > batch. Build the server so that adding the next batch is a matter of adding
 > a tool entry, not a redesign.
 
-#### The decision (2026-10-22 — recorded in `docs/decisions/`)
+#### The decision (2026-10-22 — recorded in `docs/adr/`)
 
 **`rmcp` — the official Rust MCP SDK, Tier 1. Built in the harness repo at
 move time, as a new binary `automatron-mcp`, speaking MCP over stdio.**
@@ -349,7 +349,7 @@ goes in `_shared/NOTICE.md` and costs nothing else.
 - **The spec moved to `2026-07-28` (SEP-2106).** `outputSchema` may now be any
   JSON Schema type (not just `object`), and `structuredContent` may be any
   JSON value. Read this before pinning the wire contract in
-  `docs/protocol.md`.
+  `docs/api/protocol.md`.
 
 #### The dependency to add
 
@@ -436,7 +436,7 @@ all of them the harness's own rules:
 - It must be startable in a test, and its tool list must be inspectable
   without a model.
 - The tool schemas must be generated from the same types the facade uses, or
-  they will drift from `docs/protocol.md` on the first change.
+  they will drift from `docs/api/protocol.md` on the first change.
 - It must surface the typed error as `isError` + the wire error body, so the
   model can tell "no match" from "extraction failed".
 - It must not become a second home for tree logic (D9, and the harness's
@@ -500,7 +500,7 @@ re-exported from `lib.rs`.
 > is what the skeleton assumes; the alternative is to define a trait in the
 > core and map `backend-trait` onto it in the transport. **Take the first
 > only deliberately** — it is the one place the finalizer can quietly violate
-> D9. Record the choice in `docs/decisions/`.
+> D9. Record the choice in `docs/adr/`.
 
 ```rust
 //! The public facade — `finalizer`.
@@ -659,7 +659,7 @@ impl<B: UiBackend> Introspector<B> {
 
 ### Phase 1 — read and decide (before moving a single file)
 
-- [ ] Read `docs/requirements.md`, `docs/decisions/`, and this card's
+- [ ] Read `docs/requirements.md`, `docs/adr/`, and this card's
       "The current reality" section.
 - [ ] Read the harness's `PLAN.md` and `_index/MODULES.md`.
 - [ ] Read the harness's `modules/ui-introspection/ui-introspection.md` and
@@ -667,10 +667,10 @@ impl<B: UiBackend> Introspector<B> {
       `ui-state-snapshot` product and to `get_ui_tree` / `find_element`.
 - [ ] **Crate home: DECIDED — Option (A), the harness root becomes a Cargo
       workspace** (see § "Decide the crate home first"). Re-confirm it in
-      `docs/decisions/`; if you disagree, write the reason there and follow
+      `docs/adr/`; if you disagree, write the reason there and follow
       it everywhere.
 - [ ] **MCP stack: DECIDED — `rmcp = "=3.6.0"`**, official Rust SDK, Tier 1.
-      The decision is recorded in `docs/decisions/`
+      The decision is recorded in `docs/adr/`
       (an earlier draft said "hand-rolled JSON-RPC" — **superseded**; do not
       resurrect it). Re-confirm; if you disagree, write the reason there and
       follow it everywhere. Note the two `thiserror` majors that will
@@ -691,7 +691,7 @@ impl<B: UiBackend> Introspector<B> {
 - [ ] **Decide the licence** for this code and fill in the missing
       `license` field. The harness is source-available commercial, permissive
       licences only. *(Do this before copying anything.)*
-- [ ] Read `docs/decisions/` D1, D7, D9, D16 and carry them into the
+- [ ] Read `docs/adr/` D1, D7, D9, D16 and carry them into the
       harness's module card — they are binding on the harness module.
 
 ### Phase 2 — move the code
@@ -713,16 +713,16 @@ impl<B: UiBackend> Introspector<B> {
 
 ### Phase 3 — move the docs
 
-- [ ] `docs/protocol.md` and `docs/schema.md` → the harness's doc home,
+- [ ] `docs/api/protocol.md` and `docs/api/schema.md` → the harness's doc home,
       **unedited**. They are the wire contract the harness README already
       promises. *(If the schema changes during the move, change it in the
       source types and re-run the R14 test — never hand-edit the schema.)*
 - [ ] `docs/requirements.md` → merged into the harness's
       `modules/ui-introspection/ui-introspection.md` (R-numbers are referenced by the code
       comments — keep them).
-- [ ] `docs/decisions/` (D1–D14) and `docs/engine-gate.md` → the harness's
+- [ ] `docs/adr/` (D1–D14) and `docs/agent-docs/investigations/engine-gate.md` → the harness's
       module card / docs. Mark D14 **open**; do not silently close it.
-- [ ] `docs/dependencies.md` (licence audit) → the harness's `_shared/` or
+- [ ] `docs/development/dependencies.md` (licence audit) → the harness's `_shared/` or
       the module card's licence section.
 - [ ] `modules/*.md` → merge with the harness's existing
       `modules/ui-introspection/ui-introspection.md`. **Replace** the `xa11y` row with what is
@@ -778,7 +778,7 @@ Full rationale in § "The transport is new work". Dependency:
       `FindElementParams`, …), derive `schemars::JsonSchema` on it, and let
       `rmcp` generate the `inputSchema`. Do **not** derive from the internal
       API types — the model must not choose the tree budget.
-- [ ] The tool schemas match `docs/protocol.md` exactly.
+- [ ] The tool schemas match `docs/api/protocol.md` exactly.
 - [ ] The server is a **client of the daemon**: it connects to the harness IPC
       socket and forwards. It does **not** open its own accessibility backend
       (R11, the audit trail, and one-owner-per-property all forbid it).

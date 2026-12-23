@@ -5,7 +5,7 @@
 > design. This file records the build order, what each phase is waiting on, and
 > the remaining work. It does not restate the contracts.
 
-**Date:** 2026-12-11
+**Date:** 2026-12-20
 **Repo:** `/mnt/shareddata/projects/agentic harness`
 
 ## Goal
@@ -18,7 +18,7 @@ without asking the end user to configure an MCP client.
 ## Shape
 
 ```
-Qt UI ── control/media UDS ──► automatron-harness (no model, no planning)
+automatron-ui ── control UDS ──► automatron-harness (no model, no planning)
                                   │  gate + audit + desktop sessions
                                   │  MCP host/gateway
                                   │    ├─ in-process: ui, fs, shell, memory, voice, sys
@@ -33,7 +33,8 @@ Rules that keep it honest:
 
 - The harness never calls a model. Candidate enumeration is deterministic.
 - The agent never spawns a server and never touches the gate directly.
-- The provider key lives in the agent process (Secret Service), never in the
+- The provider key lives in the reasoning component — the agent process when it
+  exists, today the desktop UI's keyring entry — in the OS keyring, never in the
   harness and never in a sandboxed server.
 - One registry, one policy engine, one audit writer.
 - A denial is a typed error, never an empty success.
@@ -51,7 +52,7 @@ recorded pass yet; the evidence column says what exists today.
 | 2 | Local model | A 0.6B GGUF scores 32 candidates; top-1 beats a deterministic text-match baseline; p95 < 300 ms on CPU. | Not measured. `model-runtime` is not built. |
 | 3 | Agent desktop | Headless sway + virtual pointer + virtual keyboard + capture works on Ubuntu 24.04 and Fedora 40; the user's pointer never moves. | Not measured. `desktop-session` and `virtual-input` are not built. |
 | 4 | Sandbox | bwrap + Landlock + seccomp on Ubuntu 24.04: no `$HOME`, no socket, no session bus; JSON-RPC on stdio still works. | Not measured. `sandbox` is not built. |
-| 5 | Contract freeze | `docs/protocol.md` §12–§19 and `harness-ipc` compile as one schema; the current Qt parser is unchanged. | Partial. Part II and the v2 payloads are written; the in-process gateway slice is built. No single freeze test is recorded. |
+| 5 | Contract freeze | `docs/api/protocol.md` §12–§19 and `harness-ipc` compile as one schema; the desktop UI decoder is unchanged. | Partial. Part II and the v2 payloads are written; the in-process gateway slice is built. No single freeze test is recorded. |
 
 Fallbacks remain as designed: if Gate 1 fails, the action design changes to a
 screenshot/VLM fallback before the build; if Gate 2 fails, the local model
@@ -71,11 +72,11 @@ the fallback is Xvfb + XTest with reduced native Wayland support.
 | 6 | Local grounder: llama.cpp, verified artefacts, scoring, calibration | `model-runtime` | Not built. |
 | 7 | Agent desktop + takeover: headless sway, input, capture, teardown | `desktop-session` | Not built. |
 | 8 | Voice: VAD, whisper.cpp, Piper, media frames | `voice` | Not built. |
-| 9 | Packaging: nfpm deb/rpm, user units, udev, model download, uninstall | `packaging` | `0.1.0` preview built: unsigned AppImage, tar.gz, zip, deb, rpm, and Flatpak. Signed repository, systemd units, udev rule, model download, and clean-VM upgrade/uninstall are pending. |
+| 9 | Packaging: Tauri deb/rpm/AppImage plus archives; then user units, udev, model download, uninstall | `packaging` | The Tauri release pipeline builds deb, rpm, AppImage, tar.gz, and zip. Signed repository, systemd units, udev rule, model download, and clean-VM upgrade/uninstall are pending. |
 | 10 | Security review: threat model, injection and escape tests, audit coverage, licence audit | all | Not recorded. |
 
 Phases 1–2 are sequential and are the critical path. Phases 3–4 can run in
-parallel with the Qt work once Phase 0 lands. Phases 5–6 can start once the
+parallel with the desktop UI work once Phase 0 lands. Phases 5–6 can start once the
 gateway can serve a fixture server; the in-process slice is now that fixture.
 
 The long-term memory store did not have its own phase in the original plan. It
@@ -91,7 +92,7 @@ this workspace.
 | Piece | Location |
 |---|---|
 | Workspace root | `Cargo.toml` — root package + `[workspace]`, `members = ["crates/*"]` |
-| Permission gate and daemon | `src/fs_permissions/`, `src/main.rs` — package test suite (78 tests) |
+| Permission gate and daemon | `src/fs_permissions/`, `src/main.rs` — package test suite |
 | Multi-client IPC | `src/ipc/{mod,dispatcher,protocol,ui,writer}.rs` |
 | Perception pipeline | `crates/ui-introspection` + stage and backend crates |
 | Facade | `crates/ui-introspection/src/api.rs` |
@@ -99,24 +100,28 @@ this workspace.
 | MCP server | `crates/mcp` — `automatron-mcp`, `rmcp =3.6.0` |
 | MCP gateway | `crates/mcp-host` — in-process slice, 12 tests |
 | Long-term memory | `src/memory/` — record store, selection, screen, token budget |
-| Qt UI | `ui/` — CMake/Qt 6 target |
-| Packaging | `packaging/` — nfpm, Flatpak, launcher, desktop entry, icon |
+| Desktop UI | `crates/desktop-ui/` — Tauri palette and tray |
+| Packaging | `crates/desktop-ui/tauri.conf.json` — Tauri bundle targets and payload |
 
-Verification on 2026-12-11: `cargo test --workspace --all-targets --locked`
-reported 194 passed and 0 failed. The release workflow published `v0.1.0` on
-2026-12-10, when the suite reported 193 passed.
+Verification on 2026-12-18: `cargo test --workspace --all-targets --locked`
+reported 193 passed and 0 failed. On 2026-12-19 the desktop UI gate
+(`sh crates/desktop-ui/scripts/test.sh`) passed 62 unit tests (1 ignored), 4
+integration tests, and 35 renderer tests, with format, clippy, and tree checks
+green. The release workflow published `v0.1.0` on 2026-12-10; `release.toml`
+is now `0.1.1` (unreleased), and the published `0.1.0` artifacts predate the
+Tauri UI replacement.
 
 Decisions that still hold:
 
 1. The MCP server is a client of the daemon; no second cache, revision, backend,
-   or audit writer ([D17](docs/decisions/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md)).
+   or audit writer ([D17](docs/adr/0017-the-harness-hosts-the-mcp-servers-a-separate-agent-process-reasons.md)).
 2. The daemon outlives its clients.
 3. The read path has no action verbs (R1.3); actions are `ui-action`.
 4. Addressing before pruning; a budget cut is a partial tree, never an error.
 5. `rullama-permission` stays at 0.12.0 and `thiserror` at 1.0.x
-   ([D26](docs/decisions/0026-security-critical-dependency-versions-are-measured-pins.md)).
+   ([D26](docs/adr/0026-security-critical-dependency-versions-are-measured-pins.md)).
 6. Reads run free and are audited; mutations prompt with their exact target
-   ([D20](docs/decisions/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md)).
+   ([D20](docs/adr/0020-consent-reads-run-free-every-mutation-prompts-with-its-exact-target.md)).
 
 ## Next
 
@@ -137,19 +142,23 @@ The immediate sequence is:
 
 ## Follow-ups (not blockers)
 
-- `cargo fmt --all -- --check` still reports pre-existing differences.
-  Formatting is advisory in CI; the blocking gate is the workspace test run.
+- `cargo fmt --all -- --check` still reports pre-existing differences in the
+  root workspace. Formatting is advisory there; the blocking gate is the
+  workspace test run and the desktop UI's own script enforces fmt and clippy.
 - `crates/backend-linux` is a binary, not a library; `src/main.rs` still defaults
   to `--ui-backend fixture`.
 - `crates/mcp` exposes the four read-only tools. Gateway passthrough for the v2
   tools is designed, not built.
 - The gateway has no sandboxed child servers, no health/quarantine lifecycle, and
   no filesystem permission hook yet.
-- `ui/src/HarnessIPCClient.cpp` spawns the daemon and has no audio, plan feed, or
-  live view. Packaged builds must connect, not spawn.
+- `crates/desktop-ui` spawns the daemon when no endpoint is live and has no
+  audio, plan feed, or live view. Packaged builds install it beside the harness.
 - Wire the remaining perception conformance requirements (R2, R3, R4, R7–R10,
   R12, R13, R15–R18). Status lives in
   `crates/ui-introspection/tests/conformance/CONTEXT.md`.
+- The documentation was reorganized under `docs/` into human sections plus
+  `docs/agent-docs/` with a mandatory `INDEX.md`; the tracked references and
+  tests now point at the new paths.
 - Ubuntu 24.04 restricts unprivileged user namespaces; test the distro `bwrap`
   and ship an AppArmor profile if the launcher is denied.
 - The `0.1.0` artifacts are unsigned and there is no apt/dnf repository yet.

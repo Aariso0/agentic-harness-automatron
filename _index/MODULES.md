@@ -25,7 +25,7 @@ card; an `[x]` module with a `drafted` design addition says so in its line.
 ## Product surface
 - [x] mcp: stdio adapter over the MCP gateway for external clients. [V1 IMPLEMENTED: four read-only tools; gateway passthrough designed, not built]
 - [ ] voice: Local STT/TTS and VAD; `voice.transcribe` / `voice.speak`; no audio leaves the host.
-- [x] packaging: Signed deb/rpm repo, systemd user units, udev rule, model download, clean-VM upgrade and uninstall. [0.1.0 PREVIEW BUILT: unsigned AppImage, tar.gz, zip, deb, rpm, and Flatpak; the listed repo/unit/udev work is not built] (`packaging/`)
+- [x] packaging: Signed deb/rpm repo, systemd user units, udev rule, model download, clean-VM upgrade and uninstall. [TAURI PREVIEW PIPELINE: unsigned deb, rpm, AppImage, tar.gz, and zip from `crates/desktop-ui`; the listed repo/unit/udev work is not built]
 - [ ] long-term-memory: Persists agent knowledge across sessions as plain, operator-readable records and serves a token-bounded slice back. Filesystem-gated; stores and serves, never interprets, scores, or ranks.
 
 ## Pipeline sub-cards

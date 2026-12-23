@@ -13,7 +13,7 @@
 //! key — not behind a feature flag, not "for internal use." Input injection
 //! belongs to a separate component that owns action sequencing and an emergency
 //! stop. An action issued from the read path sits outside that stop's queue, so
-//! the stop would not stop it. See `docs/decisions.md` D1.
+//! the stop would not stop it. See `docs/adr/README.md` D1.
 //!
 //! # No I/O
 //!

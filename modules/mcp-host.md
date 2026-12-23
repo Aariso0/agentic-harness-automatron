@@ -122,7 +122,7 @@ crates/mcp-host/
   through `ui-action`.
 - **Produces:** `mcp-tool-result` (the only payload the agent sees),
   `mcp-tool-catalog` (dynamic `tools/list`), and `tool-event` (lifecycle
-  broadcast to the Qt UI).
+  broadcast to the desktop UI).
 
 # Open Questions
 - None blocking. Provider and policy questions live on `agent` and

@@ -12,7 +12,7 @@
 //! makes staleness detectable rather than silent; explicit invalidation after
 //! actions drives refreshes; TTL only collapses duplicate calls inside one turn.
 //!
-//! Spec: docs/requirements.md § R11; docs/decisions.md D8
+//! Spec: docs/requirements.md § R11; docs/adr/README.md D8
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;

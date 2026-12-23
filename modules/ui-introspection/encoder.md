@@ -20,7 +20,7 @@ Optimizes the payload specifically for the token budget of an LLM context window
 ## Selective State Emission
 - Only emits state fields (`enabled`, `focused`, `checked`) if they differ from the role's default state. This avoids shipping redundant "true/false" values for every node.
 
-  > **Superseded.** `docs/schema.md` §4 is normative: all five state keys are
+  > **Superseded.** `docs/api/schema.md` §4 is normative: all five state keys are
   > **always present**, and absent-key-means-default is explicitly *not* a rule
   > (R2.4 — `None` and `Some(false)` are different facts). The encoder therefore
   > emits all five keys.
@@ -48,7 +48,7 @@ Optimizes the payload specifically for the token budget of an LLM context window
 
 ## Why this shape
 See the module doc in `crates/ui-introspection/src/encode.rs` and
-`docs/schema.md` for the full rationale: flat id-graph (size + diffability),
+`docs/api/schema.md` for the full rationale: flat id-graph (size + diffability),
 short keys (token cost), coordinate metadata once per snapshot, and full state
 emission (schema §4).
 
@@ -72,6 +72,6 @@ emission (schema §4).
   is the 16-hex content hash carried on every `NodeId` — paid twice per edge.
 - **Conformance:** `tests/conformance/r14_serialization.rs` (R14.1–R14.4 + a
   lossless round-trip and the typed-error path).
-- **Open:** R14.4 claims `docs/schema.md` is generated from source. No
+- **Open:** R14.4 claims `docs/api/schema.md` is generated from source. No
   `gen-schema` binary exists yet — **deferred**; the test asserts the documented
   shape in the meantime. Tracked as a follow-up.

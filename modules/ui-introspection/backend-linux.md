@@ -92,7 +92,7 @@ crates/backend-linux/
 4. Implement `UiActionBackend` with the four interfaces above. `invoke` maps a
    D-Bus `UnknownObject`/`ServiceUnknown` to `ElementStale`.
 5. Implement `doctor`: a11y bus reachable, `toolkit-accessibility` for GTK,
-   `ACCESSIBILITY_ENABLED` for Qt, compositor type, `/dev/uinput` present and the
+   `ACCESSIBILITY_ENABLED` for common toolkits, compositor type, `/dev/uinput` present and the
    user in the `automatron` group.
 6. Wire `--ui-backend linux` in `src/main.rs`; keep `fixture` as the default for
    tests and `none` for a read-disabled daemon.
@@ -128,4 +128,4 @@ improvised here.
   only when the OS genuinely did not report it; a transport failure is an error.
 - **D-Bus calls on `spawn_blocking`.** The daemon already does this; keep it.
 - **Test fixture is real.** `dbus-run-session` plus Xvfb or headless sway against
-  Firefox, a Qt app, and a terminal. Mocking AT-SPI would test the mock.
+  Firefox, a desktop app, and a terminal. Mocking AT-SPI would test the mock.
