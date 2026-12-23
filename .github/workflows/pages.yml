@@ -2,7 +2,7 @@ name: Deploy website to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, website-integration]
     paths:
       - 'website/**'
       - '.github/workflows/pages.yml'
@@ -39,7 +39,7 @@ jobs:
 
       - name: Build static website
         working-directory: website
-        run: npm run build
+        run: npm run build -- --site https://${{ github.repository_owner }}.github.io
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
