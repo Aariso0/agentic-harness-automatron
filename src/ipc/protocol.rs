@@ -2,23 +2,19 @@ use crate::fs_permissions::ScopeExpansion;
 use crate::ipc::ui::{UiRequest, UiResponse, WireError};
 use serde::{Deserialize, Serialize};
 
-/// Incoming messages sent from the Qt UI to the Rust Harness.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UiMessage {
-    /// User submitted a text prompt from the chat input.
     PromptSubmit {
         #[serde(default)]
         id: Option<String>,
         text: String,
     },
-    /// User clicked one of the quick action chips (Summarize, Code, Search, Stop).
     ActionChip {
         #[serde(default)]
         id: Option<String>,
         chip: String,
     },
-    /// User answered a consent prompt dialog (Tier 1 or Tier 2).
     ConsentResponse {
         #[serde(default)]
         id: Option<String>,
@@ -30,50 +26,38 @@ pub enum UiMessage {
         #[serde(default)]
         operator_notes: Option<String>,
     },
-    /// Emergency stop triggered from the red Kill Switch button (■).
     Kill {
         #[serde(default)]
         id: Option<String>,
     },
-    /// Resume agent from Terminated or Paused state.
     Resume {
         #[serde(default)]
         id: Option<String>,
     },
-    /// Keep-alive ping from UI.
     Ping {
         #[serde(default)]
         id: Option<String>,
     },
-    /// A request/response tool call from a non-UI client (the MCP server).
-    ///
-    /// The id is echoed on [`HarnessMessage::Response`] or
-    /// [`HarnessMessage::ResponseError`] so a client can await one result while
-    /// broadcasts and other clients' traffic continue on the same connection.
     Request { id: String, request: UiRequest },
 }
 
-/// Outgoing messages sent from the Rust Harness to the Qt UI.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HarnessMessage {
-    /// Synchronizes the 5-state machine (Idle, Listening, Thinking, Executing, Terminated).
     StateChange { state: String },
     ResponseChunk { chunk: String },
     ResponseComplete,
-    /// Chat transcript message bubble update.
     Transcript { sender: String, text: String },
     ToolEvent {
-        event_kind: String, // "started", "completed", "failed"
+        event_kind: String,
         tool_name: String,
         args: serde_json::Value,
         #[serde(skip_serializing_if = "Option::is_none")]
         output: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
-        risk_level: String, // "low", "medium", "high"
+        risk_level: String,
     },
-    /// Out-of-scope or high-risk operation requiring human operator consent.
     ConsentRequest {
         id: String,
         path: String,
@@ -81,15 +65,13 @@ pub enum HarnessMessage {
         reason: String,
         is_high_risk: bool,
         requires_password: bool,
-        tier: u8, // 1 = General Consent, 2 = Credential Gate
+        tier: u8,
     },
-    /// Error message to display in UI.
     Error { message: String },
     Pong {
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
-    /// Successful response to a [`UiMessage::Request`].
     Response { id: String, result: UiResponse },
     ResponseError { id: String, error: WireError },
     SessionTerminated { reason: String },

@@ -3,8 +3,8 @@
 Automatron is released under the Automatron Source-Available Commercial
 License (SACL) 1.0. The authoritative third-party attribution record is
 [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/README.md): it holds the
-per-crate Rust notices, the Python dependency notices, the Qt notice, and the
-full license texts. This file only records the policy and the exceptions.
+per-crate Rust notices for the root workspace, the Python dependency notices,
+and the full license texts. This file only records the policy and the exceptions.
 
 A gap in the generated notice folder is a shipping blocker, not paperwork.
 
@@ -39,13 +39,20 @@ Target-gated crates are included in the census.
 
 The dependency is no longer used. It was Apache-2.0, copyright 2022–2025 Zed
 Industries, Inc., and the tray, status overlay, and global hotkeys moved to the
-Qt UI. The record is kept so the attribution history is not lost. If a later
+desktop UI. The record is kept so the attribution history is not lost. If a later
 change reintroduces that toolkit, its Apache-2.0 obligations return with it.
 
-## Qt and Python
+## Desktop UI and Python
 
-The Qt 6 UI and the Python packages in `Virtual_Input/requirements.txt` are
-separately licensed and are recorded in
-[`THIRD_PARTY_LICENSES/qt-dependencies.md`](../THIRD_PARTY_LICENSES/qt-dependencies.md)
-and
+The desktop UI resolves its own dependencies in `crates/desktop-ui/Cargo.lock`,
+separately from the root workspace. Its notice set is not yet generated, so the
+Rust index under `THIRD_PARTY_LICENSES/rust-crates/` does not cover Tauri, wry,
+or tray-icon. Generating that set before the next public release is a shipping
+task.
+
+The Python packages in `Virtual_Input/requirements.txt` are recorded in
 [`THIRD_PARTY_LICENSES/python-dependencies.md`](../THIRD_PARTY_LICENSES/python-dependencies.md).
+
+WebKitGTK 4.1, GTK 3, and libayatana-appindicator are distro-provided system
+libraries. The deb, rpm, and AppImage declare them as runtime dependencies and
+do not vendor their sources.

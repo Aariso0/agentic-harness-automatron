@@ -11,7 +11,7 @@ This repo is a Cargo workspace. The pieces involved:
 - `src/ipc/` — daemon service (`UiService`) + multi-client transport
 - `src/main.rs` — `automatron-harness` daemon binary
 - `crates/mcp/` — `automatron-mcp` stdio MCP server
-- `docs/schema.md`, `docs/protocol.md` — wire/schema contracts
+- `docs/api/schema.md`, `docs/api/protocol.md` — wire/schema contracts
 
 ## Why we built it this way
 
@@ -68,7 +68,7 @@ Returns the whole desktop or a re-rooted subtree when `root_id` is provided. Use
 ### `find_element` (preferred, cheap in context)
 Takes a CSS-like selector, returns **matches + their ancestor chain** in the flat list, plus coordinates and revision. You can scope it with `root_id` to only search inside a specific app/window/tab.
 
-**Selector examples (see `docs/protocol.md` §5):**
+**Selector examples (see `docs/api/protocol.md` §5):**
 - `button` — all buttons
 - `button[name='Save']` — exact name
 - `button[name*='Play']` — contains

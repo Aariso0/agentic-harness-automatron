@@ -1,0 +1,13 @@
+Crate: objc2-core-image
+Version: 0.3.2
+License: Zlib OR Apache-2.0 OR MIT
+Repository: https://github.com/madsmtm/objc2
+Authors: not declared
+Source: https://crates.io/crates/objc2-core-image/0.3.2
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== Zlib OR Apache-2.0 OR MIT (declared; text not shipped by crate) =====
+The crate did not ship this license text.

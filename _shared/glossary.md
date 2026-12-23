@@ -3,7 +3,7 @@
 The words this blueprint uses with a specific meaning. When a card, a
 requirement, or the wire schema uses one of these, it means the definition
 here — not the everyday sense. Full decisions live in
-[`docs/decisions/`](../docs/decisions/); this file only fixes vocabulary.
+[`docs/adr/`](../docs/adr/); this file only fixes vocabulary.
 
 ## The three processes
 
@@ -15,8 +15,9 @@ never calls a model and never plans (D17).
 planner adapters, the local grounder, and the MCP client. Holds the provider
 credential; never spawns a server and never writes the audit log (D17).
 
-**UI** — the Qt desktop client in `ui/`. Prompts, audio, consent cards,
-transcript, plan/tool feed, and the live view. It is a client, not a controller.
+**UI** — `automatron-ui`, the Tauri desktop palette in `crates/desktop-ui`.
+Prompts, answer and activity feed, consent cards, status, and the emergency stop.
+It is a client, not a controller.
 
 **Controller** — the abstract component that decides what to do. In this
 product the controller is `automatron-agent`; older docs use the word for the

@@ -1,0 +1,15 @@
+Crate: ndk-sys
+Version: 0.6.0+11769913
+License: MIT OR Apache-2.0
+Repository: https://github.com/rust-mobile/ndk
+Authors: The Rust Windowing contributors
+Source: https://crates.io/crates/ndk-sys/0.6.0+11769913
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+elected license option is reproduced below, followed by any
+authors file the crate does ship.
+
+===== MIT (elected; text not shipped by crate) =====
+The crate did not ship this license text. See the project election
+recorded in THIRD_PARTY_LICENSES/README.md and docs/development/dependencies.md.

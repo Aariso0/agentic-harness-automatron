@@ -11,7 +11,7 @@ Gives the agent its **own desktop**: a nested headless compositor with its own
 seat, pointer, focus, and launched applications, so it can browse and type while
 the user keeps using the machine. It also owns explicit **takeover** — acting on
 the user's seat when the task names a window there — and streams a live view of
-the agent desktop to the Qt UI.
+the agent desktop to the desktop UI.
 
 # In Use
 - [sway](https://swaywm.org/) — headless compositor (`WLR_BACKENDS=headless`,
@@ -53,8 +53,8 @@ on the project's allow-list, and `evdev` covers the same interface.
   exists to prevent.
 - **Cross-session control.** The agent cannot click a window in the user's seat
   from the agent desktop. "Do X in this window" switches to takeover, explicitly.
-- **Flatpak and Snap.** Neither can manage a nested seat, run user units, or
-  reach `/dev/uinput` under strict confinement.
+- **Confinement-first app-store formats.** Neither can manage a nested seat,
+  run user units, or reach `/dev/uinput` under strict confinement.
 - **DRM, games, and portals.** A nested session sees no real GPU device and no
   portal-mediated camera or screen share. Curated apps only.
 - **X11 takeover as the default path.** XTest works on X11 sessions but not on

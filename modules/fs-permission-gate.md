@@ -271,7 +271,7 @@ behaviour, the absolute floor, or `rullama-permission` 0.12.0.
 ## Generic `ConsentRequest`
 
 Additive fields; `path` and `operation` stay populated for filesystem tools so
-the current Qt card keeps working:
+the current consent card keeps working:
 
 ```jsonc
 {

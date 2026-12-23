@@ -1,4 +1,4 @@
-//! Coordinate spaces and geometry primitives matching `docs/schema.md`.
+//! Coordinate spaces and geometry primitives matching `docs/api/schema.md`.
 //!
 //! Provides [`Rect`], [`DisplayRect`], [`Origin`], and [`CoordSpace`].
 //! All floating-point hashing is deterministic using canonical IEEE 754 bit representations.

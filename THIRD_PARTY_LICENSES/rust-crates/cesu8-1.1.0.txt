@@ -1,0 +1,13 @@
+Crate: cesu8
+Version: 1.1.0
+License: Apache-2.0/MIT
+Repository: https://github.com/emk/cesu8-rs
+Authors: Eric Kidd <git@randomhacks.net>
+Source: https://crates.io/crates/cesu8/1.1.0
+
+The published crate tarball ships no license or notice file.
+Its manifest declares the license above. The full text of the
+license as declared by the manifest is reproduced below.
+
+===== Apache-2.0/MIT (declared; text not shipped by crate) =====
+The crate did not ship this license text.

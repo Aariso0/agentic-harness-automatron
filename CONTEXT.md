@@ -14,9 +14,12 @@ Three processes make the product:
    calls a model.
 2. **`automatron-agent`** — the reasoner. Owns the agent loop, the planner
    adapters, the local decision grounder, and the MCP client. It holds the
-   provider key; the harness never sees it.
-3. **Qt UI** (`ui/`) — the thin client. Prompts, audio, consent cards,
-   transcript, plan/tool feed, and the live view of the agent desktop.
+   provider key; the harness never sees it. Until the crate exists, the desktop
+   UI holds the keyring entry.
+3. **`automatron-ui`** (`crates/desktop-ui`) — the operator surface. A Tauri
+   palette that shows state, streams the answer and activity, answers consent
+   requests, and carries the emergency stop. The tray is always present: red when
+   idle, blue while working, grey when stopped or offline.
 
 The repository is a Cargo workspace. The root package is the
 `fs-permission-gate` daemon (`automatron-harness`); every product module lives
@@ -57,11 +60,11 @@ the only action facade and `mcp-host` as the single model-facing endpoint.
 | `crates/{agent,model-runtime,voice}` | Reasoning, local grounding, and audio. |
 | `crates/harness-ipc` | `UiRequest` / `UiResponse` / `WireError` and the v2 control messages, shared by daemon, gateway, and agent. |
 | `crates/mcp` | `automatron-mcp` stdio adapter. |
-| `packaging/` | nfpm and Flatpak config, launcher wrapper, desktop entry, icon. Unsigned 0.1.0 artifacts. |
+| `crates/desktop-ui/` | `automatron-ui` Tauri palette and tray; its own Cargo workspace. |
 | `scripts/` | Release helpers; `release-metadata.sh` reads `release.toml`, and `sync-version.sh` stamps it into the Cargo manifests. |
 | `config/` | Permission baseline and policies. |
 | `audit/`, `memory/` | Runtime product artifacts (gitignored). |
-| `docs/` | Requirements, protocol, wire schema, testing procedure, decisions, dependency audit. |
+| `docs/` | Human docs in `architecture/`, `development/`, `api/`, `features/`, `operations/`, `adr/`; top-level `requirements.md` and `status.md`; agent docs in `agent-docs/` indexed by `agent-docs/INDEX.md`. |
 
 ## Definition of "Done"
 A module is considered **done** (`implemented`) when its module card provides:
