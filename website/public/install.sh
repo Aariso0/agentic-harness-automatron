@@ -1,7 +1,7 @@
 #!/bin/bash
 # Automatron Installer
 # Downloads and installs the latest release of Automatron
-# Supports: AppImage, .deb, .rpm, .flatpak, .tar.gz, .zip
+# Supports: AppImage, .deb, .rpm, .tar.gz, .zip
 
 set -euo pipefail
 
@@ -91,14 +91,6 @@ select_asset() {
             return 0
         fi
 
-        # 4. .flatpak (Flatpak)
-        ASSET_URL=$(echo "$ASSETS" | grep -i "\.flatpak$" | head -1)
-        if [ -n "$ASSET_URL" ] && command -v flatpak >/dev/null 2>&1; then
-            ASSET_TYPE="flatpak"
-            FILENAME=$(basename "$ASSET_URL")
-            return 0
-        fi
-
         # 5. .tar.gz (generic Linux)
         ASSET_URL=$(echo "$ASSETS" | grep -i "\.tar\.gz$" | head -1)
         if [ -n "$ASSET_URL" ]; then
@@ -174,9 +166,6 @@ install_asset() {
         rpm)
             install_rpm
             ;;
-        flatpak)
-            install_flatpak
-            ;;
         tarball)
             install_tarball
             ;;
@@ -236,12 +225,6 @@ install_rpm() {
         sudo dnf install -y "$TMP_DIR/$FILENAME" || sudo yum install -y "$TMP_DIR/$FILENAME"
     }
     print_success "Installed .rpm package"
-}
-
-install_flatpak() {
-    print_info "Installing Flatpak..."
-    flatpak install --user -y "$TMP_DIR/$FILENAME"
-    print_success "Installed Flatpak"
 }
 
 install_tarball() {
@@ -345,15 +328,10 @@ install_dmg() {
 # Verify installation
 verify_installation() {
     print_info "Verifying installation..."
-    if command -v automatron >/dev/null 2>&1; then
-        automatron --version || automatron --help 2>/dev/null || true
-        print_success "Automatron is installed and in PATH"
-    elif [ -f "$HOME/.local/bin/automatron" ]; then
-        "$HOME/.local/bin/automatron" --version || "$HOME/.local/bin/automatron" --help 2>/dev/null || true
-        print_success "Automatron installed at $HOME/.local/bin/automatron"
-        print_warning "Run: export PATH=\"\$PATH:$HOME/.local/bin\" to use it"
+    if [ -x "$HOME/.local/bin/automatron" ] || command -v automatron >/dev/null 2>&1; then
+        print_success "Automatron is installed"
     else
-        print_warning "Could not verify installation. Try running 'automatron --help' manually."
+        print_warning "Could not verify installation."
     fi
 }
 
@@ -379,12 +357,6 @@ check_dependencies() {
         rpm)
             if ! command -v rpm >/dev/null 2>&1; then
                 print_error "rpm not found. This installer requires an RPM-based system for .rpm packages."
-                exit 1
-            fi
-            ;;
-        flatpak)
-            if ! command -v flatpak >/dev/null 2>&1; then
-                print_error "flatpak not found. Install flatpak to use Flatpak packages."
                 exit 1
             fi
             ;;
